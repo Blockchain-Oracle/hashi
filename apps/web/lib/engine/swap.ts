@@ -71,6 +71,11 @@ export interface SwapRecord {
   /** BCH arriving (forward) or leaving (reverse), and its amount. */
   bchTxid?: string
   bchSats?: string
+  /**
+   * Forward into plain BCH: the person's coins (`txid:vout`) when the tracker first looked, so the payout is the
+   * coin that is new since (lib/engine/payout.ts).
+   */
+  bchBefore?: string[]
   cauldronTxid?: string
   /** The stablecoin payout (reverse). */
   payoutTx?: string

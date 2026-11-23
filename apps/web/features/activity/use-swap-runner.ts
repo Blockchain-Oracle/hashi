@@ -48,6 +48,9 @@ export interface StatusTrouble {
   message: string
 }
 
+/** How each browser says a request never got an answer (Chrome, Safari, Firefox, React Native). */
+const UNREACHABLE = /failed to fetch|load failed|networkerror|network request failed/i
+
 /** Wallets refuse in many words; these are the ones people see. */
 function friendly(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
@@ -286,8 +289,16 @@ export function useSwapRunner(id: string) {
         if (!stopped) setStatusTrouble(null)
         if (!stopped && next !== record) await persistSwap(queryClient, next)
       } catch (e) {
+        // A phone suspends a hidden page's network (the person switched to their wallet to watch for the coins):
+        // nothing is wrong there, so nothing is logged, and the check runs again the moment the page is back.
+        if (document.visibilityState === 'hidden') return
         const message = e instanceof Error ? e.message : String(e)
-        push('status', `check failed, retrying: ${message}`)
+        push(
+          'status',
+          UNREACHABLE.test(message)
+            ? 'could not reach NEAR Intents, retrying'
+            : `check failed, retrying: ${message}`,
+        )
         // Kept as state, so the tracker can say plainly that it cannot read the bridge (not that the bridge is slow).
         if (!stopped) setStatusTrouble((t) => ({ since: t?.since ?? Date.now(), message }))
       } finally {
@@ -296,9 +307,14 @@ export function useSwapRunner(id: string) {
     }
     void tick()
     const timer = setInterval(() => void tick(), STATUS_POLL_MS)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       stopped = true
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [record, queryClient, push])
 

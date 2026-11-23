@@ -25,11 +25,18 @@ import { DEFAULT_SLIPPAGE_BPS, NEAR_DEADLINE_MS, NEAR_UTXO_DEADLINE_MS } from '@
 import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferErc20 } from '@/lib/evm/actions'
 import { displayDecimals, formatAmount } from '@/lib/format'
 import { getRouter, offeredBelowFloor, routerAsset } from '@/lib/providers/cauldron'
-import { getNearQuote, getNearStatus, type NearQuoteResponse, submitNearDeposit } from '@/lib/providers/near'
+import {
+  getNearQuote,
+  getNearStatus,
+  type NearQuoteResponse,
+  type NearStatusResponse,
+  submitNearDeposit,
+} from '@/lib/providers/near'
 import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from '@/lib/providers/thorchain'
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
 import { quoteDeadline } from './expiry'
+import { coinKey, findPayout, payoutArrived, watchesPayout } from './payout'
 import { advance, type SwapRecord } from './swap'
 import { isLocal, type Pair, PROVIDERS, type RouteVia, type SwapAddresses } from './types'
 
@@ -755,7 +762,25 @@ export async function checkBridge(
   }
   if (record.provider === 'near') {
     if (!record.depositAddress) return record
-    const status = await getNearStatus(record.depositAddress)
+    // Plain BCH to the person's own address: the chain is read alongside NEAR, whose status only names the payout
+    // once it is in a block (lib/engine/payout.ts). The first read is the snapshot of the coins already there.
+    const coins = watchesPayout(record)
+      ? await listUnspent(record.addresses.bchPlain).catch(() => undefined)
+      : undefined
+    const current = coins && !record.bchBefore ? { ...record, bchBefore: coins.map(coinKey) } : record
+    const payoutIfLanded = (deposited?: string) => {
+      const coin = coins && findPayout(current, coins, deposited)
+      return coin ? payoutArrived(current, coin, log) : undefined
+    }
+    let status: NearStatusResponse
+    try {
+      status = await getNearStatus(record.depositAddress)
+    } catch (error) {
+      // NEAR out of reach (a phone suspends a hidden page's network, say): the chain may still show the BCH.
+      const done = payoutIfLanded()
+      if (done) return done
+      throw error
+    }
     const details = status.swapDetails
     const updatedAt = Date.parse(status.updatedAt)
     onReading?.({
@@ -763,50 +788,56 @@ export async function checkBridge(
       near: { status: status.statusText, updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now() },
     })
     // Sent from outside Hashi: the first sign of the deposit is NEAR no longer waiting for one.
-    if (record.status === 'quoted') {
-      if (status.status === 'PENDING_DEPOSIT') return record
+    if (current.status === 'quoted') {
+      if (status.status === 'PENDING_DEPOSIT') return current
       const tx = details.originChainTxHashes[0]?.hash
       log('bridge', `NEAR saw the deposit${tx ? ` ${tx}` : ''}: ${status.statusText}`)
       return advance(
-        record,
+        current,
         'deposit-sent',
         'NEAR Intents received your deposit',
         tx ? { depositTx: tx } : {},
       )
+    }
+    if (status.status !== 'SUCCESS' && status.status !== 'REFUNDED' && status.status !== 'FAILED') {
+      const done = payoutIfLanded(details.depositedAmount)
+      if (done) return done
     }
     switch (status.status) {
       case 'SUCCESS': {
         const out = details.destinationChainTxHashes[0]?.hash
         log('bridge', `NEAR SUCCESS; payout ${out ?? '?'} (${details.amountOut ?? '?'})`)
         if (forward) {
-          return advance(record, record.bchAsset === 'BCH' ? 'completed' : 'bch-arrived', 'BCH delivered', {
+          return advance(current, current.bchAsset === 'BCH' ? 'completed' : 'bch-arrived', 'BCH delivered', {
             ...(out ? { bchTxid: out } : {}),
             ...(details.amountOut ? { bchSats: details.amountOut } : {}),
-            ...(details.amountOut && record.bchAsset === 'BCH' ? { receivedAmount: details.amountOut } : {}),
+            ...(details.amountOut && current.bchAsset === 'BCH' ? { receivedAmount: details.amountOut } : {}),
           })
         }
-        return advance(record, 'completed', 'Stablecoin delivered', {
+        return advance(current, 'completed', 'Stablecoin delivered', {
           ...(out ? { payoutTx: out } : {}),
           ...(details.amountOut ? { receivedAmount: details.amountOut } : {}),
         })
       }
       case 'REFUNDED':
         log('bridge', `NEAR REFUNDED: ${details.refundReason ?? 'no reason given'}`)
-        return advance(record, 'refunded', details.refundReason ?? 'Refunded by NEAR Intents')
+        return advance(current, 'refunded', details.refundReason ?? 'Refunded by NEAR Intents')
       case 'FAILED':
         log('bridge', 'NEAR FAILED')
-        return advance(record, 'failed', 'NEAR Intents reported a failure')
+        return advance(current, 'failed', 'NEAR Intents reported a failure')
       case 'PROCESSING':
-        return record.status === 'bridging' ? record : advance(record, 'bridging', 'NEAR Intents is swapping')
+        return current.status === 'bridging'
+          ? current
+          : advance(current, 'bridging', 'NEAR Intents is swapping')
       case 'INCOMPLETE_DEPOSIT':
         log('bridge', `NEAR INCOMPLETE_DEPOSIT (deposited ${details.depositedAmount ?? '?'})`)
-        return record
+        return current
       case 'UNKNOWN':
         // A status NEAR added after Hashi was written: keep waiting for one Hashi knows, and say which it was.
         log('bridge', `NEAR reports "${status.statusText}", a status Hashi does not know yet; still waiting`)
-        return record
+        return current
       default:
-        return record
+        return current
     }
   }
 

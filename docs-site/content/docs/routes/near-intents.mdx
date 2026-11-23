@@ -31,3 +31,5 @@ NEAR Intents moves value across chains through a network of solvers. Hashi uses 
 | Hashi's fee | none (the quote carries a `hashi` referral label, no fee) |
 
 Status mapping: **PROCESSING** → bridging; **SUCCESS** → done (or "BCH arrived" when PUSD or MUSD is next); **REFUNDED** → refunded, with NEAR's reason; **FAILED** → failed.
+
+Going into plain BCH, Hashi also reads your address on Bitcoin Cash every 5 seconds: the swap is done the moment NEAR's payout reaches it. NEAR's own status only names the payout once it is in a block (about 10 minutes on average, sometimes 20 or more), so a payout can be in your wallet while NEAR still says **PROCESSING** (seen on a Solana swap, 23 Nov 2026).

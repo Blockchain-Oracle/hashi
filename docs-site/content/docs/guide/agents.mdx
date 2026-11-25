@@ -1,0 +1,156 @@
+---
+title: Hashi in your AI agent
+description: "Ask Claude, ChatGPT or any MCP agent for a swap between dollars and Bitcoin Cash, either way. Hashi answers with its card, and you approve it in your wallet without leaving the chat."
+icon: Bot
+---
+
+<Sheet src="/shots/wide/agent-card.webp" width={720} alt="A chat: 'Swap 50 USDC on Ethereum for MUSD', then the Hashi card: you pay 50 USDC on Ethereum, you receive MUSD on Bitcoin Cash, NEAR Intents → Cauldron marked Best return and THORChain → Cauldron marked Fastest, each with its time, fees and approvals, and the Approve in your wallet button" caption="Asked in a chat, priced live: 50 USDC on Ethereum → MUSD on Bitcoin Cash." />
+
+Ask your agent for a swap between dollars and Bitcoin Cash and Hashi answers with its card: what you pay, what you receive, and every route with its time, fees and approvals. Change the amount or the token, or flip the sides, and it prices again. Then **Approve in your wallet**: the card asks where it lands and how you pay, shows the review, and follows the swap until it arrives. All of it in the chat.
+
+| | |
+|---|---|
+| Server | `https://mcp.hashi.cash/mcp` |
+| Sign-in | None. Your wallets sign every step, in their own apps |
+| Shows the card | <TileLogo name="claude" /> Claude (web, desktop, iPhone, Android), <TileLogo name="chatgpt" /> ChatGPT, <TileLogo name="vscode" /> VS Code, <TileLogo name="cursor" /> Cursor, <TileLogo name="goose" /> Goose, <TileLogo name="copilot" /> Microsoft 365 Copilot |
+| Answers in text, with the link | <TileLogo name="claude-code" /> Claude Code, <TileLogo name="codex" /> Codex CLI, <TileLogo name="gemini-cli" /> Gemini CLI and any other MCP client |
+
+## Add Hashi
+
+<Tabs defaultValue="claude">
+<TabsList>
+<TabsTrigger value="claude"><TileLogo name="claude" size={20} />Claude</TabsTrigger>
+<TabsTrigger value="claude-code"><TileLogo name="claude-code" size={20} />Claude Code</TabsTrigger>
+<TabsTrigger value="chatgpt"><TileLogo name="chatgpt" size={20} />ChatGPT</TabsTrigger>
+<TabsTrigger value="codex"><TileLogo name="codex" size={20} />Codex</TabsTrigger>
+<TabsTrigger value="cursor"><TileLogo name="cursor" size={20} />Cursor</TabsTrigger>
+<TabsTrigger value="vscode"><TileLogo name="vscode" size={20} />VS Code</TabsTrigger>
+<TabsTrigger value="gemini-cli"><TileLogo name="gemini-cli" size={20} />Gemini CLI</TabsTrigger>
+</TabsList>
+<TabsContent value="claude">
+On claude.ai, in the desktop app or on your phone:
+
+1. Go to **Customize → Connectors**, then **Add → Add custom connector**. Or [open it with Hashi filled in](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Hashi&connectorUrl=https%3A%2F%2Fmcp.hashi.cash%2Fmcp).
+2. Name `Hashi`, URL `https://mcp.hashi.cash/mcp`, then **Add**.
+3. In a chat, switch Hashi on from the **+** menu and ask for a swap.
+
+On Team and Enterprise plans, an Owner adds it once under **Organization settings → Connectors** for everyone.
+</TabsContent>
+<TabsContent value="claude-code">
+```bash
+claude mcp add --transport http --scope user hashi https://mcp.hashi.cash/mcp
+```
+
+`claude mcp list` shows **hashi ✔ Connected**. In the terminal, Claude Code answers with the routes as text and the link to approve.
+</TabsContent>
+<TabsContent value="chatgpt">
+In ChatGPT's settings, **Apps → Create**: name `Hashi`, URL `https://mcp.hashi.cash/mcp`, no authentication. In a workspace, an admin creates it for everyone.
+</TabsContent>
+<TabsContent value="codex">
+```bash
+codex mcp add hashi --url https://mcp.hashi.cash/mcp
+```
+</TabsContent>
+<TabsContent value="cursor">
+In `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "hashi": { "url": "https://mcp.hashi.cash/mcp" }
+  }
+}
+```
+</TabsContent>
+<TabsContent value="vscode">
+```bash
+code --add-mcp '{"name":"hashi","type":"http","url":"https://mcp.hashi.cash/mcp"}'
+```
+</TabsContent>
+<TabsContent value="gemini-cli">
+```bash
+gemini mcp add --transport http --scope user hashi https://mcp.hashi.cash/mcp
+```
+</TabsContent>
+</Tabs>
+
+## Ask
+
+- "Swap 50 USDC on Ethereum for MUSD"
+- "How much BCH do I get for 100 USDT on Solana?"
+- "Sell 0.2 BCH for USDC on Base"
+- "Where's my Hashi swap?"
+
+## Approve in the chat
+
+One question per screen, each with a way back.
+
+<CardSteps>
+<CardStep eyebrow="Step 1" title="Where it lands" src="/shots/card/card-step-land.webp" alt="The Hashi card asks: Where should the MUSD land? Two answers: Connect a wallet, with the Selene, Paytaca, Cashonize and Electron Cash logos, or Paste an address">
+  A Bitcoin Cash wallet you connect, or any address you paste. PUSD and MUSD need a wallet that holds CashTokens.
+</CardStep>
+<CardStep eyebrow="By its code" title="Connect a wallet" src="/shots/card/card-connect.webp" alt="Connect your Bitcoin Cash wallet: the four wallets' logos, Hashi's QR code, Open wallet app, Copy link, and Waiting for your wallet">
+  Scan it with your wallet. On the same phone, tap Open wallet app.
+</CardStep>
+<CardStep eyebrow="Step 2" title="How you pay" src="/shots/card/card-step-pay.webp" alt="The Hashi card asks: How do you pay? 50.00 USDC on Ethereum. Two answers: Connect a wallet, with the MetaMask, Rainbow, Trust and Coinbase logos, or Send it yourself">
+  Approve it in MetaMask, Rainbow, Trust or any WalletConnect wallet, or [send it yourself](/docs/guide/send-it-yourself) from an exchange.
+</CardStep>
+<CardStep eyebrow="Step 3" title="Review, then Start swap" src="/shots/card/card-review.webp" alt="Review swap: you pay 50.00 USDC on Ethereum, you receive MUSD through NEAR Intents and Cauldron; Lands at, Pays from, You get at least, Arrives in, Fees, and the Start swap button">
+  The least you get, the time and the fees. If the price falls under that least before you pay, the card shows the new price instead.
+</CardStep>
+<CardStep eyebrow="Sent yourself" title="Scan or copy" src="/shots/card/card-deposit.webp" alt="Send 50.00 USDC on Ethereum: the time left, Hashi's payment QR, the deposit address in groups of four, Copy address, the amount, Ethereum only, Min, Refund, Watching for your USDC, and Cancel it? with Keep it and Cancel swap">
+  Any exchange or wallet can pay it. Until something is sent, you can cancel.
+</CardStep>
+<CardStep eyebrow="Then" title="Every step, with its transaction" src="/shots/card/card-steps.webp" alt="Waiting for your USDC: Show where to send, then the steps: Deposit 50 USDC, NEAR Intents turns it into BCH, BCH arrives at your swap contract, Swap into MUSD on Cauldron">
+  Close the chat: the swap keeps going. Ask "Where's my Hashi swap?" to see it again.
+</CardStep>
+</CardSteps>
+
+## Both ways
+
+<CardSteps>
+<CardStep eyebrow="Flip" title="Pay with BCH, PUSD or MUSD" src="/shots/card/card-flipped.webp" alt="The Hashi card flipped: you pay MUSD on Bitcoin Cash, you receive USDC on Ethereum, THORChain and NEAR Intents routes through Cauldron">
+  The square between the sides turns the swap around. Your Bitcoin Cash wallet pays; the dollars land in a wallet or exchange on their chain.
+</CardStep>
+<CardStep eyebrow="Search" title="Every token, every chain" src="/shots/card/card-picker.webp" alt="You receive: a search field with usdc typed, chain filters with logos, and USDC on Base, Ethereum, Arbitrum, Optimism and Polygon">
+  Type a token or a chain, or tap a chain's logo.
+</CardStep>
+</CardSteps>
+
+## The tools
+
+`hashi_swap` prices a swap and shows the card. It only reads prices: nothing moves until your wallet approves.
+
+<TypeTable
+  type={{
+    from: {
+      type: "string",
+      description: "What you pay with: a stablecoin as SYMBOL.chain (USDC.base, USDC.ethereum, USDT.solana and the rest of the 14), or BCH, PUSD or MUSD.",
+      required: true,
+    },
+    to: {
+      type: "string",
+      description: "What you receive: BCH, PUSD or MUSD, or a stablecoin as SYMBOL.chain. One side is a stablecoin, the other Bitcoin Cash.",
+      default: '"BCH"',
+    },
+    amount: {
+      type: "number",
+      description: "How much of what you pay with.",
+      required: true,
+    },
+  }}
+/>
+
+`hashi_swap_status` opens the card on a swap started from it, by the id the card gives your agent.
+
+<TypeTable
+  type={{
+    id: {
+      type: "string",
+      description: "The swap's id (a UUID). The card tells your agent when the swap starts.",
+      required: true,
+    },
+  }}
+/>
+
+The card is an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview): a page Hashi serves (`ui://hashi/swap-card`) that the chat app draws in its own sandbox. Your wallets sign in their own apps, through WalletConnect and WizardConnect; only the card that started a swap can change it. A payment your Bitcoin Cash wallet signs is kept before it goes out, so a dropped connection sends that same one again, never a second. [How the routes are priced →](/docs/routes/pricing)

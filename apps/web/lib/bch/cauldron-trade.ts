@@ -167,8 +167,12 @@ export async function prepareTokenSwap(params: {
 }
 
 /** The sats a build pays to `address` (for a sale: the proceeds that reach that address). */
-export function satsPaidTo(build: RouterBuild, address: string): bigint {
-  const tx = decodeTransaction(hexToBin(build.unsigned_tx_hex))
+export const satsPaidTo = (build: RouterBuild, address: string) =>
+  satsPaidInTx(build.unsigned_tx_hex, address)
+
+/** The plain BCH (no tokens) a transaction, signed or not, pays to `address`. */
+export function satsPaidInTx(txHex: string, address: string): bigint {
+  const tx = decodeTransaction(hexToBin(txHex))
   if (typeof tx === 'string') throw new Error(tx)
   let total = 0n
   for (const output of tx.outputs) {

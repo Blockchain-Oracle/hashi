@@ -35,7 +35,7 @@ import {
 import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from '@/lib/providers/thorchain'
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
-import { quoteDeadline } from './expiry'
+import { bridgeDeadline, quoteDeadline } from './expiry'
 import { coinKey, findPayout, payoutArrived, watchesPayout } from './payout'
 import { advance, type SwapRecord } from './swap'
 import { isLocal, type Pair, PROVIDERS, type RouteVia, type SwapAddresses } from './types'
@@ -93,6 +93,12 @@ export class PriceMovedError extends Error {
 export interface StepOptions {
   /** Saves the record between the two approvals of a sale, so a stop after the first resumes after it. */
   checkpoint?: (record: SwapRecord) => Promise<void>
+  /**
+   * Runs with each signed Bitcoin Cash payment just before it is broadcast, with the swap as it stands then (a
+   * re-quoted bridge included), so the caller can keep both first: if the reply is lost, sending that same
+   * transaction again (never a new one) settles it.
+   */
+  beforeBroadcast?: (stage: 'sale' | 'deposit', signedHex: string, record: SwapRecord) => Promise<void>
   /** A lower floor the person accepted after a PriceMovedError, for the stage that raised it. */
   accept?: { stage: FloorStage; floor: bigint }
 }
@@ -447,6 +453,16 @@ export async function expireIfStale(record: SwapRecord, now: number, log: Log): 
   return advance(record, 'expired', 'The quote ran out before anything was sent')
 }
 
+/**
+ * The wallet can take minutes to sign. A signed payment to a bridge goes out only while its quote is still good;
+ * past it, nothing is broadcast and the person starts a new swap (a late deposit would come back as a refund).
+ */
+function stillOpen(record: SwapRecord) {
+  const deadline = bridgeDeadline(record) ?? quoteDeadline(record)
+  if (deadline !== undefined && Date.now() >= deadline)
+    throw new Error('The quote ran out while your wallet was signing. Nothing was sent: start a new swap.')
+}
+
 /** The person's deposit: one or two wallet approvals, depending on the route (the trade itself, on Bitcoin Cash). */
 export async function sendDeposit(
   record: SwapRecord,
@@ -566,6 +582,8 @@ export async function sendDeposit(
       trade.owners,
       `Sell ${asset} and send to NEAR Intents`,
     )
+    stillOpen(record)
+    await options.beforeBroadcast?.('deposit', signed, record)
     const txid = await broadcast(signed)
     log('sent', txid)
     void submitNearDeposit(txid, depositAddress).catch(() => {})
@@ -577,7 +595,7 @@ export async function sendDeposit(
   }
 
   if (asset !== 'BCH') return sellThenBridge(record, bch, log, options)
-  return sendToBridge(record, bch, await bch.coins(), log)
+  return sendToBridge(record, bch, await bch.coins(), log, options)
 }
 
 /**
@@ -619,6 +637,7 @@ async function sellThenBridge(
     const proceeds = satsPaidTo(trade.build, bch.receive.plain)
     log('approve', `sell ${amount} ${asset} (${trade.build.route.pools} pools) for ${proceeds} sats`)
     const signed = await signRouterBuild(bch.manager, trade.build, trade.owners, `Sell ${asset} on Cauldron`)
+    await options.beforeBroadcast?.('sale', signed, current)
     const saleTxid = await broadcast(signed)
     log('sold', saleTxid)
     current = advance(current, 'quoted', `Sold ${asset} on Cauldron`, {
@@ -640,11 +659,17 @@ async function sellThenBridge(
       lessSlippage(priced.minOut, current),
     )
   }
-  return sendToBridge({ ...current, ...priced.patch }, bch, coins, log)
+  return sendToBridge({ ...current, ...priced.patch }, bch, coins, log, options)
 }
 
 /** One BCH payment to the bridge (with THORChain's memo), from the person's receive address first. */
-async function sendToBridge(record: SwapRecord, bch: BchSide, coins: WalletUtxo[], log: Log) {
+async function sendToBridge(
+  record: SwapRecord,
+  bch: BchSide,
+  coins: WalletUtxo[],
+  log: Log,
+  options: StepOptions = {},
+) {
   const depositAddress = record.depositAddress
   if (!depositAddress) throw new Error('No deposit address on this swap')
   const value = BigInt(record.bchSats ?? record.amountIn)
@@ -661,6 +686,8 @@ async function sendToBridge(record: SwapRecord, bch: BchSide, coins: WalletUtxo[
     `send ${value} sats to ${depositAddress}${memo ? ` with memo ${memo}` : ''} (fee ${plan.feeSats})`,
   )
   const signed = await signPlanned(bch.manager, plan, `Send BCH to ${PROVIDERS[record.provider].name}`)
+  stillOpen(record)
+  await options.beforeBroadcast?.('deposit', signed, record)
   const txid = await broadcast(signed)
   log('sent', txid)
   if (record.provider === 'near') void submitNearDeposit(txid, depositAddress).catch(() => {})

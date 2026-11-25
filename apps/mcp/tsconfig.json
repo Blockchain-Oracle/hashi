@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "noEmit": true,
+    "paths": { "@/*": ["../web/*"] }
+  },
+  "include": ["card/**/*.ts"],
+  "exclude": ["node_modules", "dist", "dist-server"]
+}

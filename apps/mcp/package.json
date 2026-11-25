@@ -1,0 +1,35 @@
+{
+  "name": "@hashi/mcp",
+  "private": true,
+  "type": "module",
+  "description": "Hashi's MCP server: swaps into Bitcoin Cash priced by Hashi's engine, shown as the Hashi card (an MCP App) in Claude, ChatGPT and other MCP hosts.",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.mjs",
+    "dev": "node build.mjs && node --env-file=.env server.mjs",
+    "test": "vitest run",
+    "icons": "node scripts/render-icons.mjs ../web",
+    "logos": "node scripts/render-logos.mjs ../web"
+  },
+  "dependencies": {
+    "@bitauth/libauth": "3.1.0-next.8",
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "express": "5.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electrum-cash/network": "4.4.8",
+    "@reown/appkit": "1.8.24",
+    "@reown/appkit-adapter-wagmi": "1.8.24",
+    "@tanstack/query-core": "5.105.2",
+    "@wagmi/connectors": "6.2.0",
+    "@wagmi/core": "2.22.1",
+    "@wizardconnect/core": "0.2.10",
+    "@wizardconnect/dapp": "0.2.7",
+    "esbuild": "0.28.2",
+    "qrcode-generator": "2.0.4",
+    "viem": "2.57.14",
+    "wagmi": "2.19.5"
+  }
+}

@@ -39,4 +39,29 @@ export default `
 .cancel.confirm>span:first-child{flex:1;min-width:12rem}.cancel-btns{display:flex;gap:.375rem}
 .foot{display:flex;flex-direction:column;align-items:center;gap:.5rem;margin-top:1rem;border-top:1px solid var(--border);padding:.875rem .5rem .25rem;text-align:center}
 .foot p{font-size:.75rem;color:var(--muted-fg)}
+
+/* live-progress.tsx: who has the swap now, the one number that moves, the blocks and the bridge's own estimate */
+.now{display:flex;flex-direction:column;gap:.875rem;margin:0 .25rem .75rem;border:1px solid var(--border);border-radius:1.6rem;padding:1rem}
+.nowhead{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.nowhead .label-mono{display:flex;align-items:center;gap:.5rem}.nowhead img{width:16px;height:16px;border-radius:50%}
+.pulse{position:relative;display:flex;width:8px;height:8px}
+.pulse::before{content:'';position:absolute;inset:0;border-radius:50%;background:var(--vermilion);opacity:.6;animation:ping 1s cubic-bezier(0,0,.2,1) infinite}
+.pulse i{position:relative;width:8px;height:8px;border-radius:50%;background:var(--vermilion)}
+.nowrow{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.75rem 1.25rem}
+.nowtext{flex:1 1 11rem;min-width:0}.nowtitle{font-weight:500;font-size:1.0625rem;line-height:1.35}
+.nownote{margin-top:.25rem;font-size:.875rem;color:var(--muted-fg)}
+.nowfig{flex:none}.nowbig{font:400 2.25rem/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.nowbig.over{color:var(--warning)}.nowfig .label-mono{margin-top:.375rem}
+.pipe{display:grid;gap:.5rem;list-style:none;padding:0}
+.pipe li{display:flex;min-width:0;flex-direction:column;gap:.375rem}.pipe .label-mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pipe .seg{position:relative;display:block;height:.5rem;overflow:hidden;border-radius:999px;background:var(--muted)}
+.pipe [data-state=done] .seg{background-image:linear-gradient(225deg,#50b224,#3f8c1c)}
+.pipe [data-state=active] .seg::after{content:'';position:absolute;inset:0;width:40%;border-radius:999px;background:var(--vermilion);animation:sweep 1.4s cubic-bezier(.65,0,.35,1) infinite}
+.pipe [data-state=active] .seg:has(i)::after{display:none}
+.pipe .seg i,.bar i{display:block;height:100%;border-radius:999px;background:var(--vermilion);transition:width 1s linear}
+.bar{height:.5rem;overflow:hidden;border-radius:999px;background:var(--muted)}
+.refund{font-size:.75rem;color:var(--muted-fg)}
+@keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){.pulse::before,.pipe [data-state=active] .seg::after{animation:none}}
+.stack.explorer{margin-top:.75rem}
 `

@@ -41,4 +41,11 @@ background:var(--muted);display:grid;place-items:center;font-size:20px;color:var
 .resume:hover{background:var(--accent)}.resume .rt{min-width:0;flex:1}.resume .rt b{font-weight:500}.resume .rt span{display:block;font-size:.75rem;color:var(--muted-fg)}
 .resume .go{display:flex;align-items:center;gap:.25rem;font-weight:500;font-size:.8125rem}
 .resume .live{color:var(--vermilion);font-size:18px}
+
+/* asset-panel.tsx: the paying wallet's balance and Max above the amount */
+.bal{display:flex;min-width:0;align-items:center;gap:.375rem;font-size:.75rem;color:var(--muted-fg)}
+.bal svg{flex:none;font-size:14px}.bal .mono{font:400 .75rem/1.4 var(--mono);white-space:nowrap}
+.max{flex:none;border-radius:999px;background:color-mix(in srgb,var(--vermilion) 10%,transparent);padding:.125rem .5rem;font-weight:500;font-size:.75rem;color:var(--vermilion);transition:background-color .2s}
+.max:hover{background:color-mix(in srgb,var(--vermilion) 16%,transparent)}
+.bal.short{color:var(--destructive)}
 `

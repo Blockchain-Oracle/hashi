@@ -7,6 +7,7 @@ import { type Busy, flow, session } from '../state'
 import type { Step, SwapView } from '../types'
 import { cancelControl } from '../ui/controls'
 import { chainLogo, esc, frame, localTime, spinner } from '../ui/html'
+import { nowPanel } from '../ui/now'
 
 const ASKING: Record<Exclude<Busy, '' | 'starting'>, (s: SwapView) => string> = {
   switch: (s) => `Switch to ${s.pay.chainName} in your wallet`,
@@ -138,9 +139,10 @@ export function renderTrack() {
   frame(
     `<div class="shead"><span class="tstate ${state}">${icon}</span>
     <div><h2 class="title">${esc(headline(s))}</h2><p class="sub">${esc(s.pay.amount)} on ${esc(s.pay.chainName)} → ${esc(s.quoted?.amountOut ?? s.receive.symbol)} on ${esc(s.receive.chainName)}</p></div></div>
-  ${walletPanel(s)}${showSend}
+  ${walletPanel(s)}${showSend}${s.progress && !finished ? nowPanel(s.progress, s) : ''}
   ${s.cancelled ? '' : `<ol class="timeline">${s.steps.map((step, i) => stepRow(step, i, i === s.steps.length - 1)).join('')}</ol>`}
   ${s.note && !finished ? `<p class="safety">${ICONS.info}<span>${esc(s.note)}</span></p>` : ''}${returned}
+  ${s.links.explorer ? `<div class="stack explorer"><button class="btn lg soft wide" data-href="${esc(s.links.explorer)}">See it on Hashi's explorer${ICONS.arrowUpRight}</button></div>` : ''}
   <div class="foot">${finished ? '<button class="btn lg secondary" id="again">New swap</button>' : ''}
     <p>${finished ? (s.cancelled ? 'Nothing was sent.' : `Swap <span class="mono">${esc(s.id.slice(0, 8))}</span>`) : 'You can close this chat: the swap keeps going. Ask about your Hashi swap to see it again.'}</p>
     ${cancellable ? cancelControl(flow.confirmCancel) : ''}</div>`,

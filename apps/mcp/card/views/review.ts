@@ -3,6 +3,7 @@
 // Pay no gas when it's offered. Then one button.
 
 import { ASSET_NAME, chainName } from '../assets'
+import { balanceText, notEnough, payBalance } from '../balances'
 import { logo } from '../config'
 import { ICONS } from '../icons'
 import {
@@ -49,6 +50,14 @@ function legs(route: CardRoute) {
     ${leg('You receive', showAmount(route.amountOut, route.unit), receive.symbol, receive.chain, route.usdOut, where(receive.symbol, receive.chain))}</div>`
 }
 
+/** What the paying wallet holds, under its name: red when it's less than the swap. */
+function holds() {
+  const balance = payBalance()
+  if (balance === undefined) return ''
+  const symbol = assetOf(state.from).symbol
+  return `<small class="holds${notEnough() ? ' short' : ''}">Holds <span class="mono">${esc(balanceText(balance))}</span> ${esc(symbol)}</small>`
+}
+
 /** Where it lands, and what pays, as the review's two rows say them. */
 function sides() {
   const address = `<span class="mono">${esc(short(destinationAddress()))}</span>`
@@ -58,7 +67,7 @@ function sides() {
     return {
       lands: `${wallet}${address}`,
       pays: bch
-        ? `${esc(bch.wallet)} · <span class="mono">${esc(short(bch.address))}</span>`
+        ? `${esc(bch.wallet)} · <span class="mono">${esc(short(bch.address))}</span>${holds()}`
         : 'Your Bitcoin Cash wallet',
       paysStep: 'connect-bch',
     }
@@ -68,7 +77,7 @@ function sides() {
     lands: `${esc(flow.destMode === 'wallet' && flow.dest?.wallet ? `${flow.dest.wallet} · ` : '')}${address}`,
     pays: selfSend
       ? 'You send it'
-      : `${esc(flow.evm?.name ?? 'Wallet')} · <span class="mono">${esc(short(flow.evm?.address ?? ''))}</span>`,
+      : `${esc(flow.evm?.name ?? 'Wallet')} · <span class="mono">${esc(short(flow.evm?.address ?? ''))}</span>${holds()}`,
     paysStep: selfSend ? 'refund' : 'payby',
   }
 }
@@ -105,7 +114,7 @@ export function renderReview() {
     ${gasRow}
   </dl>
   ${problem ? `<p class="err center" role="alert">${esc(problem)}</p>` : ''}
-  <div class="actions"><button class="btn xl primary" id="start" ${reviewReady() ? '' : 'disabled'}>${flow.busy === 'starting' ? `${spinner}Starting…` : 'Start swap'}</button></div>`,
+  <div class="actions"><button class="btn xl primary" id="start" ${reviewReady() && !notEnough() ? '' : 'disabled'}>${flow.busy === 'starting' ? `${spinner}Starting…` : notEnough() ? `Not enough ${esc(assetOf(state.from).symbol)}` : 'Start swap'}</button></div>`,
     { live: false },
   )
 }

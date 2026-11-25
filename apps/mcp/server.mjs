@@ -27,6 +27,7 @@ import express from 'express'
 import { z } from 'zod'
 import {
   BCH_IDS,
+  bchBalances,
   cancelSwap,
   checkStorage,
   depositSent,
@@ -176,7 +177,7 @@ function buildServer(req, path, lab) {
     },
     {
       instructions:
-        'Hashi swaps stablecoins (USDC and USDT on Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain and Solana) into Bitcoin Cash: BCH, or the dollar tokens PUSD and MUSD. When someone asks to swap, bridge or move dollars into Bitcoin Cash, call hashi_swap. The Hashi card shows every route; the person approves the swap in their own wallet.',
+        'Hashi swaps between stablecoins (USDC and USDT on Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain and Solana) and Bitcoin Cash (BCH, or the dollar tokens PUSD and MUSD), either way. When someone asks to swap, bridge or move dollars into Bitcoin Cash, or BCH, PUSD or MUSD out to a stablecoin, call hashi_swap. The Hashi card shows every route; the person approves the swap in their own wallet.',
     },
   )
 
@@ -356,6 +357,12 @@ function buildServer(req, path, lab) {
   })
   card('bch_pair_status', 'Read a WizardConnect pairing', { id: z.string().max(64) }, async ({ id }) =>
     pairingStatus(id),
+  )
+  card(
+    'bch_balance',
+    'Read what the paired Bitcoin Cash wallet holds',
+    { id: z.string().max(64) },
+    ({ id }) => bchBalances(id),
   )
 
   if (lab) {

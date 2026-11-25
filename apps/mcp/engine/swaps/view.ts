@@ -12,10 +12,15 @@ import { paymentLink } from '../../../web/lib/pay-link'
 import { siteUrl } from '../site'
 import { walletAsk } from './bch-wallet'
 import { type CardRecord, findStable, isReturned } from './record'
-import { waitingNote } from './worker'
+import { progressOf, waitingNote } from './worker'
 
 const clockLabel = (at: number) =>
   new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+/** Something reached the bridge: a deposit this card saw, or the bridge moved the swap on (one sent from elsewhere). */
+const PAST_DEPOSIT = ['deposit-sent', 'bridging', 'bch-arrived', 'completed', 'refunded']
+const deposited = (record: CardRecord) =>
+  Boolean(record.depositTx || record.bchTxid) || PAST_DEPOSIT.includes(record.status)
 
 export function publicView(record: CardRecord) {
   const stable = record.stable ? findStable(`${record.stable.symbol}.${record.stable.chain}`) : undefined
@@ -126,6 +131,12 @@ export function publicView(record: CardRecord) {
           ? txUrl(stable.chain, record.depositTx)
           : undefined,
       bridge: bridgeExplorerUrl(record),
+      // Hashi's own explorer lists every swap through NEAR Intents (its search takes the deposit address); THORChain
+      // swaps aren't in it, so those keep THORChain's page.
+      explorer:
+        record.provider === 'near' && record.depositAddress && deposited(record)
+          ? siteUrl(`/explorer?q=${encodeURIComponent(record.depositAddress.replace(/^bitcoincash:/, ''))}`)
+          : undefined,
       bch: record.bchTxid ? txUrl('bch', record.bchTxid) : undefined,
       trade: record.cauldronTxid ? txUrl('bch', record.cauldronTxid) : undefined,
       returned: record.arrival?.returnTxid ? txUrl('bch', record.arrival.returnTxid) : undefined,
@@ -147,6 +158,8 @@ export function publicView(record: CardRecord) {
     note:
       waitingNote(record.id) ??
       (isTerminal(record) && record.status !== 'completed' ? record.events.at(-1)?.note : undefined),
+    // While a bridge carries it: who has the swap, what it waits for, and the one number that moves (the card ticks it).
+    progress: progressOf(record),
     createdAt: record.createdAt,
   }
 }

@@ -34,6 +34,7 @@ import {
 } from './state'
 import type { SwapView } from './types'
 import { minutesLeft } from './ui/html'
+import { tickNow } from './ui/now'
 import { render } from './views'
 
 const wallet = () => import('./wallets/evm')
@@ -342,6 +343,26 @@ export async function payFromWallet() {
   }
 }
 
+/**
+ * What the Now panel draws, without the times that only move its number (ticked each second): a new block, a new
+ * stage or estimate redraws the panel; a fresh reading of the same wait doesn't.
+ */
+const progressShape = (s: SwapView) => {
+  const p = s.progress
+  return p
+    ? [
+        p.who,
+        p.title,
+        p.note,
+        p.blocks?.have,
+        p.blocks?.need,
+        p.countdown?.to,
+        p.countdown?.of,
+        p.refundAt,
+      ].join('|')
+    : ''
+}
+
 let watchTimer: ReturnType<typeof setInterval> | undefined
 let clockTimer: ReturnType<typeof setInterval> | undefined
 
@@ -350,12 +371,14 @@ export function watchSwap() {
   clearInterval(watchTimer)
   clearInterval(clockTimer)
   clockTimer = setInterval(() => {
+    if (state.view === 'track') return tickNow()
     const deadline = session.swap?.deposit?.deadline
     const el = document.getElementById('timer')
     if (!deadline || !el || state.view !== 'send') return
+    // Past the deadline the send screen is drawn once more (it says so); the clock itself keeps running for the tracker.
     if (Date.now() >= deadline) {
-      clearInterval(clockTimer)
-      return render()
+      if (!el.closest('.late')) render()
+      return
     }
     el.textContent = minutesLeft(deadline - Date.now())
   }, 1000)
@@ -370,7 +393,9 @@ export function watchSwap() {
         next.status !== s.status ||
         next.note !== s.note ||
         JSON.stringify(next.wallet) !== JSON.stringify(s.wallet) ||
-        JSON.stringify(next.steps) !== JSON.stringify(s.steps)
+        JSON.stringify(next.steps) !== JSON.stringify(s.steps) ||
+        next.links.explorer !== s.links.explorer ||
+        progressShape(next) !== progressShape(s)
       session.swap = next
       // Hashi has the deposit (from this card or the bridge itself): nothing is pending any more.
       if (next.status !== 'quoted') rememberPending(next.id, undefined)

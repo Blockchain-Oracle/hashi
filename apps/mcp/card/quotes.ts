@@ -2,6 +2,7 @@
 // 15 seconds while the routes or the review show, as hashi.cash refreshes its own.
 
 import { CHAIN_NAMES } from './assets'
+import { refreshBalances } from './balances'
 import { REFRESH_MS } from './config'
 import { app, errText, isConnected, report, tell } from './host'
 import { assetOf, flow, state } from './state'
@@ -126,12 +127,14 @@ export function takeHostQuote(result: ToolResult) {
   takeQuote(result)
 }
 
-/** Live quote, paused while anything is typed, a wallet is busy, or the card is out of sight. */
+/** Live quote and the paying wallet's balance, paused while anything is typed, a wallet is busy, or out of sight. */
 export function startLiveRefresh() {
   setInterval(() => {
     const typing = document.activeElement?.tagName === 'INPUT'
     const shown = state.view === 'main' || state.view === 'review'
     const visible = document.visibilityState === 'visible'
-    if (isConnected() && shown && visible && !state.loading && !flow.busy && !typing) requote(0, false)
+    if (!isConnected() || !shown || !visible || state.loading || flow.busy || typing) return
+    requote(0, false)
+    void refreshBalances()
   }, REFRESH_MS)
 }

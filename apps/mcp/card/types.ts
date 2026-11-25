@@ -1,5 +1,7 @@
 // The shapes the server sends the card: a quote (engine/quotes.ts) and a swap's public view (engine/swaps.ts).
 
+import type { LiveProgress } from '../../web/features/activity/progress'
+
 export type ProviderId = 'near' | 'thorchain'
 
 export interface CardRoute {
@@ -95,7 +97,18 @@ export interface SwapView {
   quoted?: { amountOut?: string; atLeast?: string; etaSeconds: number; feesUsd?: number }
   received?: string
   addresses: { stableSide?: string; bchPlain: string; bchToken: string }
-  links: { deposit?: string; bridge?: string; bch?: string; trade?: string; returned?: string; site: string }
+  links: {
+    deposit?: string
+    bridge?: string
+    bch?: string
+    trade?: string
+    returned?: string
+    /** The swap on Hashi's own explorer (NEAR Intents routes, once deposited). */
+    explorer?: string
+    site: string
+  }
   steps: Step[]
   note?: string
+  /** While a bridge carries it: hashi.cash's liveProgress (who has it, the countdown or blocks, the refund time). */
+  progress?: LiveProgress
 }

@@ -89,12 +89,12 @@ function onAccount(account: ReturnType<typeof getAccount>) {
   if (!fresh) return
   report('paying wallet connected', true, { wallet: account.connector?.name, chainId: account.chainId })
   render()
+  void import('../balances').then((b) => b.refreshBalances())
   const next = afterConnect
   afterConnect = undefined
   next?.()
 }
 
-/** The wallet's words for "no", and a short reason for anything else. */
 /**
  * What a sent deposit changes, read before and after an ask whose answer never came: the wallet's transaction count
  * (pending ones included, so one still waiting for a block counts) and its balance of the token (which also moves
@@ -109,9 +109,20 @@ export async function walletSnapshot(chainId: number, token: Address, owner: Add
   return { nonce, balance }
 }
 
+/** The wallet's balance of a token on one chain (use-balances.ts reads the same balanceOf). */
+export const tokenBalance = (chainId: number, token: Address, owner: Address) =>
+  readContract(wagmiConfig(), {
+    chainId,
+    address: token,
+    abi: erc20Abi,
+    functionName: 'balanceOf',
+    args: [owner],
+  })
+
 /** The person said no in their wallet: nothing was sent. */
 export const isRefusal = (e: unknown) => walletError(e).startsWith('You declined')
 
+/** The wallet's words for "no", and a short reason for anything else. */
 export function walletError(e: unknown) {
   const err = e as {
     name?: string

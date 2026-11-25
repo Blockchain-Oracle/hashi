@@ -2,12 +2,14 @@
 // nobody paid (expireIfStale), the bridge's progress (checkBridge), and the trade on arrival (finishArrival). Each
 // step reads the saved record and saves the next, so a swap keeps going after the chat closes and across restarts.
 
+import { countsBlocks, readDepositChain } from '../../../web/features/activity/chain-reading'
+import { type ChainReading, type LiveProgress, liveProgress } from '../../../web/features/activity/progress'
 import { ArrivalWaiting, finishArrival } from '../../../web/lib/engine/arrival'
-import { checkBridge, expireIfStale } from '../../../web/lib/engine/runner'
+import { type BridgeReading, checkBridge, expireIfStale } from '../../../web/lib/engine/runner'
 import { advance, isTerminal } from '../../../web/lib/engine/swap'
 import { settleBroadcast } from './bch-wallet'
 import { checkThorDeposit } from './deposit'
-import { type CardRecord, logFor, messageOf } from './record'
+import { type CardRecord, isFinished, logFor, messageOf } from './record'
 import { exclusive, isLocked, loadRunning, loadSwap, pruneFinished, runningSwaps, saveSwap } from './store'
 
 const TICK_MS = 8_000
@@ -20,6 +22,22 @@ const PRUNE_MS = 6 * 60 * 60_000
 
 /** Why a swap is waiting right now (prices under its floor, or its BCH not seen yet), for the card. */
 const waiting = new Map<string, string>()
+
+/**
+ * What each running swap's bridge and the Bitcoin Cash chain last said, read at every step: the card's live panel
+ * (who has the swap, the countdown, the blocks) is hashi.cash's own liveProgress over them.
+ */
+const readings = new Map<string, BridgeReading>()
+const chains = new Map<string, ChainReading>()
+export const progressOf = (record: CardRecord): LiveProgress | undefined =>
+  liveProgress(record, readings.get(record.id), chains.get(record.id))
+
+/** A swap that's over (done, refunded, its BCH returned) or gone keeps nothing in memory. */
+function forget(id: string) {
+  readings.delete(id)
+  chains.delete(id)
+  waiting.delete(id)
+}
 const CHECKING =
   'Hashi is checking whether your last payment went out. Nothing more is asked of your wallet meanwhile.'
 export const waitingNote = (id: string) => waiting.get(id)
@@ -34,8 +52,14 @@ async function stepNow(id: string): Promise<void> {
   const log = logFor(id)
   try {
     const record = await loadSwap(id)
-    if (!record || isTerminal(record)) return
+    if (!record || isFinished(record)) return forget(id)
     let next: CardRecord = record
+
+    // The chain's blocks around a BCH deposit are read on their own, so a bridge that doesn't answer never freezes them.
+    if (countsBlocks(next)) {
+      const chain = await readDepositChain(next.bchTxid).catch(() => undefined)
+      if (chain) chains.set(id, chain)
+    }
 
     // THORChain follows the transaction itself: trust a stablecoin deposit only once it's seen to be this swap's
     // (into Bitcoin Cash; out of it, the server built and sent the BCH payment itself).
@@ -69,7 +93,7 @@ async function stepNow(id: string): Promise<void> {
     }
     if (next.status === 'quoted') next = await expireIfStale(next, Date.now(), log)
     if (!isTerminal(next) && ['quoted', 'deposit-sent', 'bridging'].includes(next.status))
-      next = await checkBridge(next, log)
+      next = await checkBridge(next, log, (reading) => readings.set(id, reading))
     // A deposit arrived after all: the cancel no longer stands.
     if (next.cancelledAt && next.status !== 'quoted' && next.status !== 'expired') {
       const { cancelledAt: _, ...resumed } = next
@@ -85,6 +109,7 @@ async function stepNow(id: string): Promise<void> {
       }
     }
     if (next !== record) await saveSwap(next)
+    if (isFinished(next)) forget(id)
   } catch (error) {
     log('error', messageOf(error))
   }

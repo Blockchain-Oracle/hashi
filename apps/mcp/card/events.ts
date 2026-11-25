@@ -13,6 +13,7 @@ import {
   openApproval,
   reconnectPayingBchWallet,
 } from './approval'
+import { maxText, refreshBalances } from './balances'
 import { COPIED_MS, DOCS_ROUTES } from './config'
 import { errText, openLink, report } from './host'
 import { flipPair, pickAsset } from './pair'
@@ -82,6 +83,13 @@ const ACTIONS: Record<string, () => unknown> = {
   flip: () => {
     flipPair()
     requote(0, true)
+    void refreshBalances()
+  },
+  max: () => {
+    const text = maxText()
+    if (!text) return
+    state.amount = text
+    requote(0, true)
   },
   how: () => openLink(DOCS_ROUTES, 'docs: how routes are ranked'),
   go: openApproval,
@@ -132,6 +140,7 @@ function onClick(e: Event) {
   if (pick && key) {
     pickAsset(pick as 'pay' | 'receive', key)
     state.view = 'main'
+    void refreshBalances()
     return requote(0, true)
   }
   if (pickchain !== undefined) {

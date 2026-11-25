@@ -21,4 +21,8 @@ export default `
 .toggle[aria-checked=true]{background:var(--vermilion);box-shadow:none}.toggle[aria-checked=true] i{left:1.5rem}
 .err{color:var(--destructive);font-size:.875rem}
 .err.center{text-align:center;padding:.75rem .5rem 0}
+
+/* what the paying wallet holds, under its name; red when it's less than the swap */
+.holds{display:block;margin-top:.125rem;font-size:.75rem;color:var(--muted-fg)}.holds .mono{font:400 .75rem var(--mono)}
+.holds.short{color:var(--destructive)}
 `

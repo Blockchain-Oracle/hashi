@@ -70,6 +70,9 @@ export const flow = {
   confirmCancel: false,
   /** The wallet may have paid an ask whose answer never came: it isn't asked again until the person says so. */
   maybeSent: false,
+  /** What the paying wallets hold, in base units by asset key, and whose it is (an address, a pairing). */
+  evmBalances: { owner: '', values: {} as Record<string, string> },
+  bchBalances: { owner: '', values: {} as Record<string, string> },
 }
 
 /** The swap once started (or opened by id), and the last one started here, offered again on the main view. */

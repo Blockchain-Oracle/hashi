@@ -16,10 +16,10 @@ COPY apps/web/package.json apps/web/
 RUN --mount=type=cache,id=hashi-pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --filter "@hashi/mcp"
 # The engine's source (and the tsconfig that maps its `@/` imports); not the web app itself. The tracker's steps
-# (features/activity/steps.ts) are the one piece of the site outside lib the engine uses.
+# (features/activity: steps.ts, progress.ts, chain-reading.ts) are the one piece of the site outside lib the engine uses.
 COPY apps/web/tsconfig.json apps/web/
 COPY apps/web/lib apps/web/lib
-COPY apps/web/features/activity/steps.ts apps/web/features/activity/steps.ts
+COPY apps/web/features/activity/steps.ts apps/web/features/activity/progress.ts apps/web/features/activity/chain-reading.ts apps/web/features/activity/
 COPY apps/mcp apps/mcp
 RUN cd apps/mcp && node build.mjs
 RUN --mount=type=cache,id=hashi-pnpm-store,target=/pnpm/store \

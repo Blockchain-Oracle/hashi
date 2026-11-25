@@ -1,6 +1,7 @@
 // The swap: You pay and You receive side by side (asset-panel.tsx), the routes (route-list.tsx), one button.
 
 import { assetCaption, chainName } from '../assets'
+import { balanceText, notEnough, payBalance, payMax } from '../balances'
 import { logo } from '../config'
 import { ICONS } from '../icons'
 import { assetOf, destinationAddress, direction, selectedRoute, session, state } from '../state'
@@ -76,7 +77,17 @@ function resumeRow() {
 function actionButton(route: CardRoute | null) {
   if (state.loading) return `<button class="btn xl secondary" disabled>${spinner}Finding routes…</button>`
   if (!route) return '<button class="btn xl secondary" disabled>No route right now</button>'
+  // Never blocked here: the approval is also where another wallet, or sending it yourself, is chosen.
   return '<button class="btn xl secondary" id="go">Approve in your wallet<i class="dot"></i></button>'
+}
+
+/** asset-panel.tsx: what the paying wallet holds, and Max, once a wallet that pays is connected; red when short. */
+function balanceChip() {
+  const balance = payBalance()
+  if (balance === undefined) return ''
+  const max = payMax()
+  const short = notEnough()
+  return `<span class="bal${short ? ' short' : ''}"${short ? ` title="Not enough ${esc(assetOf(state.from).symbol)} in this wallet"` : ''}>${ICONS.wallet}<span class="mono">${esc(balanceText(balance))}</span>${max ? '<button class="max" id="max">Max</button>' : ''}</span>`
 }
 
 export function renderMain() {
@@ -91,7 +102,7 @@ export function renderMain() {
     : `<span class="amount text-amount ${amountClass(out)} ${out ? '' : 'zero'}" style="display:block">${esc(out || '0')}</span>`
 
   frame(`${resumeRow()}<div class="legs">
-    <div class="panel"><div class="phead"><span class="label-mono">You pay</span></div>
+    <div class="panel"><div class="phead"><span class="label-mono">You pay</span>${balanceChip()}</div>
       <div class="prow"><input class="amount text-amount ${amountClass(state.amount)}" id="amount" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount" value="${esc(state.amount)}" placeholder="0">
       <button class="token" id="payPill" aria-label="Choose what you pay with (now ${esc(pay.symbol)} on ${esc(chainName(pay.chain))})">${onChain(pay.symbol, pay.chain)}<span class="sym">${esc(pay.symbol)}</span>${ICONS.chevronDown}</button></div>
       <div class="pfoot"><span class="usd">${route?.usdIn ? esc(route.usdIn) : ''}</span>${caption(pay.symbol, pay.chain)}</div></div>

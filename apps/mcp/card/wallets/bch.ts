@@ -51,6 +51,7 @@ export async function pairBch(then?: () => void) {
         rememberDestination(flow.dest)
         report('BCH wallet paired', true, { wallet: s.wallet })
         render()
+        void import('../balances').then((b) => b.refreshBalances())
         then?.()
       } catch {}
     }, PAIRING_POLL_MS)

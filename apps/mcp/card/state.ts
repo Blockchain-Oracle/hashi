@@ -8,20 +8,18 @@ import type { Address } from 'viem'
 import type { CardQuote, CardRoute, SwapView } from './types'
 
 /**
- * main → the approval, one question per screen: dest (where it lands) → paste | connect-bch | connect-evm, then how
- * it's paid (payby → connect-evm | refund, or connect-bch out of Bitcoin Cash), then review. After Start: send (the
+ * main is hashi.cash's swap card: both sides, the routes, how it's paid (or where it goes), and one button that names
+ * what's missing until it's Review swap. A wallet's code (connect-bch, connect-evm) opens from there like hashi.cash's
+ * connect dialog and comes back once it connects; settings holds Send to another address. After Start: send (the
  * deposit) or track (the steps).
  */
 export type View =
   | 'main'
   | 'pay'
   | 'receive'
-  | 'dest'
-  | 'paste'
+  | 'settings'
   | 'connect-bch'
-  | 'payby'
   | 'connect-evm'
-  | 'refund'
   | 'review'
   | 'send'
   | 'track'
@@ -45,13 +43,16 @@ export const state = {
   pickChain: '',
 }
 
-/** The approval: where it lands, how it's paid, the wallets, and what the wallet is doing. */
+/**
+ * The swap's addresses and wallets (use-swap.ts): only a wallet connected in this card or an address typed in it, never
+ * one remembered from an earlier swap.
+ */
 export const flow = {
-  /** Into Bitcoin Cash, where it lands: from a paired Bitcoin Cash wallet (with its token address), or typed. */
+  /** The Bitcoin Cash wallet paired in this card: its address, and its token address for PUSD and MUSD. */
   dest: null as null | { address: string; token?: string; wallet?: string },
-  destMode: 'wallet' as 'wallet' | 'paste',
+  /** Into plain BCH, settings' Send to another address (hashi.cash's recipient): it lands there, not in the wallet. */
   pasted: '',
-  /** Out of Bitcoin Cash, where the stablecoin lands: the connected wallet, or an address typed (an exchange's). */
+  /** Out of Bitcoin Cash, pay-by.tsx's "Where the USDC goes": the connected wallet, or an address typed. */
   payoutMode: 'wallet' as 'wallet' | 'paste',
   payoutPasted: '',
   /** The Bitcoin Cash wallet paired in this card: it pays a swap out of Bitcoin Cash. */
@@ -111,8 +112,8 @@ export const selectedRoute = () =>
   state.quote?.routes.find((r) => r.provider === state.selected) ?? state.quote?.routes[0] ?? null
 
 /**
- * Into Bitcoin Cash, the two ways to pay, as the route and chain allow: Solana is sent yourself here; THORChain takes
- * a wallet. Out of it, the Bitcoin Cash wallet always pays (as on hashi.cash).
+ * Into Bitcoin Cash, pay-by.tsx's two ways to pay, as the route and chain allow: Solana is sent yourself here (the card
+ * connects no Solana wallet); THORChain takes a wallet. Out of it, the Bitcoin Cash wallet always pays.
  */
 export function payByNow(): 'wallet' | 'send' {
   if (direction() === 'out') return 'wallet'
@@ -127,14 +128,20 @@ export const gaslessOffered = () =>
 /** Paused: swaps into PUSD or MUSD need hashi.cash's swap-contract keeper, which isn't running. */
 export const tokensPaused = () => direction() === 'in' && state.to !== 'BCH' && !state.quote?.contracts
 
+/** Out of Bitcoin Cash, where the stablecoin goes: a wallet connected here, or an address typed (always on Solana). */
+export const receiveByNow = (): 'wallet' | 'paste' => (stableKind() === 'solana' ? 'paste' : flow.payoutMode)
+
+/** Into plain BCH, the address typed in settings, when there is one (PUSD and MUSD land in the wallet that trades). */
+export const customBch = () => (direction() === 'in' && state.to === 'BCH' ? flow.pasted.trim() : '')
+
 /**
- * Where it lands, in the form that receives it. Into Bitcoin Cash: a token-aware address for PUSD and MUSD. Out of
- * it: the stablecoin address (the connected wallet, or one typed).
+ * Where it lands, in the form that receives it. Into Bitcoin Cash: the address typed in settings, else the paired
+ * wallet (its token-aware address for PUSD and MUSD). Out of it: the address typed, else the connected wallet.
  */
 export function destinationAddress() {
   if (direction() === 'out')
-    return flow.payoutMode === 'paste' ? flow.payoutPasted.trim() : (flow.evm?.address ?? '')
-  if (flow.destMode === 'paste') return flow.pasted.trim()
+    return receiveByNow() === 'paste' ? flow.payoutPasted.trim() : (flow.evm?.address ?? '')
+  if (customBch()) return customBch()
   if (!flow.dest) return ''
   return state.to === 'BCH' ? flow.dest.address : (flow.dest.token ?? flow.dest.address)
 }
@@ -145,12 +152,14 @@ const MIN_STABLE_ADDRESS = 32
 
 export const pastedReady = () => flow.pasted.trim().length >= MIN_BCH_ADDRESS
 export const payoutReady = () => flow.payoutPasted.trim().length >= MIN_STABLE_ADDRESS
-export const refundReady = () => flow.refund.trim().length >= MIN_STABLE_ADDRESS
+/** Sent yourself, where a refund goes: the address typed, else the connected wallet's (pay-by.tsx's default). */
+export const refundAddress = () => flow.refund.trim() || flow.evm?.address || ''
+export const refundReady = () => refundAddress().length >= MIN_STABLE_ADDRESS
 
 /** Where it lands is known: a wallet, or a typed address. */
 export function hasDestination() {
-  if (direction() === 'out') return flow.payoutMode === 'paste' ? payoutReady() : Boolean(flow.evm)
-  return flow.destMode === 'paste' ? pastedReady() : Boolean(flow.dest)
+  if (direction() === 'out') return receiveByNow() === 'paste' ? payoutReady() : Boolean(flow.evm)
+  return customBch() ? pastedReady() : Boolean(flow.dest)
 }
 /** What pays is known: a connected wallet, or a refund address for sending it yourself. */
 export function hasPayer() {
@@ -160,23 +169,8 @@ export function hasPayer() {
 
 export const reviewReady = () => !tokensPaused() && hasDestination() && hasPayer() && !flow.busy
 
-/** Where each screen's back arrow goes. */
+/** Where each screen's back arrow goes: a wallet's code back to the swap (or to a swap already running). */
 export function backFrom(view: View): View {
-  const out = direction() === 'out'
-  const solana = stableKind() === 'solana'
-  switch (view) {
-    case 'connect-bch':
-      return session.swap ? 'track' : 'dest'
-    case 'paste':
-    case 'payby':
-      return 'dest'
-    case 'refund':
-      return solana ? 'dest' : 'payby'
-    case 'connect-evm':
-      return session.swap ? 'track' : out ? 'dest' : 'payby'
-    case 'review':
-      return out ? 'dest' : solana ? 'refund' : 'payby'
-    default:
-      return 'main'
-  }
+  if ((view === 'connect-bch' || view === 'connect-evm') && session.swap) return 'track'
+  return 'main'
 }

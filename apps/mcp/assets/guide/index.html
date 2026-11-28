@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hashi in your AI agent</title>
+<meta name="description" content="Ask Claude, ChatGPT or any MCP agent for a swap between dollars and Bitcoin Cash, either way. Hashi answers with its card, and you approve it in your wallet without leaving the chat." />
+<meta property="og:title" content="Hashi in your AI agent" />
+<meta property="og:description" content="Swap between dollars and Bitcoin Cash right in your AI chat, approved in your own wallet." />
+<meta property="og:image" content="https://mcp.hashi.cash/guide/shots/agent-card.webp" />
+<meta property="og:url" content="https://mcp.hashi.cash/" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="/icon.png" />
+<style>
+  @font-face { font-family: "Figtree"; src: url("/guide/fonts/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+  @font-face { font-family: "Geist Mono"; src: url("/guide/fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root { --bg: #fffaf5; --fg: #121111; --muted: #f2efeb; --muted-fg: rgb(18 17 17 / .64); --card: #fff;
+    --border: rgb(18 17 17 / .09); --accent: #ff2f00; --code: #f2efeb; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f0e0e; --fg: #fffaf5; --muted: #211f1e; --muted-fg: rgb(255 250 245 / .62); --card: #171616;
+      --border: rgb(255 255 255 / .09); --accent: #ff4419; --code: #1d1c1b; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 "Figtree", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  code, pre { font-family: "Geist Mono", ui-monospace, monospace; }
+  img { display: block; max-width: 100%; height: auto; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; align-items: center; gap: 12px; padding: 20px 0; }
+  header.top img { width: 36px; height: 36px; }
+  header.top b { font-size: 20px; letter-spacing: -.01em; }
+  header.top .tag { font: 500 12px/1 "Geist Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-fg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+  header.top nav { margin-left: auto; display: flex; gap: 18px; font-weight: 500; }
+  header.top nav a { color: var(--fg); }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center; padding: 48px 0 8px; }
+  .eyebrow-top { display: inline-flex; align-items: center; gap: 8px; font: 500 13px/1 "Geist Mono", monospace; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted-fg); margin-bottom: 18px; }
+  .eyebrow-top i { width: 8px; height: 8px; border-radius: 50%; background: #22a447; box-shadow: 0 0 0 4px rgb(34 164 71 / .16); }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 20px; border-radius: 14px; font-weight: 600; font-size: 16px; }
+  .btn.primary { background: var(--accent); color: #fff; } .btn.primary:hover { text-decoration: none; filter: brightness(1.05); }
+  .btn.ghost { background: var(--muted); color: var(--fg); } .btn.ghost:hover { text-decoration: none; background: var(--border); }
+  .btn img { width: 20px; height: 20px; border-radius: 5px; background: #fff; padding: 2px; }
+  h1 { font-size: clamp(40px, 6vw, 68px); line-height: 1.02; letter-spacing: -.03em; margin: 0 0 18px; }
+  .lead { font-size: 19px; color: var(--muted-fg); max-width: 640px; margin: 0; }
+  .lead b { color: var(--fg); }
+  .shot-wide img { border-radius: 24px; }
+  .server { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 28px 0 0; padding: 16px 18px; border-radius: 18px;
+    background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }
+  .server span { font-weight: 600; }
+  .server code { font-size: 18px; }
+  .copy { margin-left: auto; font: 600 14px "Figtree", sans-serif; color: var(--fg); background: var(--muted); border: 0; border-radius: 10px;
+    padding: 9px 14px; cursor: pointer; }
+  .copy:hover { background: var(--border); }
+  h2 { font-size: 34px; letter-spacing: -.02em; line-height: 1.1; margin: 72px 0 18px; }
+  table { width: 100%; border-collapse: collapse; margin: 24px 0 0; font-size: 16px; }
+  td { padding: 14px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+  td:first-child { width: 190px; font-weight: 600; padding-left: 0; }
+  .apps { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+  .apps span { display: inline-flex; align-items: center; gap: 7px; }
+  .apps img, .tabs label img { width: 20px; height: 20px; border-radius: 5px; background: #fff; padding: 2px; }
+  /* Tabs that work without script: one radio per agent. */
+  .tabs > input { position: absolute; opacity: 0; pointer-events: none; }
+  .tabs .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .tabs label { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; background: var(--muted);
+    font-weight: 600; font-size: 15px; cursor: pointer; }
+  .tabs .pane { display: none; padding: 22px 24px; border-radius: 20px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+  .tabs .pane ol { margin: 0; padding-left: 20px; } .tabs .pane p { margin: 0 0 10px; } .tabs .pane p:last-child { margin-bottom: 0; }
+  #t-claude:checked ~ .bar label[for="t-claude"], #t-claude-code:checked ~ .bar label[for="t-claude-code"],
+  #t-chatgpt:checked ~ .bar label[for="t-chatgpt"], #t-codex:checked ~ .bar label[for="t-codex"],
+  #t-cursor:checked ~ .bar label[for="t-cursor"], #t-vscode:checked ~ .bar label[for="t-vscode"],
+  #t-gemini:checked ~ .bar label[for="t-gemini"] { background: var(--fg); color: var(--bg); }
+  #t-claude:checked ~ #p-claude, #t-claude-code:checked ~ #p-claude-code, #t-chatgpt:checked ~ #p-chatgpt,
+  #t-codex:checked ~ #p-codex, #t-cursor:checked ~ #p-cursor, #t-vscode:checked ~ #p-vscode, #t-gemini:checked ~ #p-gemini { display: block; }
+  .tabs input:focus-visible ~ .bar label { outline: 0; }
+  pre { position: relative; margin: 12px 0; padding: 16px 18px; padding-right: 86px; border-radius: 14px; background: var(--code); overflow-x: auto; font-size: 14px; line-height: 1.55; }
+  pre .copy { position: absolute; right: 10px; top: 10px; font-size: 12px; padding: 6px 10px; background: var(--bg); }
+  .asks { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; list-style: none; margin: 0; }
+  .asks li { padding: 12px 18px; border-radius: 18px; background: var(--muted); font-size: 18px; }
+  /* card-steps.tsx: each screen beside a few words. */
+  .steps { display: grid; gap: 40px; }
+  .step { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 56px; align-items: center;
+    padding: 28px; border-radius: 28px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+  .steps .step:nth-child(even) { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); }
+  .steps .step:nth-child(even) picture { order: 2; }
+  .step h3 { font-size: 30px !important; }
+  .both { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .both .step, .both .step:nth-child(even) { grid-template-columns: 1fr; gap: 20px; align-content: start; }
+  .both .step:nth-child(even) picture { order: 0; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .tools > div { padding: 24px 26px; border-radius: 24px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+  .tools .tool { margin-top: 0; }
+  .step .eyebrow { font: 500 12px/1 "Geist Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .step h3 { font-size: 26px; letter-spacing: -.02em; line-height: 1.15; margin: 8px 0 10px; }
+  .step p { margin: 0; color: var(--muted-fg); font-size: 17px; }
+  .tool { margin: 18px 0 6px; } .tool code { font-size: 16px; }
+  .params td:first-child { width: 120px; } .params code { font-size: 14px; } .params small { color: var(--muted-fg); }
+  footer { margin: 72px 0 48px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--muted-fg); font-size: 15px; }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; gap: 28px; }
+    .both, .tools { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    header.top nav { display: none; }
+    .step, .steps .step:nth-child(even) { grid-template-columns: 1fr; gap: 16px; padding: 18px; }
+    .steps .step:nth-child(even) picture { order: 0; }
+    td:first-child { width: 120px; }
+    .server .copy { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <img src="/guide/logos/hashi.svg" alt="" /><b>Hashi</b><span class="tag">MCP</span>
+    <nav><a href="#add">Add Hashi</a><a href="#approve">How it works</a><a href="#tools">Tools</a><a href="https://hashi.cash">hashi.cash ↗</a></nav>
+  </header>
+
+  <section class="hero">
+   <div>
+    <span class="eyebrow-top"><i></i>Live · MCP connector</span>
+    <h1>Hashi in your AI agent</h1>
+    <p class="lead">Ask your agent for a swap between dollars and Bitcoin Cash, either way. Hashi answers with its card: every route
+      with its time, fees and approvals. Connect your wallets on the card, or send from an exchange, then <b>Review swap</b>, and the
+      card follows the swap until it arrives. All of it in the chat.</p>
+    <div class="server"><span>Server</span><code>https://mcp.hashi.cash/mcp</code><button class="copy" data-copy="https://mcp.hashi.cash/mcp">Copy</button></div>
+    <div class="ctas">
+      <a class="btn primary" href="https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=Hashi&amp;connectorUrl=https%3A%2F%2Fmcp.hashi.cash%2Fmcp"><img src="/guide/logos/claude.svg" alt="" />Add to Claude</a>
+      <a class="btn ghost" href="#add">Every other AI ↓</a>
+    </div>
+   </div>
+    <picture class="shot-wide">
+      <source media="(prefers-color-scheme: dark)" srcset="/guide/shots/agent-card-dark.webp" />
+      <img src="/guide/shots/agent-card.webp" width="1640" height="1380" alt="A chat: 'Swap 50 USDC on Ethereum for MUSD', then the Hashi card with every route priced, Connect wallet or Send from exchange or wallet, and Connect an EVM wallet" />
+    </picture>
+  </section>
+  <section>
+    <table>
+      <tr><td>Sign-in</td><td>None. Your wallets sign every step, in their own apps.</td></tr>
+      <tr><td>Shows the card</td><td><span class="apps"><span><img src="/guide/logos/claude.svg" alt="" />Claude (web, desktop, iPhone, Android)</span><span><img src="/guide/logos/chatgpt.svg" alt="" />ChatGPT</span><span><img src="/guide/logos/vscode.svg" alt="" />VS Code</span><span><img src="/guide/logos/cursor.svg" alt="" />Cursor</span><span><img src="/guide/logos/goose.svg" alt="" />Goose</span><span><img src="/guide/logos/copilot.svg" alt="" />Microsoft 365 Copilot</span></span></td></tr>
+      <tr><td>Answers in text, with the link</td><td><span class="apps"><span><img src="/guide/logos/claude-code.svg" alt="" />Claude Code</span><span><img src="/guide/logos/codex.svg" alt="" />Codex CLI</span><span><img src="/guide/logos/gemini-cli.svg" alt="" />Gemini CLI</span><span>and any other MCP client</span></span></td></tr>
+    </table>
+  </section>
+
+  <h2 id="add">Add Hashi</h2>
+  <div class="tabs">
+    <input type="radio" name="agent" id="t-claude" checked /><input type="radio" name="agent" id="t-claude-code" />
+    <input type="radio" name="agent" id="t-chatgpt" /><input type="radio" name="agent" id="t-codex" />
+    <input type="radio" name="agent" id="t-cursor" /><input type="radio" name="agent" id="t-vscode" />
+    <input type="radio" name="agent" id="t-gemini" />
+    <div class="bar">
+      <label for="t-claude"><img src="/guide/logos/claude.svg" alt="" />Claude</label>
+      <label for="t-claude-code"><img src="/guide/logos/claude-code.svg" alt="" />Claude Code</label>
+      <label for="t-chatgpt"><img src="/guide/logos/chatgpt.svg" alt="" />ChatGPT</label>
+      <label for="t-codex"><img src="/guide/logos/codex.svg" alt="" />Codex</label>
+      <label for="t-cursor"><img src="/guide/logos/cursor.svg" alt="" />Cursor</label>
+      <label for="t-vscode"><img src="/guide/logos/vscode.svg" alt="" />VS Code</label>
+      <label for="t-gemini"><img src="/guide/logos/gemini-cli.svg" alt="" />Gemini CLI</label>
+    </div>
+    <div class="pane" id="p-claude">
+      <p>On claude.ai, in the desktop app or on your phone:</p>
+      <ol>
+        <li>Go to <b>Customize → Connectors</b>, then <b>Add → Add custom connector</b>. Or <a href="https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=Hashi&amp;connectorUrl=https%3A%2F%2Fmcp.hashi.cash%2Fmcp">open it with Hashi filled in</a>.</li>
+        <li>Name <code>Hashi</code>, URL <code>https://mcp.hashi.cash/mcp</code>, then <b>Add</b>.</li>
+        <li>In a chat, switch Hashi on from the <b>+</b> menu and ask for a swap.</li>
+      </ol>
+      <p style="margin-top:12px">On Team and Enterprise plans, an Owner adds it once under <b>Organization settings → Connectors</b> for everyone.</p>
+    </div>
+    <div class="pane" id="p-claude-code">
+      <pre><code>claude mcp add --transport http --scope user hashi https://mcp.hashi.cash/mcp</code></pre>
+      <p><code>claude mcp list</code> shows <b>hashi ✔ Connected</b>. In the terminal, Claude Code answers with the routes as text and the link to approve.</p>
+    </div>
+    <div class="pane" id="p-chatgpt">
+      <p>In ChatGPT's settings, <b>Apps → Create</b>: name <code>Hashi</code>, URL <code>https://mcp.hashi.cash/mcp</code>, no authentication. In a workspace, an admin creates it for everyone.</p>
+    </div>
+    <div class="pane" id="p-codex">
+      <pre><code>codex mcp add hashi --url https://mcp.hashi.cash/mcp</code></pre>
+    </div>
+    <div class="pane" id="p-cursor">
+      <p>In <code>~/.cursor/mcp.json</code>:</p>
+      <pre><code>{
+  "mcpServers": {
+    "hashi": { "url": "https://mcp.hashi.cash/mcp" }
+  }
+}</code></pre>
+    </div>
+    <div class="pane" id="p-vscode">
+      <pre><code>code --add-mcp '{"name":"hashi","type":"http","url":"https://mcp.hashi.cash/mcp"}'</code></pre>
+    </div>
+    <div class="pane" id="p-gemini">
+      <pre><code>gemini mcp add --transport http --scope user hashi https://mcp.hashi.cash/mcp</code></pre>
+    </div>
+  </div>
+
+  <h2>Ask</h2>
+  <ul class="asks">
+    <li>“Swap 50 USDC on Ethereum for MUSD”</li>
+    <li>“How much BCH do I get for 100 USDT on Solana?”</li>
+    <li>“Sell 0.2 BCH for USDC on Base”</li>
+    <li>“Where's my Hashi swap?”</li>
+  </ul>
+
+  <h2 id="approve">Approve in the chat</h2>
+  <p class="lead" style="font-size:18px;margin:-6px 0 28px">The same swap card as hashi.cash: its button says what's missing.</p>
+  <div class="steps">
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-swap-dark.webp" /><img src="/guide/shots/card-swap.webp" alt="The Hashi card: You pay 50 USDC on Base, You receive BCH with Connect BCH wallet, the routes, Connect wallet or Send from exchange or wallet, and Connect an EVM wallet" loading="lazy" /></picture>
+      <div><span class="eyebrow">Step 1</span><h3>Connect your wallets</h3><p>The wallet that pays, then the one it lands in. Once a wallet connects, the card shows what it holds, with Max, and says Not enough when it's short.</p></div>
+    </div>
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-connect-dark.webp" /><img src="/guide/shots/card-connect.webp" alt="Connect your Bitcoin Cash wallet: the wallets' logos, Hashi's QR code, Open wallet app, Copy link" loading="lazy" /></picture>
+      <div><span class="eyebrow">By its code</span><h3>Connect a wallet</h3><p>Scan it with your wallet. On the same phone, tap Open wallet app.</p></div>
+    </div>
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-send-dark.webp" /><img src="/guide/shots/card-send.webp" alt="The Hashi card with Send from exchange or wallet chosen: a refund address on Base, to an address typed in settings, and Review swap" loading="lazy" /></picture>
+      <div><span class="eyebrow">No wallet here?</span><h3>Send from an exchange</h3><p>Choose Send from exchange or wallet and give a refund address. The gear takes any address for it to land at.</p></div>
+    </div>
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-review-dark.webp" /><img src="/guide/shots/card-review.webp" alt="Review swap: both legs, Lands at, Pays from, You get at least, Arrives in, Fees, and Start swap" loading="lazy" /></picture>
+      <div><span class="eyebrow">Step 2</span><h3>Review, then Start swap</h3><p>The least you get, the time and the fees. If the price falls under that least before you pay, the card shows the new price instead.</p></div>
+    </div>
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-deposit-dark.webp" /><img src="/guide/shots/card-deposit.webp" alt="Send 50.00 USDC on Ethereum: the time left, Hashi's payment QR, the deposit address, Copy address, and Cancel" loading="lazy" /></picture>
+      <div><span class="eyebrow">Sent yourself</span><h3>Scan or copy</h3><p>Any exchange or wallet can pay it. Until something is sent, you can cancel.</p></div>
+    </div>
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-now-dark.webp" /><img src="/guide/shots/card-now.webp" alt="Swap in progress: the Now panel, waiting for the first Bitcoin Cash block, the time since the last block, Block 1, Block 2 and NEAR swap, then the steps and See it on Hashi's explorer" loading="lazy" /></picture>
+      <div><span class="eyebrow">Then</span><h3>Live, block by block</h3><p>A clock for every wait, each step's transaction, and the swap on <a href="https://hashi.cash/explorer">Hashi's explorer</a>. Close the chat: it keeps going.</p></div>
+    </div>
+  </div>
+
+  <h2>Both ways</h2>
+  <div class="both">
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-flipped-dark.webp" /><img src="/guide/shots/card-flipped.webp" alt="The Hashi card flipped: you pay MUSD on Bitcoin Cash, you receive USDC on Ethereum, Connect wallet or Send to exchange or wallet, and Connect a Bitcoin Cash wallet" loading="lazy" /></picture>
+      <div><span class="eyebrow">Flip</span><h3>Pay with BCH, PUSD or MUSD</h3><p>The square between the sides turns the swap around. Your Bitcoin Cash wallet pays; the dollars land in a wallet you connect, or at an exchange's address.</p></div>
+    </div>
+    <div class="step">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="/guide/shots/card-picker-dark.webp" /><img src="/guide/shots/card-picker.webp" alt="The token picker: a search field, chain filters with logos, and USDC on five chains" loading="lazy" /></picture>
+      <div><span class="eyebrow">Search</span><h3>Every token, every chain</h3><p>Type a token or a chain, or tap a chain's logo.</p></div>
+    </div>
+  </div>
+
+  <h2 id="tools">The tools</h2>
+  <div class="tools"><div>
+  <p class="tool"><code>hashi_swap</code> prices a swap and shows the card. It only reads prices: nothing moves until your wallet approves.</p>
+  <table class="params">
+    <tr><td><code>from</code></td><td>What you pay with: a stablecoin as SYMBOL.chain (USDC.base, USDC.ethereum, USDT.solana and the rest of the 14), or BCH, PUSD or MUSD. <small>Required.</small></td></tr>
+    <tr><td><code>to</code></td><td>What you receive: BCH, PUSD or MUSD, or a stablecoin as SYMBOL.chain. One side is a stablecoin, the other Bitcoin Cash. <small>Default "BCH".</small></td></tr>
+    <tr><td><code>amount</code></td><td>How much of what you pay with. <small>Required.</small></td></tr>
+  </table>
+  </div><div>
+  <p class="tool"><code>hashi_swap_status</code> opens the card on a swap started from it, by the id the card gives your agent.</p>
+  <table class="params">
+    <tr><td><code>id</code></td><td>The swap's id (a UUID). The card tells your agent when the swap starts. <small>Required.</small></td></tr>
+  </table>
+  </div></div>
+
+  <footer>
+    The card is an <a href="https://modelcontextprotocol.io/extensions/apps/overview">MCP App</a>: a page Hashi serves (<code>ui://hashi/swap-card</code>)
+    that the chat app draws in its own sandbox. Your wallets sign in their own apps, through WalletConnect and WizardConnect; only the card
+    that started a swap can change it. A payment your Bitcoin Cash wallet signs is kept before it goes out, so a dropped connection sends
+    that same one again, never a second. <a href="https://hashi.cash">hashi.cash ↗</a>
+  </footer>
+</div>
+<script>
+  // Copy buttons: the server URL and every command.
+  for (const pre of document.querySelectorAll('pre')) {
+    const b = document.createElement('button');
+    b.className = 'copy';
+    b.textContent = 'Copy';
+    b.dataset.copy = pre.textContent;
+    pre.appendChild(b);
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('button.copy');
+    if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy'), 1400); } catch {}
+  });
+</script>
+</body>
+</html>

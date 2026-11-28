@@ -4,11 +4,10 @@
 
 import { formatUnits, parseUnits } from 'viem'
 import { BCH_ASSETS, STABLES } from '../../web/lib/constants/assets'
-import { CHAINS } from '../../web/lib/constants/chains'
 import { BCH_SEND_FEE_SATS } from '../../web/lib/constants/fees'
 import { formatAmount } from '../../web/lib/format'
 import { callCard } from './host'
-import { assetOf, direction, flow, payByNow, state } from './state'
+import { assetOf, direction, flow, isBchKey, payByNow, state } from './state'
 import { render } from './views'
 
 const wallet = () => import('./wallets/evm')
@@ -21,14 +20,22 @@ export function decimalsOf(key: string): number {
   return STABLES.find((s) => s.symbol === symbol && s.chain === chain)?.decimals ?? 6
 }
 
+/**
+ * What the connected wallets hold of an asset, once read: the stablecoin wallet for USDC and USDT, the paired Bitcoin
+ * Cash wallet for BCH, PUSD and MUSD. Undefined while that wallet isn't connected or hasn't answered.
+ */
+export function heldOf(key: string): bigint | undefined {
+  const [book, owner] = isBchKey(key)
+    ? [flow.bchBalances, flow.bchSession?.id]
+    : [flow.evmBalances, flow.evm?.address]
+  const value = owner && book.owner === owner ? book.values[key] : undefined
+  return value === undefined ? undefined : BigInt(value)
+}
+
 /** The paying wallet's balance of what's paid, once read; undefined while no paying wallet is connected. */
 export function payBalance(): bigint | undefined {
-  const held = (book: { owner: string; values: Record<string, string> }, owner: string | undefined) => {
-    const value = owner && book.owner === owner ? book.values[state.from] : undefined
-    return value === undefined ? undefined : BigInt(value)
-  }
-  if (direction() === 'out') return held(flow.bchBalances, flow.bchSession?.id)
-  return payByNow() === 'wallet' ? held(flow.evmBalances, flow.evm?.address) : undefined
+  if (direction() === 'out') return heldOf(state.from)
+  return payByNow() === 'wallet' ? heldOf(state.from) : undefined
 }
 
 /** Max (use-swap.ts): the whole balance, except that a BCH send to a bridge keeps back its network fee. */
@@ -51,10 +58,10 @@ export const maxText = () => {
   return formatUnits(max - (max % step), decimals)
 }
 
-/** The balance as the pay panel shows it: 4 decimals for BCH, 2 for dollars. */
-export const balanceText = (balance: bigint) => {
-  const decimals = decimalsOf(state.from)
-  return formatAmount(balance, decimals, decimals > 2 && state.from === 'BCH' ? 4 : 2)
+/** A balance as hashi.cash shows it (asset-panel.tsx, token-picker.tsx): 4 places, 2 for PUSD and MUSD. */
+export const balanceText = (balance: bigint, key = state.from) => {
+  const decimals = decimalsOf(key)
+  return formatAmount(balance, decimals, decimals > 2 ? 4 : 2)
 }
 
 /** The amount typed is more than the wallet can pay. Unknown balances never block. */
@@ -69,25 +76,19 @@ export function notEnough(): boolean {
 }
 
 /**
- * Reads the stablecoin wallet's balance of the token it pays with, on that token's chain. The token and wallet are
- * taken before the read, so an answer that comes back after the person picked another token lands under its own.
+ * Reads every USDC and USDT the stablecoin wallet holds, on all seven EVM chains (the pay panel shows one, the token
+ * picker all of them). The wallet is taken before the read, so an answer for an account since replaced is dropped.
  */
-async function readStable() {
+async function readStables() {
   const owner = flow.evm?.address
-  const key = state.from
-  const { symbol, chain } = assetOf(key)
-  const stable = STABLES.find((s) => s.symbol === symbol && s.chain === chain)
-  const chainInfo = CHAINS[chain as keyof typeof CHAINS] as { evmChainId?: number } | undefined
-  if (!owner || !stable || !chainInfo?.evmChainId) return false
-  const evm = await wallet()
-  const balance = (
-    await evm.tokenBalance(chainInfo.evmChainId, stable.address as `0x${string}`, owner)
-  ).toString()
-  // Another account connected meanwhile: this answer is the old one's.
+  if (!owner) return false
+  const values = await (await wallet()).tokenBalances(owner)
   if (flow.evm?.address !== owner) return false
-  const values = flow.evmBalances.owner === owner ? flow.evmBalances.values : {}
-  const changed = values[key] !== balance
-  flow.evmBalances = { owner, values: { ...values, [key]: balance } }
+  // A chain that didn't answer this time keeps what it said last time.
+  const kept = flow.evmBalances.owner === owner ? flow.evmBalances.values : {}
+  const next = { ...kept, ...values }
+  const changed = JSON.stringify(next) !== JSON.stringify(kept)
+  flow.evmBalances = { owner, values: next }
   return changed
 }
 
@@ -106,7 +107,10 @@ let reading = false
 /** Asked again while a read was out (another token picked, a wallet connected): one more read follows it. */
 let again = false
 
-/** Reads the paying wallet's balance again; redraws only when it changed. Quiet on failure (the swap still works). */
+/**
+ * Reads the connected wallets again, both at once (the stablecoin wallet on its chains, the Bitcoin Cash wallet by
+ * Hashi's scan); redraws only when something changed. Quiet on failure (the swap still works).
+ */
 export async function refreshBalances() {
   if (reading) {
     again = true
@@ -116,14 +120,11 @@ export async function refreshBalances() {
   try {
     do {
       again = false
-      const out = direction() === 'out'
-      const read =
-        out && flow.bchSession
-          ? readBch()
-          : !out && flow.evm && payByNow() === 'wallet' && assetOf(state.from).chain !== 'solana'
-            ? readStable()
-            : Promise.resolve(false)
-      if (await read.catch(() => false)) render()
+      const reads = await Promise.all([
+        flow.evm ? readStables().catch(() => false) : false,
+        flow.bchSession ? readBch().catch(() => false) : false,
+      ])
+      if (reads.some(Boolean)) render()
     } while (again)
   } finally {
     reading = false

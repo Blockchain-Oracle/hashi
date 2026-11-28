@@ -71,6 +71,8 @@ export interface CardQuote {
   contracts: boolean
   /** Pay no gas is offered (USDC on Base through NEAR, while the relayer is funded). */
   gasless: boolean
+  /** Live dollar prices of BCH, USDC and USDT, so the token picker can value what the wallets hold. */
+  prices: Record<string, number>
   quotedAt: number
 }
 
@@ -243,6 +245,9 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
     })),
     contracts: !tokenIn || contracts,
     gasless: funded && stable.chain === 'base' && stable.symbol === 'USDC',
+    prices: Object.fromEntries(
+      ['BCH', 'USDC', 'USDT'].flatMap((s) => (usd[s] === undefined ? [] : [[s, usd[s] as number]])),
+    ),
     quotedAt: Date.now(),
   }
 }

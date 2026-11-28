@@ -40,6 +40,7 @@ const names = {
   arrowUpRight: 'ArrowUpRight01Icon',
   chevronRight: 'ArrowRight01Icon',
   search: 'Search01Icon',
+  settings: 'Settings02Icon',
 }
 const out = {}
 for (const [key, name] of Object.entries(names)) {

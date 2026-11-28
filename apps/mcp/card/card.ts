@@ -14,7 +14,6 @@ import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps'
 import { applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps'
 import { wireEvents } from './events'
 import { app, errText, markConnected, report, watchPageErrors } from './host'
-import { recall } from './memory'
 import { awaitHostQuote, noteHostInput, startLiveRefresh, takeHostQuote } from './quotes'
 import { session, state } from './state'
 import { injectStyles } from './styles'
@@ -76,7 +75,6 @@ const root = document.getElementById('root') as HTMLElement
 wireEvents(root)
 // The chat's width changes (a side panel opens, the window resizes): amounts fit again.
 new ResizeObserver(() => fitAmounts(root)).observe(root)
-recall()
 render()
 startLiveRefresh()
 
@@ -95,6 +93,8 @@ app
       openLinks: Boolean(app.getHostCapabilities()?.openLinks),
     })
     void offerLastSwap()
+    // A WalletConnect session this chat app's card already has comes back connected, as AppKit's does on hashi.cash.
+    void import('./wallets/evm').then((w) => w.restoreWallet())
     // A chat app that opens the card but never hands it the tool's result: the card fetches it itself.
     awaitHostQuote(UNANSWERED_MS)
     setTimeout(() => void lookUpSwap(), UNANSWERED_MS)

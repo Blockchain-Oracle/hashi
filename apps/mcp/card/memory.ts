@@ -1,10 +1,8 @@
-// What this person chose last time, in this browser only: where it lands, refund addresses, their last swaps with
-// the key that lets this card change them, any deposit a wallet sent that Hashi hasn't heard of yet (so trying again
-// reports that one instead of paying twice), and the paying wallet as it stood before it was asked to send (so a
-// reply that never came is checked before the wallet is asked again). Storage can be missing in a sandbox; then the
-// card asks again.
-
-import { flow, stableKind } from './state'
+// What this browser keeps of earlier swaps: the last few started here with the key that lets this card change them,
+// any deposit a wallet sent that Hashi hasn't heard of yet (so trying again reports that one instead of paying twice),
+// and the paying wallet as it stood before it was asked to send (so a reply that never came is checked before the
+// wallet is asked again). Never an address: a swap lands only where the person connects or types it, every time.
+// Storage can be missing in a sandbox; then the card asks again.
 
 const KEY = 'hashi-card'
 const KEPT_SWAPS = 5
@@ -31,14 +29,10 @@ export type PendingDeposit =
 export type PayAttempt = { chainId: number; token: string; owner: string; nonce: number; balance: string }
 
 type Kept = {
-  dest?: { address: string; token?: string; wallet?: string }
   swaps?: string[]
   keys?: Record<string, string>
   pending?: Record<string, PendingDeposit>
   attempts?: Record<string, PayAttempt>
-  [refund: `refund:${string}`]: string | undefined
-  /** Out of Bitcoin Cash: the stablecoin address typed last time, per kind of chain. */
-  [payout: `payout:${string}`]: string | undefined
 }
 
 function read(): Kept {
@@ -49,15 +43,13 @@ function read(): Kept {
   }
 }
 
+/** Writes a change, and drops the addresses an earlier version of the card kept (dest, refund:…, payout:…). */
 function write(patch: Partial<Kept>) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...read(), ...patch }))
+    const { swaps, keys, pending, attempts } = { ...read(), ...patch }
+    localStorage.setItem(KEY, JSON.stringify({ swaps, keys, pending, attempts }))
   } catch {}
 }
-
-export const rememberDestination = (dest: NonNullable<Kept['dest']>) => write({ dest })
-export const rememberRefund = (kind: string, address: string) => write({ [`refund:${kind}`]: address })
-export const rememberPayout = (kind: string, address: string) => write({ [`payout:${kind}`]: address })
 /** A swap started here, and its key; only the last few are kept, with their keys and pending deposits. */
 export function rememberSwap(id: string, key: string) {
   const kept = read()
@@ -101,20 +93,3 @@ export const [pendingDeposit, rememberPending] = perSwap('pending')
 /** The paying wallet before an ask whose answer isn't known yet. */
 export const [payAttempt, rememberAttempt] = perSwap('attempts')
 export const lastSwapId = () => read().swaps?.[0]
-
-/** Fills in what's remembered, without overwriting anything the person already chose here. */
-export function recall() {
-  const kept = read()
-  if (kept.dest?.address && !flow.dest && !flow.pasted) {
-    if (kept.dest.wallet) flow.dest = kept.dest
-    else {
-      flow.destMode = 'paste'
-      flow.pasted = kept.dest.address
-    }
-  }
-  if (!flow.refund) flow.refund = kept[`refund:${stableKind()}`] ?? ''
-  if (!flow.payoutPasted) {
-    flow.payoutPasted = kept[`payout:${stableKind()}`] ?? ''
-    if (flow.payoutPasted && !flow.evm) flow.payoutMode = 'paste'
-  }
-}

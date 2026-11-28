@@ -12,24 +12,22 @@ import {
   payAttempt,
   pendingDeposit,
   rememberAttempt,
-  rememberDestination,
-  rememberPayout,
   rememberPending,
-  rememberRefund,
   rememberSwap,
 } from './memory'
 import { requote } from './quotes'
 import {
   type Busy,
+  customBch,
   destinationAddress,
   direction,
   flow,
   gaslessOffered,
   payByNow,
+  refundAddress,
   reviewReady,
   selectedRoute,
   session,
-  stableKind,
   state,
 } from './state'
 import type { SwapView } from './types'
@@ -54,24 +52,14 @@ function startArgs(provider: string, minOut: string) {
   if (direction() === 'out')
     return { ...common, payBy: 'wallet', stableAddress: destinationAddress(), pairingId: flow.bchSession?.id }
   const payBy = payByNow()
-  const pasted = flow.destMode === 'paste'
+  const typed = customBch()
   return {
     ...common,
     payBy: gaslessOffered() && flow.gasless ? 'gasless' : payBy,
-    stableAddress: payBy === 'send' ? flow.refund.trim() : (flow.evm?.address ?? ''),
-    bchAddress: pasted ? flow.pasted.trim() : (flow.dest?.address ?? ''),
-    ...(!pasted && flow.dest?.token ? { bchToken: flow.dest.token } : {}),
+    stableAddress: payBy === 'send' ? refundAddress() : (flow.evm?.address ?? ''),
+    bchAddress: typed || (flow.dest?.address ?? ''),
+    ...(!typed && flow.dest?.token ? { bchToken: flow.dest.token } : {}),
   }
-}
-
-/** Keeps what was typed for next time (in this browser): the address it landed at, the refund address. */
-function rememberAddresses() {
-  if (direction() === 'out') {
-    if (flow.payoutMode === 'paste') rememberPayout(stableKind(), flow.payoutPasted.trim())
-    return
-  }
-  if (flow.destMode === 'paste') rememberDestination({ address: flow.pasted.trim() })
-  if (payByNow() === 'send') rememberRefund(stableKind(), flow.refund.trim())
 }
 
 /** Review swap's Start: a real quote held to the least the review showed, then the deposit or the wallet's prompt. */
@@ -91,7 +79,6 @@ export async function startSwap() {
     session.resumable = null
     flow.busy = ''
     rememberSwap(swap.id, key)
-    rememberAddresses()
     report('swap started', true, { provider: swap.provider, payBy: swap.payBy, direction: swap.direction })
     tell(
       `Hashi swap started: ${swap.pay.amount} on ${swap.pay.chainName} → ${swap.quoted?.amountOut ?? swap.receive.symbol} on ${swap.receive.chainName}. Swap id ${swap.id}. To show it again, call hashi_swap_status with this id.`,

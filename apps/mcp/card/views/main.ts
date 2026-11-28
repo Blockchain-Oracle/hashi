@@ -1,11 +1,29 @@
-// The swap: You pay and You receive side by side (asset-panel.tsx), the routes (route-list.tsx), one button.
+// The swap, laid out as swap-card.tsx: You pay and You receive side by side (asset-panel.tsx, with the paying wallet's
+// balance and Max, and where it lands), the routes (route-list.tsx), how it's paid or where it goes (pay-by.tsx), and
+// the one button (StepButton) that names what's missing until it's Review swap.
 
 import { assetCaption, chainName } from '../assets'
 import { balanceText, notEnough, payBalance, payMax } from '../balances'
 import { logo } from '../config'
 import { ICONS } from '../icons'
-import { assetOf, destinationAddress, direction, selectedRoute, session, state } from '../state'
+import { nextStep } from '../next'
+import {
+  assetOf,
+  customBch,
+  direction,
+  flow,
+  pastedReady,
+  payByNow,
+  payoutReady,
+  receiveByNow,
+  selectedRoute,
+  session,
+  stableAsset,
+  stableKind,
+  state,
+} from '../state'
 import type { CardRoute } from '../types'
+import { field } from '../ui/controls'
 import { amountClass, esc, frame, onChain, providerLogo, short, showAmount, spinner } from '../ui/html'
 
 /** The caption under an amount: where the token lives, after its full name when the card is wide enough. */
@@ -51,10 +69,26 @@ function unavailableRows() {
 const ring = () =>
   `<span class="ring">${state.updating ? 'Updating' : 'Live'}<svg viewBox="0 0 16 16" aria-hidden="true"><circle class="track" cx="8" cy="8" r="6" fill="none" stroke-width="2"/><circle class="left" cx="8" cy="8" r="6" fill="none" stroke-width="2" stroke-linecap="round"/></svg></span>`
 
-/** swap-card.tsx Destination: where it lands, once a Bitcoin Cash wallet or address is known. */
+/**
+ * swap-card.tsx Destination: an address typed (in vermilion), the wallet connected here, or a chip that connects one.
+ * Never an address the person didn't give in this card.
+ */
 function destinationChip() {
-  const dest = destinationAddress()
-  return dest ? `<span class="chip">${ICONS.wallet}${esc(short(dest))}</span>` : ''
+  const out = direction() === 'out'
+  const typed = out
+    ? receiveByNow() === 'paste' && payoutReady()
+      ? flow.payoutPasted.trim()
+      : ''
+    : customBch() && pastedReady()
+      ? customBch()
+      : ''
+  if (typed) return `<span class="chip custom">to ${esc(short(typed))}</span>`
+  if (out && receiveByNow() === 'paste') return ''
+  const wallet = out
+    ? flow.evm?.address
+    : flow.dest && (state.to === 'BCH' ? flow.dest.address : (flow.dest.token ?? flow.dest.address))
+  if (wallet) return `<span class="chip">${ICONS.wallet}${esc(short(wallet))}</span>`
+  return `<button class="chip connect" id="connectDest">Connect ${out ? 'EVM' : 'BCH'} wallet</button>`
 }
 
 /** The last swap started here, still running (or just arrived): one row leads back to it. */
@@ -74,20 +108,101 @@ function resumeRow() {
     <span class="rt"><b>${title}</b><span>${esc(last.pay.amount)} → ${esc(last.to)}</span></span><span class="go">View${ICONS.arrowRight}</span></button>`
 }
 
-function actionButton(route: CardRoute | null) {
-  if (state.loading) return `<button class="btn xl secondary" disabled>${spinner}Finding routes…</button>`
-  if (!route) return '<button class="btn xl secondary" disabled>No route right now</button>'
-  // Never blocked here: the approval is also where another wallet, or sending it yourself, is chosen.
-  return '<button class="btn xl secondary" id="go">Approve in your wallet<i class="dot"></i></button>'
-}
-
-/** asset-panel.tsx: what the paying wallet holds, and Max, once a wallet that pays is connected; red when short. */
+/** asset-panel.tsx: what the paying wallet holds, and Max, once it's connected; red when the swap is more. */
 function balanceChip() {
   const balance = payBalance()
   if (balance === undefined) return ''
   const max = payMax()
   const short = notEnough()
   return `<span class="bal${short ? ' short' : ''}"${short ? ` title="Not enough ${esc(assetOf(state.from).symbol)} in this wallet"` : ''}>${ICONS.wallet}<span class="mono">${esc(balanceText(balance))}</span>${max ? '<button class="max" id="max">Max</button>' : ''}</span>`
+}
+
+/** pay-by.tsx Switch: two ways side by side, the chosen one filled in ink, so nobody misses the second. */
+function switcher(label: string, value: string, options: { id: string; icon: string; text: string }[]) {
+  return `<div class="switch" role="group" aria-label="${esc(label)}">${options
+    .map(
+      (o) =>
+        `<button data-switch="${o.id}" aria-pressed="${o.id.endsWith(`:${value}`)}">${o.icon}<span>${esc(o.text)}</span></button>`,
+    )
+    .join('')}</div>`
+}
+
+/**
+ * pay-by.tsx: into Bitcoin Cash, a wallet that approves it or sending it yourself (with a refund address, the connected
+ * wallet's unless another is typed); out of it, a wallet that receives or an address typed (an exchange's works). The
+ * card connects no Solana wallet, so on Solana the address field stands alone.
+ */
+function payBy() {
+  const stable = stableAsset()
+  const chain = chainName(stable.chain)
+  const solana = stableKind() === 'solana'
+  const solanaNote = solana
+    ? `<p class="note">Use a wallet you own: some exchanges miss payments sent by a Solana program.</p>`
+    : ''
+  if (direction() === 'in') {
+    const send = payByNow() === 'send'
+    const refund = send
+      ? field(
+          'refund',
+          `Refund address on ${chain}`,
+          flow.refund || flow.evm?.address || '',
+          solana ? 'Your Solana wallet address' : '0x… wallet or exchange deposit',
+        ) + solanaNote
+      : ''
+    const choose = solana
+      ? ''
+      : switcher('How you pay', send ? 'send' : 'wallet', [
+          { id: 'payby:wallet', icon: ICONS.wallet, text: 'Connect wallet' },
+          { id: 'payby:send', icon: ICONS.qr, text: 'Send from exchange or wallet' },
+        ])
+    return `<div class="payby">${choose}${refund}</div>`
+  }
+  const toAddress = receiveByNow() === 'paste'
+  const address = toAddress
+    ? field(
+        'pasteStable',
+        `Receiving address on ${chain}`,
+        flow.payoutPasted,
+        solana ? 'Your Solana wallet address' : '0x… wallet or exchange deposit',
+      ) + solanaNote
+    : ''
+  const choose = solana
+    ? ''
+    : switcher(`Where the ${stable.symbol} goes`, toAddress ? 'paste' : 'wallet', [
+        { id: 'receiveby:wallet', icon: ICONS.wallet, text: 'Connect wallet' },
+        { id: 'receiveby:paste', icon: ICONS.bank, text: 'Send to exchange or wallet' },
+      ])
+  return `<div class="payby">${choose}${address}</div>`
+}
+
+/** swap-card.tsx StepButton: the first thing missing, or Review swap. */
+function stepButton() {
+  const step = nextStep()
+  const off = (text: string, kind = 'primary') => `<button class="btn xl ${kind}" disabled>${text}</button>`
+  switch (step.kind) {
+    case 'enter-amount':
+      return off('Enter an amount')
+    case 'connect-evm':
+      return `<button class="btn xl secondary" id="connectEvm">${ICONS.wallet}Connect an EVM wallet</button>`
+    case 'connect-bch':
+      return `<button class="btn xl secondary" id="connectBch">${ICONS.wallet}Connect a Bitcoin Cash wallet</button>`
+    case 'fix-recipient':
+      return off('Check the recipient address')
+    case 'needs-refund':
+      return off('Add your refund address')
+    case 'needs-recipient':
+      return off('Add the address it goes to')
+    case 'insufficient':
+      return off(`Not enough ${esc(step.symbol)}`)
+    case 'finding':
+      return off(`${spinner}Finding routes…`, 'secondary')
+    case 'no-route':
+      return off('No route right now', 'secondary')
+    case 'paused':
+      return off(`Swaps into ${esc(state.to)} are paused`, 'secondary')
+    case 'review':
+      return '<button class="btn xl primary" id="review">Review swap</button>'
+  }
 }
 
 export function renderMain() {
@@ -101,7 +216,8 @@ export function renderMain() {
     ? '<span class="sk" style="height:40px;width:11rem;border-radius:12px;margin:8px 0"></span>'
     : `<span class="amount text-amount ${amountClass(out)} ${out ? '' : 'zero'}" style="display:block">${esc(out || '0')}</span>`
 
-  frame(`${resumeRow()}<div class="legs">
+  frame(
+    `${resumeRow()}<div class="legs">
     <div class="panel"><div class="phead"><span class="label-mono">You pay</span>${balanceChip()}</div>
       <div class="prow"><input class="amount text-amount ${amountClass(state.amount)}" id="amount" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount" value="${esc(state.amount)}" placeholder="0">
       <button class="token" id="payPill" aria-label="Choose what you pay with (now ${esc(pay.symbol)} on ${esc(chainName(pay.chain))})">${onChain(pay.symbol, pay.chain)}<span class="sym">${esc(pay.symbol)}</span>${ICONS.chevronDown}</button></div>
@@ -117,5 +233,7 @@ export function renderMain() {
     ${routes.length ? `<div class="rlist${state.updating ? ' updating' : ''}">${routes.map((r) => routeRow(r, r.provider === route?.provider)).join('')}</div>` : ''}
     ${state.loading ? PROVIDERS.map(pendingRow).join('') : ''}${unavailableRows()}
   </section>
-  <div class="actions">${actionButton(route)}</div>`)
+  <div class="actions">${payBy()}${stepButton()}</div>`,
+    { settings: true },
+  )
 }

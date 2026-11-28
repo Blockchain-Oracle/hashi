@@ -40,6 +40,8 @@ export interface CardQuote {
   contracts: boolean
   /** Pay no gas is offered (USDC on Base through NEAR Intents, while the relayer is funded). */
   gasless: boolean
+  /** Live dollar prices of BCH, USDC and USDT (the token picker values what the wallets hold). */
+  prices?: Record<string, number>
 }
 
 /** step-timeline.tsx TimelineStep, with the instant behind a time label so the card shows it in local time. */

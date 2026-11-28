@@ -17,21 +17,19 @@ export function renderConnect(kind: 'bch' | 'evm') {
   const chain = chainName(
     session.swap ? (out ? session.swap.receive.chain : session.swap.pay.chain) : stableAsset().chain,
   )
-  // Into Bitcoin Cash the Bitcoin Cash wallet is where it lands (step 1) and the stablecoin wallet pays (step 2);
-  // out of it, the stablecoin wallet is where it lands (step 1) and the Bitcoin Cash wallet pays (step 2).
+  // Into Bitcoin Cash the Bitcoin Cash wallet is where it lands and the stablecoin wallet pays; out of it, the
+  // stablecoin wallet is where it lands and the Bitcoin Cash wallet pays.
   const head =
     kind === 'bch'
       ? stepHead(
           backFrom('connect-bch'),
           out ? 'Pay from your Bitcoin Cash wallet' : 'Connect your Bitcoin Cash wallet',
           'Scan with Selene, Paytaca, Cashonize or Electron Cash.',
-          out ? 2 : 1,
         )
       : stepHead(
           backFrom('connect-evm'),
           out ? `Connect the ${chain} wallet that receives` : `Connect your ${chain} wallet`,
           'Scan with MetaMask, Rainbow, Trust or any WalletConnect wallet.',
-          session.swap ? undefined : out ? 1 : 2,
         )
   const logos = (kind === 'bch' ? BCH_WALLETS.map((w) => w.icon) : EVM_WALLETS)
     .map((name) => `<img src="${logo(name)}" alt="">`)

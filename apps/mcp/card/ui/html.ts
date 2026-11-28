@@ -48,17 +48,17 @@ export function minutesLeft(ms: number) {
 }
 
 /**
- * The card (swap-card.tsx, framed in vermilion as on the banner) and its header. A re-render keeps the field being
- * typed in focused, caret and all, so a live quote never interrupts typing.
+ * The card (swap-card.tsx, framed in vermilion as on the banner) and its header, with the swap's settings gear on the
+ * swap. A re-render keeps the field being typed in focused, caret and all, so a live quote never interrupts typing.
  */
-export function frame(body: string, { live = true } = {}) {
+export function frame(body: string, { live = true, settings = false } = {}) {
   const root = document.getElementById('root') as HTMLElement
   const active = document.activeElement as HTMLInputElement | null
   const keepId = active?.tagName === 'INPUT' ? active.id : ''
   const caret = keepId ? [active?.selectionStart ?? null, active?.selectionEnd ?? null] : null
   root.innerHTML = `<article class="card">
   <header class="top"><img class="app" src="${SERVER}/icon.png" alt=""><span class="brand">Hashi</span><span class="label-mono">hashi.cash</span>
-  ${live ? '<span class="live-quote"><i></i>Live quote</span>' : ''}</header>${body}</article>`
+  ${live ? '<span class="live-quote"><i></i>Live quote</span>' : ''}${settings ? `<button class="gear" id="settings" aria-label="Swap settings">${ICONS.settings}</button>` : ''}</header>${body}</article>`
   fitAmounts(root)
   if (!keepId) return
   const input = document.getElementById(keepId) as HTMLInputElement | null

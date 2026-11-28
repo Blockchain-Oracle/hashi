@@ -102,6 +102,71 @@ describe('Electrum failover', () => {
     expect(net.made).toHaveLength(1)
   })
 
+  /** A server's RPC error, as the library makes it: the server's error object rides in `cause`. */
+  const refusal = (words: string) => new Error(words, { cause: { code: 1, message: words } })
+  const MISSING = 'the transaction was rejected by network rules. bad-txns-inputs-missingorspent'
+
+  it('marks a refusal as the network’s, and says when a coin in it was already spent', async () => {
+    net.answers.set(FIRST, () => refusal(MISSING))
+    const electrum = await fresh()
+    const spent = await electrum.broadcast('deadbeef').catch((e: unknown) => e)
+    expect(spent).toBeInstanceOf(electrum.BroadcastRefused)
+    expect((spent as InstanceType<typeof electrum.BroadcastRefused>).coinGone).toBe(true)
+    expect((spent as InstanceType<typeof electrum.BroadcastRefused>).uncertain).toBe(false)
+
+    net.answers.set(FIRST, () =>
+      refusal('the transaction was rejected by network rules. mandatory-script-verify-flag-failed'),
+    )
+    const bad = await electrum.broadcast('deadbeef').catch((e: unknown) => e)
+    expect(bad).toBeInstanceOf(electrum.BroadcastRefused)
+    expect((bad as InstanceType<typeof electrum.BroadcastRefused>).coinGone).toBe(false)
+  })
+
+  it('never calls an error that is not the server’s answer a refusal', async () => {
+    net.answers.set(FIRST, () => new Error('WebSocket is already in CLOSING or CLOSED state'))
+    const electrum = await fresh()
+    const error = await electrum.broadcast('deadbeef').catch((e: unknown) => e)
+    expect(error).not.toBeInstanceOf(electrum.BroadcastRefused)
+  })
+
+  it('after a lost answer, finds a send that went out instead of reporting its coins missing', async () => {
+    // The first server took it and the answer was lost; the next has not seen its parent yet, so it calls the coins
+    // missing, then finds the transaction once it has propagated.
+    net.answers.set(FIRST, () => new Error('Connection lost'))
+    net.answers.set(SECOND, (method) =>
+      method === 'blockchain.transaction.broadcast' ? refusal(MISSING) : 0,
+    )
+    const electrum = await fresh()
+    vi.useFakeTimers()
+    try {
+      const sent = electrum.broadcast('deadbeef')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await sent).toBe(binToHex(hash256(hexToBin('deadbeef')).reverse()))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('after a lost answer, says the outcome is unknown when the transaction cannot be found', async () => {
+    net.answers.set(FIRST, () => new Error('Connection lost'))
+    net.answers.set(SECOND, (method) =>
+      method === 'blockchain.transaction.broadcast'
+        ? refusal(MISSING)
+        : refusal('No such mempool or blockchain transaction'),
+    )
+    const electrum = await fresh()
+    vi.useFakeTimers()
+    try {
+      const sent = electrum.broadcast('deadbeef').catch((e: unknown) => e)
+      await vi.advanceTimersByTimeAsync(12_000)
+      const error = await sent
+      expect(error).toBeInstanceOf(electrum.BroadcastRefused)
+      expect((error as InstanceType<typeof electrum.BroadcastRefused>).uncertain).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('counts a broadcast as sent when the retry finds the node already has it', async () => {
     net.answers.set(FIRST, () => new Error('Connection lost'))
     net.answers.set(

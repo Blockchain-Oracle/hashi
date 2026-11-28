@@ -411,10 +411,12 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
           ? `the sale of ${record.bchAsset}`
           : 'the deposit'
     const connected = needsBch ? runner.bchConnected : runner.stableConnected
-    if (needsBch && !connected && (restoring || paired)) return reconnecting
-    if (needsBch && connected && !answering && runner.busy === null) return pairAgain
-    if (!connected) {
-      return (
+    const main =
+      needsBch && !connected && (restoring || paired) ? (
+        reconnecting
+      ) : needsBch && connected && !answering && runner.busy === null ? (
+        pairAgain
+      ) : !connected ? (
         <Button
           size="xl"
           variant="secondary"
@@ -426,15 +428,33 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
           Connect your {needsBch ? 'Bitcoin Cash' : chain.name} wallet
           <span className="hidden sm:inline">to continue</span>
         </Button>
+      ) : (
+        <Button size="xl" onClick={runner.deposit} disabled={runner.busy !== null || runner.cancelling}>
+          {runner.busy ? <Spinner className="size-4" /> : null}
+          {runner.busy
+            ? 'Waiting for your wallet…'
+            : record.sending
+              ? 'Check your last approval'
+              : `Approve ${what} in your ${needsBch ? 'Bitcoin Cash' : chain.name} wallet`}
+        </Button>
       )
-    }
+    // Nothing can be moving yet: the swap can be closed instead of waiting for its quote to run out. It needs no
+    // wallet, so it sits under whatever the main button is (connect, reconnecting, pair again or approve).
+    if (!runner.canCancel && !runner.cancelling) return main
     return (
-      <Button size="xl" onClick={runner.deposit} disabled={runner.busy !== null}>
-        {runner.busy ? <Spinner className="size-4" /> : null}
-        {runner.busy
-          ? 'Waiting for your wallet…'
-          : `Approve ${what} in your ${needsBch ? 'Bitcoin Cash' : chain.name} wallet`}
-      </Button>
+      <div className="flex flex-col gap-2 [&>*:first-child]:w-full">
+        {main}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-center"
+          onClick={runner.cancel}
+          disabled={runner.cancelling}
+        >
+          {runner.cancelling ? <Spinner className="size-3.5" /> : null}
+          Cancel this swap
+        </Button>
+      </div>
     )
   }
   if ((record.status === 'bch-arrived' || record.status === 'swapping') && tradesOnArrival(record)) {

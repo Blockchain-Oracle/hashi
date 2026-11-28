@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { toastManager } from '@/components/ui/toast'
+import { holdRelay } from '@/lib/bch/ask-wallet'
 import { subscribeAddress } from '@/lib/bch/electrum'
 import { scanWallet, type WalletAddress, type WalletScan } from '@/lib/bch/wallet'
 import { appIconUrl } from '@/lib/links'
@@ -59,8 +60,13 @@ const noSubscription = () => () => {}
 
 interface BchWallet {
   wc: UseWizardConnectResult
-  /** A wallet is paired: connected now, or a stored session restored after a refresh. */
+  /** A wallet is paired and has shared its keys: connected now, or a stored session restored after a refresh. */
   paired: boolean
+  /**
+   * The wallet answered the pairing but has not shared its keys yet: it is asking the person to approve Hashi.
+   * Selene does this: its first answer carries no keys, and they follow once the person taps Connect there.
+   */
+  approving: boolean
   /** The server's render and the hydration after it: whether a wallet is coming back is not known yet. */
   checking: boolean
   /** A stored session is coming back after a refresh: say "Reconnecting", never ask to connect. */
@@ -79,6 +85,14 @@ interface BchWallet {
 
 const BchWalletContext = createContext<BchWallet | null>(null)
 
+type Manager = NonNullable<UseWizardConnectResult['manager']>
+
+/** Which keys the wallet has shared: both chains the scan reads, so a change to either is a different scan. */
+function keysIdOf(manager: Manager | null) {
+  const paths = manager?.getSessionPaths() ?? []
+  return `${paths.find((path) => path.name === 'receive')?.xpub}:${paths.find((path) => path.name === 'change')?.xpub}`
+}
+
 export function BchWalletProvider({ children }: { children: ReactNode }) {
   // The wallet shows the icon on its own screen, so it is a full URL, not a path on this site.
   const wc = useWizardConnect({
@@ -89,8 +103,37 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
   const { manager, state } = wc
   // A restored session: a manager rebuilt from storage, with no pairing code (only a new pairing shows one).
   const resuming = manager !== null && (state === 'reconnecting' || (state === 'connecting' && !wc.uri))
-  const sessionPaths = manager?.getSessionPaths() ?? []
-  const paired = manager !== null && (state === 'connected' || (resuming && sessionPaths.length > 0))
+
+  // Every wallet_ready replaces the wallet's keys inside the manager, but the hook only sets the same "connected"
+  // again, so React never hears of new keys. Selene's first wallet_ready carries none (it asks the person to approve
+  // Hashi first) and its second carries them: Hashi kept the empty first answer, called the wallet paired with no
+  // address, and showed "Reading your wallet…" until a refresh. Counting wallet_ready reads the keys again each time.
+  const [keysSeen, setKeysSeen] = useState(0)
+  useEffect(() => {
+    if (!manager) return
+    const sent = () => setKeysSeen((count) => count + 1)
+    manager.on('walletready', sent)
+    return () => {
+      manager.off('walletready', sent)
+    }
+  }, [manager])
+  // A receive key Hashi can derive addresses from (a path whose xpub does not decode stays listed by the library).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keysSeen and state mark when the manager's keys changed
+  const keys = useMemo(() => {
+    const paths = manager?.getSessionPaths() ?? []
+    const receive = paths.find((path) => path.name === 'receive')
+    return {
+      receive,
+      // The scan reads both chains: a wallet whose change key changed is a different scan too.
+      id: keysIdOf(manager),
+      usable: receive !== undefined && manager?.getPubkey(0, 0n) !== undefined,
+    }
+  }, [manager, keysSeen, state])
+  // Paired means Hashi holds keys it can use. A wallet "connected" without them is still asking its person.
+  const paired = manager !== null && keys.usable && (state === 'connected' || resuming)
+  const approving = manager !== null && state === 'connected' && !keys.usable
+  // The wallet shared a receive key Hashi cannot read: waiting would never end, so the dialog says so.
+  const unreadableKeys = approving && keys.receive !== undefined
 
   // Before the hook's restore runs, the stored session tells whether a wallet is coming back. The server cannot see
   // localStorage, so its render (and the hydration that reuses it) says null: not known yet, and nothing asks to
@@ -102,7 +145,9 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => setGraceOver(true), RESTORE_GRACE_MS)
     return () => clearTimeout(timer)
   }, [])
-  const restoring = !paired && stored === true && !graceOver && state !== 'disconnected' && !wc.error
+  // Only a stored session coming back: a new pairing (it has a code) stores its keys too, and must not read as one.
+  const restoring =
+    !paired && stored === true && !graceOver && state !== 'disconnected' && !wc.error && !wc.uri && !approving
 
   // Liveness: every message from the wallet (its pong, its keys, a signature) counts as hearing from it.
   const heardAt = useRef(Date.now())
@@ -141,12 +186,19 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
   const answering = paired && !quiet
 
   // The receive xpub identifies the wallet; a different wallet means a different scan.
-  const walletId = paired ? (sessionPaths[0]?.xpub ?? 'unknown') : 'none'
+  const walletId = paired ? keys.id : 'none'
   const queryClient = useQueryClient()
 
   const scan = useQuery({
     queryKey: ['bch-wallet', 'scan', walletId],
-    queryFn: () => scanWallet(manager as NonNullable<typeof manager>),
+    // A scan reads keys from the live manager: if the wallet sent other keys meanwhile (a reconnect's empty answer,
+    // say), its result belongs to neither, so it is thrown away and read again.
+    queryFn: async () => {
+      const before = keysIdOf(manager)
+      const result = await scanWallet(manager as Manager)
+      if (keysIdOf(manager) !== before) throw new Error('The wallet sent new keys while it was being read')
+      return result
+    },
     enabled: paired,
     staleTime: 60_000,
   })
@@ -168,6 +220,12 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
   }, [watched, walletId, queryClient])
 
   const [connectOpen, setConnectOpen] = useState(false)
+
+  // Pairing on a phone opens the wallet app, which hides this page, and WizardConnect closes its relay whenever the
+  // page is hidden. Kept open while the pairing dialog is, the wallet's answer (and Selene's keys once the person
+  // approves) arrive at once instead of waiting for the page to show again. Closing the dialog lets it go.
+  const pairing = connectOpen && !paired && (state === 'connecting' || state === 'connected')
+  useEffect(() => (pairing ? holdRelay() : undefined), [pairing])
 
   // Pair again: drop the session that is not answering (its relay and stored keys), then open the dialog, which
   // starts a fresh pairing once the hook is idle. A dead relay could hold the goodbye forever, so past
@@ -193,31 +251,53 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
     else setConnectOpen(true)
   }, [paired, answering, repair])
 
-  // A wallet that ends the session itself (its remove button sends a goodbye) is said, not just shown.
+  // A wallet that ends the session itself (its remove button sends a goodbye) is said, not just shown. So is a
+  // wallet that was asked to approve Hashi and said no (Selene ends the pairing then).
   const wasPaired = useRef(false)
+  const wasApproving = useRef<string | null>(null)
   useEffect(() => {
-    if (paired) wasPaired.current = true
-    else if (state === 'disconnected' && wasPaired.current) {
+    if (approving) wasApproving.current = wc.walletName ?? 'Your wallet'
+    if (paired) {
+      wasPaired.current = true
+      wasApproving.current = null
+    } else if (state === 'disconnected' && wasPaired.current) {
       wasPaired.current = false
       toastManager.add({
         type: 'info',
         title: 'Your wallet ended the connection',
         description: 'Connect it again to keep swapping.',
       })
-    } else if (state === 'idle') wasPaired.current = false
-  }, [paired, state])
+    } else if (state === 'disconnected' && wasApproving.current) {
+      toastManager.add({
+        type: 'info',
+        title: `${wasApproving.current} did not connect`,
+        description: 'Connect again, and approve Hashi in your wallet.',
+      })
+      wasApproving.current = null
+    } else if (state === 'idle') {
+      wasPaired.current = false
+      wasApproving.current = null
+    }
+  }, [paired, approving, state, wc.walletName])
 
   // Kept only while paired, so a disconnect hides the last scan's addresses at once.
   const receive = paired ? scan.data?.addresses.find((a) => a.path === 'receive') : undefined
 
   const value = useMemo(
-    () => ({ wc, paired, checking, restoring, answering, repair, scan, receive, openConnect }),
-    [wc, paired, checking, restoring, answering, repair, scan, receive, openConnect],
+    () => ({ wc, paired, approving, checking, restoring, answering, repair, scan, receive, openConnect }),
+    [wc, paired, approving, checking, restoring, answering, repair, scan, receive, openConnect],
   )
   return (
     <BchWalletContext.Provider value={value}>
       {children}
-      <BchConnectDialog wc={wc} paired={paired} open={connectOpen} onOpenChange={setConnectOpen} />
+      <BchConnectDialog
+        wc={wc}
+        paired={paired}
+        approving={approving}
+        unreadableKeys={unreadableKeys}
+        open={connectOpen}
+        onOpenChange={setConnectOpen}
+      />
     </BchWalletContext.Provider>
   )
 }

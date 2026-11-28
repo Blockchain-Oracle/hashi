@@ -26,17 +26,24 @@ const WALLETS = [
 /**
  * Connect a Bitcoin Cash wallet over WizardConnect. On a computer: scan the code with a phone wallet (the steps
  * sit beside the code). On a phone: open the wallet app straight from the `wiz:` link,
- * or show the code to scan from another device. The dialog closes itself once the wallet says yes.
+ * or show the code to scan from another device. A wallet that answers but asks its person first (Selene) gets
+ * "Approve Hashi in Selene" in place of the code. The dialog closes itself once the wallet has shared its keys.
  */
 export function BchConnectDialog({
   wc,
   paired,
+  approving,
+  unreadableKeys,
   open,
   onOpenChange,
 }: {
   wc: UseWizardConnectResult
   /** A wallet is paired, including a stored session restored after a refresh (see bch-wallet.tsx). */
   paired: boolean
+  /** The wallet answered and is asking its person to approve Hashi; its keys come after. */
+  approving: boolean
+  /** The wallet shared a receive key Hashi cannot derive addresses from. */
+  unreadableKeys: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -45,6 +52,9 @@ export function BchConnectDialog({
   const started = useRef(false)
   const clearing = useRef(false)
   const wasOpenWhileConnecting = useRef(false)
+  // Start over is under way: the old session is being dropped, and an approval it delivers meanwhile must not close
+  // the dialog (the new pairing starts once the old one is gone).
+  const [restarting, setRestarting] = useState(false)
 
   // Start one session per opening; a failed attempt waits for "Try again" instead of looping.
   useEffect(() => {
@@ -52,27 +62,28 @@ export function BchConnectDialog({
       started.current = false
       return
     }
-    if (paired) return
+    if (paired || restarting) return
     // A pairing that ends while the dialog is open (the wallet refused or dropped it) starts again at once: the code
     // on screen would otherwise be dead. A failed start lands on "idle" with an error and waits for "Try again".
     if (started.current && wc.state !== 'disconnected') return
     if (wc.state === 'idle' || wc.state === 'disconnected') {
       started.current = true
       wc.connect()
-    } else if (!wc.uri && !clearing.current) {
+    } else if (!wc.uri && !clearing.current && !approving) {
       // A stored session that came back without the wallet's keys: no code would ever show. Drop it; once the
       // hook is idle this effect runs again and pairs afresh (a connect() made now would still see the old state).
+      // Not while the wallet is still asking its person (Selene re-sends its keys once it approves again).
       clearing.current = true
       void wc.disconnect().finally(() => {
         clearing.current = false
       })
     }
-  }, [open, paired, wc])
+  }, [open, paired, restarting, approving, wc])
 
   useEffect(() => {
     if (open && !paired && (wc.state === 'connecting' || wc.state === 'reconnecting'))
       wasOpenWhileConnecting.current = true
-    if (open && paired) {
+    if (open && paired && !restarting) {
       onOpenChange(false)
       if (wasOpenWhileConnecting.current) {
         toastManager.add({
@@ -83,7 +94,7 @@ export function BchConnectDialog({
       }
       wasOpenWhileConnecting.current = false
     }
-  }, [open, paired, wc.state, wc.walletName, onOpenChange])
+  }, [open, paired, restarting, wc.state, wc.walletName, onOpenChange])
 
   const copy = () => {
     if (!wc.uri) return
@@ -91,13 +102,44 @@ export function BchConnectDialog({
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
+  // A new code. From a live session (a wallet still asking its person) the hook's state changes when the old one is
+  // dropped, and the effect above starts the new pairing on that render; from a failed start the hook is already
+  // idle, nothing changes, so the pairing starts here. (The hook's connect() refuses while it still says connected.)
   const retry = async () => {
-    await wc.disconnect()
-    wc.connect()
+    if (restarting) return
+    const idle = wc.state === 'idle'
+    setRestarting(true)
+    started.current = false
+    try {
+      await wc.disconnect()
+      if (idle) {
+        started.current = true
+        wc.connect()
+      }
+    } finally {
+      setRestarting(false)
+    }
   }
 
   const ready = Boolean(wc.qrUri && wc.uri)
-  const qr = (
+  const walletName = wc.walletName ?? 'your wallet'
+  // The wallet answered but asks its person first (Selene): the code has done its job, so say what is left to do.
+  const waitingForApproval = (
+    <div className="flex size-[15.5rem] flex-col items-center justify-center gap-3 rounded-3xl bg-muted p-6 text-center max-sm:w-full">
+      {unreadableKeys ? null : <Spinner className="size-6 text-muted-foreground" />}
+      <p className="font-medium text-base leading-snug">
+        {unreadableKeys ? `Hashi can’t read the keys ${walletName} shared` : `Approve Hashi in ${walletName}`}
+      </p>
+      <p className="text-muted-foreground text-sm leading-snug">
+        {unreadableKeys
+          ? 'Start over with a new code, or connect another wallet.'
+          : 'Tap Connect there. Hashi reads your addresses the moment you do.'}
+      </p>
+    </div>
+  )
+  const qr = approving ? (
+    waitingForApproval
+  ) : (
     <div className="flex flex-col items-center gap-3">
       <div className="flex size-[15.5rem] items-center justify-center rounded-3xl bg-white p-3 shadow-card ring-1 ring-black/5">
         {ready ? (
@@ -181,7 +223,15 @@ export function BchConnectDialog({
           <div className="max-sm:hidden">{qr}</div>
 
           <div className="flex flex-col gap-2 sm:hidden">
-            {wc.error ? (
+            {approving ? (
+              <>
+                {waitingForApproval}
+                <Button variant="soft" size="lg" disabled={restarting} onClick={() => void retry()}>
+                  <Icon icon={Refresh01Icon} />
+                  Start over with a new code
+                </Button>
+              </>
+            ) : wc.error ? (
               <Button size="xl" onClick={() => void retry()}>
                 <Icon icon={Refresh01Icon} />
                 Try again
@@ -197,7 +247,7 @@ export function BchConnectDialog({
                 Open wallet app
               </Button>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className={cn('grid grid-cols-2 gap-2', approving && 'hidden')}>
               <Button variant="soft" size="lg" disabled={!ready} onClick={copy}>
                 <Icon icon={Copy01Icon} />
                 {copied ? 'Copied' : 'Copy link'}
@@ -207,7 +257,7 @@ export function BchConnectDialog({
                 {showQr ? 'Hide code' : 'Show code'}
               </Button>
             </div>
-            <div className={cn('pt-4', !showQr && 'hidden')}>{qr}</div>
+            <div className={cn('pt-4', (!showQr || approving) && 'hidden')}>{qr}</div>
           </div>
         </div>
 
@@ -216,16 +266,25 @@ export function BchConnectDialog({
             HD wallets only. The session stays until you disconnect.
           </p>
           <div className="flex gap-2">
-            {wc.error ? (
-              <Button variant="soft" size="sm" onClick={() => void retry()}>
+            {approving ? (
+              <Button variant="soft" size="sm" disabled={restarting} onClick={() => void retry()}>
                 <Icon icon={Refresh01Icon} />
-                Try again
+                Start over with a new code
               </Button>
-            ) : null}
-            <Button variant="ghost" size="sm" disabled={!ready} onClick={copy}>
-              <Icon icon={Copy01Icon} />
-              {copied ? 'Copied' : 'Copy link'}
-            </Button>
+            ) : (
+              <>
+                {wc.error ? (
+                  <Button variant="soft" size="sm" onClick={() => void retry()}>
+                    <Icon icon={Refresh01Icon} />
+                    Try again
+                  </Button>
+                ) : null}
+                <Button variant="ghost" size="sm" disabled={!ready} onClick={copy}>
+                  <Icon icon={Copy01Icon} />
+                  {copied ? 'Copied' : 'Copy link'}
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </DialogPopup>

@@ -7,6 +7,7 @@ import {
 } from '@bitauth/libauth'
 import { sourceOutputToRelay } from '@wizardconnect/core/hdwalletv1-serialize'
 import type { DappConnectionManager } from '@wizardconnect/dapp'
+import { askWallet } from './ask-wallet'
 import type { WalletUtxo } from './wallet'
 
 /**
@@ -124,7 +125,6 @@ export async function signPlanned(
   manager: DappConnectionManager,
   planned: PlannedTx,
   prompt: string,
-  signal?: AbortSignal,
 ): Promise<string> {
   const sourceOutputs = planned.coins.map((c) =>
     sourceOutputToRelay({
@@ -141,13 +141,19 @@ export async function signPlanned(
     c.address.path,
     c.address.index,
   ])
-  const response = await manager.signTransaction(
+  return askWallet(
+    manager,
     {
       transaction: { transaction: planned.hex, sourceOutputs, broadcast: false, userPrompt: prompt },
       inputPaths,
     },
-    signal ? { signal } : undefined,
+    {
+      unsigned: planned.hex,
+      sourceOutputs: planned.coins.map((c) => ({
+        valueSatoshis: c.value,
+        lockingBytecode: hexToBin(c.address.lockingHex),
+      })),
+      walletInputs: planned.coins.map((_, i) => i),
+    },
   )
-  if (response.error) throw new Error(response.error)
-  return response.signedTransaction
 }

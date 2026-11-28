@@ -35,6 +35,9 @@ export const STATUS_TROUBLE_MS = 15 * SECOND
 /** The router closes idle sockets after a few minutes; a cheap quote on this interval keeps ours open. */
 export const ROUTER_KEEPALIVE_MS = 10 * SECOND
 
+/** How long Hashi waits for the Bitcoin Cash wallet to answer a signature request before cancelling it there. */
+export const WALLET_SIGN_TIMEOUT_MS = 5 * MINUTE
+
 /** Slippage Hashi asks for unless the person sets their own (100 = 1%). */
 export const DEFAULT_SLIPPAGE_BPS = 100
 

@@ -29,6 +29,23 @@ export type SwapStatus =
 
 export const TERMINAL: SwapStatus[] = ['completed', 'refunded', 'failed', 'expired']
 
+/** The history note of a swap the person cancelled before anything was sent (it ends as expired). */
+export const CANCELLED_NOTE = 'Cancelled: nothing was sent'
+
+/** A send whose answer has not come back yet, and how the swap moves on once it is out. */
+export interface PendingSend {
+  /**
+   * The Cauldron sale before a bridge payment, the payment to the bridge (one transaction or the second), or a
+   * Cauldron trade that completes the swap (one that stays on Bitcoin Cash, or the BCH that arrived turned into
+   * PUSD or MUSD).
+   */
+  stage: 'sale' | 'deposit' | 'trade'
+  raw: string
+  status: SwapStatus
+  note: string
+  patch: Partial<SwapRecord>
+}
+
 export interface SwapEvent {
   at: number
   status: SwapStatus
@@ -71,7 +88,27 @@ export interface SwapRecord {
   /** BCH arriving (forward) or leaving (reverse), and its amount. */
   bchTxid?: string
   bchSats?: string
+  /**
+   * Forward into plain BCH: the person's coins (`txid:vout`) when the tracker first looked, so the payout is the
+   * coin that is new since (lib/engine/payout.ts).
+   */
+  bchBefore?: string[]
   cauldronTxid?: string
+  /**
+   * The signed Bitcoin Cash transaction Hashi sent last for this swap (the sale, or the deposit to the bridge), kept
+   * so a transaction that seems dropped is sent again as it is: it either goes out, or the network refuses it because
+   * its coins are spent, the only proof that it can never happen. Never signed again on a guess.
+   */
+  sentRaw?: string
+  /** The reviewed BCH amount a sale was priced from, kept when the sale overwrites `bchSats` with what it paid. */
+  saleBasis?: string
+  /**
+   * A signed Bitcoin Cash transaction being sent, saved before every send and cleared once the network answers. When
+   * it is still here the answer was lost, so nobody knows yet whether it went out. Approving again settles it first:
+   * Hashi finds it on the network or sends this same transaction again, and never asks the wallet for a new one,
+   * so a lost answer can never turn into a second payment.
+   */
+  sending?: PendingSend
   /** The stablecoin payout (reverse). */
   payoutTx?: string
   /** What actually arrived, base units of the receiving asset, once known. */

@@ -5,14 +5,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toastManager } from '@/components/ui/toast'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
 import { useEvmWallet } from '@/features/wallets/evm-wallet'
-import { blockTime, getTip, transactionHeight } from '@/lib/bch/electrum'
+import { holdRelay, WalletSignError } from '@/lib/bch/ask-wallet'
+import { BroadcastRefused } from '@/lib/bch/electrum'
 import { BCH_ASSETS } from '@/lib/constants/assets'
 import {
   ARRIVAL_COINS_REFRESH_MS,
   ARRIVAL_PRICE_RETRY_MS,
   ARRIVAL_RETRY_MS,
   CHAIN_READ_MS,
-  NEAR_BCH_CONFIRMATIONS,
   STATUS_POLL_MS,
 } from '@/lib/constants/limits'
 import { ArrivalWaiting, contractCoins, finishArrival, returnArrival } from '@/lib/engine/arrival'
@@ -28,9 +28,11 @@ import {
   quoteDeadline,
   type StepOptions,
   sendDeposit,
+  settlePending,
 } from '@/lib/engine/runner'
-import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
+import { advance, CANCELLED_NOTE, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { celebrate } from '@/lib/feedback'
+import { countsBlocks, readDepositChain } from './chain-reading'
 import { persistSwap, takeAutostart, useSwapRecord } from './store'
 
 export interface RunLog {
@@ -48,10 +50,43 @@ export interface StatusTrouble {
   message: string
 }
 
-/** Wallets refuse in many words; these are the ones people see. */
+/** How each browser says a request never got an answer (Chrome, Safari, Firefox, React Native). */
+const UNREACHABLE = /failed to fetch|load failed|networkerror|network request failed/i
+
+const CANCELLED = CANCELLED_NOTE
+
+/**
+ * Whether a swap can be closed by the person: only one paid from the Bitcoin Cash wallet, before anything went out.
+ * There Hashi alone sends (wallets sign with broadcast: false) and every send is saved before it goes, so the record
+ * is the whole truth. A stablecoin wallet sends its deposit itself, and a reply lost before Hashi saved the hash would
+ * leave nothing here to show it, so those swaps are never cancelled; nor one paid from outside Hashi.
+ */
+function cancellable(record: SwapRecord): boolean {
+  if (record.status !== 'quoted' || record.selfSend || record.direction === 'in') return false
+  return !(record.cauldronTxid || record.bchTxid || record.depositTx || record.sentRaw || record.sending)
+}
+
+/** How EVM and Solana wallets say the person said no (viem and wallet adapters word it like this). */
+const SAID_NO =
+  /user rejected|user denied|rejected the request|request rejected|denied transaction|user cancell?ed/i
+
+/**
+ * What went wrong, in the words people see. "You declined" only when a wallet said the person said no: before, any
+ * message with "reject" or "cancel" read that way, so a signed Bitcoin Cash transaction the network refused
+ * ("rejected by network rules") told someone who had just approved that they had declined.
+ */
 function friendly(error: unknown): string {
+  // The Bitcoin Cash wallet: already worded by lib/bch/ask-wallet.ts (declined, could not sign, unreachable, timeout).
+  if (error instanceof WalletSignError) return error.message
+  if (error instanceof BroadcastRefused) {
+    if (error.uncertain)
+      return 'The connection dropped while sending, so Hashi cannot tell yet whether it went out. Your approval is saved: tap Approve again in a minute and Hashi checks, sending the same transaction if it is still needed. Your wallet is not asked again, so it cannot be paid twice.'
+    return error.coinGone
+      ? 'The network refused the transaction because a coin it spends was already spent (for a Cauldron trade, a pool traded while you were approving). Nothing was sent. Try again at the current price.'
+      : `The network refused the transaction: ${error.message}. Nothing was sent.`
+  }
   const message = error instanceof Error ? error.message : String(error)
-  if (/reject|denied|cancel/i.test(message)) return 'You declined in your wallet. Nothing was sent.'
+  if (SAID_NO.test(message)) return 'You declined in your wallet. Nothing was sent.'
   if (/insufficient funds|exceeds balance/i.test(message))
     return 'Not enough balance (or gas) for this deposit.'
   return message
@@ -90,11 +125,14 @@ const ANNOUNCE: Partial<
   }),
   refunded: () => ({ type: 'error', title: 'Refunded', description: 'The bridge returned your deposit.' }),
   failed: () => ({ type: 'error', title: 'Swap failed', description: 'Open the swap for details.' }),
-  expired: () => ({
-    type: 'info',
-    title: 'Quote expired',
-    description: 'Nothing was sent. Start again for a fresh quote.',
-  }),
+  expired: (r) =>
+    r.events.at(-1)?.note === CANCELLED
+      ? { type: 'info', title: 'Swap cancelled', description: 'Nothing was sent.' }
+      : {
+          type: 'info',
+          title: 'Quote expired',
+          description: 'Nothing was sent. Start again for a fresh quote.',
+        },
 }
 
 type Accept = NonNullable<StepOptions['accept']>
@@ -119,6 +157,8 @@ export function useSwapRunner(id: string) {
   /** A swap contract's trade that cannot go yet: the BCH is not visible there, or prices sit under the floor. */
   const [arrivalWait, setArrivalWait] = useState<{ reason: 'coin' | 'price'; message: string } | null>(null)
   const arriving = useRef(false)
+  /** A cancel is checking with NEAR right now (a ref, so a deposit started in the same moment sees it). */
+  const cancellingRef = useRef(false)
   /** When prices last sat under the floor: the next try waits ARRIVAL_PRICE_RETRY_MS. */
   const priceWaitAt = useRef(0)
 
@@ -137,26 +177,10 @@ export function useSwapRunner(id: string) {
   const [bridgeReading, setBridgeReading] = useState<BridgeReading | null>(null)
 
   // Coming out through NEAR: NEAR takes the BCH deposit after a number of blocks, so the tracker counts them live.
-  const countsBlocks =
-    record?.direction === 'out' &&
-    record.provider === 'near' &&
-    Boolean(record.bchTxid) &&
-    (record.status === 'deposit-sent' || record.status === 'bridging')
   const chainQuery = useQuery({
     queryKey: ['bch-deposit-blocks', record?.bchTxid],
-    queryFn: async () => {
-      const [tip, depositHeight] = await Promise.all([getTip(), transactionHeight(record?.bchTxid as string)])
-      // The block NEAR waits for, once mined: the tracker counts NEAR's own wait from it.
-      const confirmed = depositHeight ? depositHeight + NEAR_BCH_CONFIRMATIONS - 1 : undefined
-      const confirmedAt = confirmed && tip.height >= confirmed ? await blockTime(confirmed) : undefined
-      return {
-        tip: tip.height,
-        tipAt: tip.at,
-        ...(depositHeight === undefined ? {} : { depositHeight }),
-        ...(confirmedAt === undefined ? {} : { confirmedAt }),
-      }
-    },
-    enabled: countsBlocks,
+    queryFn: () => readDepositChain(record?.bchTxid as string),
+    enabled: countsBlocks(record),
     refetchInterval: CHAIN_READ_MS,
   })
   const lastStatus = useRef<SwapStatus | undefined>(undefined)
@@ -184,14 +208,20 @@ export function useSwapRunner(id: string) {
       setBusy(kind)
       setError(null)
       setOffer(null)
+      // The whole step keeps the wallet's relay open, both approvals of a sale-then-send included: the person may be
+      // in their wallet app (this page hidden) from the first signature to the second.
+      const release = holdRelay()
       try {
         await persistSwap(queryClient, await step())
       } catch (e) {
         const message = friendly(e)
+        // The wallet's or the relay's own words go in the log beside the plain sentence, for anyone tracing it.
+        if (e instanceof WalletSignError && e.detail) push('wallet', e.detail)
         push('error', message)
         setError(message)
         if (e instanceof PriceMovedError) setOffer({ kind, accept: { stage: e.stage, floor: e.floor } })
       } finally {
+        release()
         setBusy(null)
       }
     },
@@ -203,7 +233,8 @@ export function useSwapRunner(id: string) {
 
   const deposit = useCallback(
     (accept?: Accept) => {
-      if (!record) return
+      // Never while a cancel is checking with NEAR: the swap could be closed under a deposit being signed.
+      if (!record || cancellingRef.current) return
       void run('deposit', () =>
         sendDeposit(record, { bch, solana: { send: evm.sendSolanaToken } }, push, {
           checkpoint,
@@ -221,10 +252,23 @@ export function useSwapRunner(id: string) {
         setError('Connect the Bitcoin Cash wallet that received the BCH.')
         return
       }
-      void run('finish', () => finishOnCauldron(record, bch, push, accept ? { accept } : {}))
+      void run('finish', () =>
+        finishOnCauldron(record, bch, push, { checkpoint, ...(accept ? { accept } : {}) }),
+      )
     },
-    [record, run, bch, push],
+    [record, run, bch, push, checkpoint],
   )
+
+  /**
+   * Settles a send whose answer was lost. It needs no wallet: it finds the transaction on the network or sends the
+   * same one again, and never asks for a new signature.
+   */
+  const settle = useCallback(() => {
+    if (!record?.sending) return
+    void run(record.status === 'quoted' ? 'deposit' : 'finish', () =>
+      settlePending(record, { checkpoint }, push),
+    )
+  }, [record, run, checkpoint, push])
 
   /** Swap contract: send the BCH to the wallet now instead (the trade key's `release`), to finish by hand. */
   const releaseToWallet = useCallback(() => {
@@ -240,6 +284,25 @@ export function useSwapRunner(id: string) {
       void queryClient.invalidateQueries({ queryKey: ['arrival-coins', record.arrival?.address] })
     })
   }, [record, run, push, queryClient])
+
+  /**
+   * Close a swap that sent nothing: before, an unpaid swap could only wait for its quote to run out. Offered only
+   * where Hashi can be sure nothing is moving (`cancellable`).
+   */
+  const [cancelling, setCancelling] = useState(false)
+  const cancel = useCallback(async () => {
+    if (!record || !cancellable(record) || busy || cancellingRef.current) return
+    cancellingRef.current = true
+    setCancelling(true)
+    try {
+      await persistSwap(queryClient, advance(record, 'expired', CANCELLED))
+    } catch (e) {
+      setError(`Not cancelled: ${friendly(e)}`)
+    } finally {
+      cancellingRef.current = false
+      setCancelling(false)
+    }
+  }, [record, busy, queryClient])
 
   /** Go ahead at the new price the last attempt reported. */
   const acceptNewPrice = useCallback(() => {
@@ -286,8 +349,16 @@ export function useSwapRunner(id: string) {
         if (!stopped) setStatusTrouble(null)
         if (!stopped && next !== record) await persistSwap(queryClient, next)
       } catch (e) {
+        // A phone suspends a hidden page's network (the person switched to their wallet to watch for the coins):
+        // nothing is wrong there, so nothing is logged, and the check runs again the moment the page is back.
+        if (document.visibilityState === 'hidden') return
         const message = e instanceof Error ? e.message : String(e)
-        push('status', `check failed, retrying: ${message}`)
+        push(
+          'status',
+          UNREACHABLE.test(message)
+            ? 'could not reach NEAR Intents, retrying'
+            : `check failed, retrying: ${message}`,
+        )
         // Kept as state, so the tracker can say plainly that it cannot read the bridge (not that the bridge is slow).
         if (!stopped) setStatusTrouble((t) => ({ since: t?.since ?? Date.now(), message }))
       } finally {
@@ -296,9 +367,14 @@ export function useSwapRunner(id: string) {
     }
     void tick()
     const timer = setInterval(() => void tick(), STATUS_POLL_MS)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       stopped = true
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [record, queryClient, push])
 
@@ -373,6 +449,12 @@ export function useSwapRunner(id: string) {
     /** Sats waiting in the swap contract right now (read from the chain), or 0. */
     contractSats: contractQuery.data ?? 0n,
     deposit: () => deposit(),
+    /** Settle a send whose answer was lost (no wallet needed). */
+    settle,
+    /** Close this swap; only offered while nothing can be moving (see `cancellable`). */
+    cancel: () => void cancel(),
+    canCancel: Boolean(record && cancellable(record) && busy === null && !cancelling),
+    cancelling,
     finish: () => finish(),
     acceptNewPrice,
     bchConnected: Boolean(bch),

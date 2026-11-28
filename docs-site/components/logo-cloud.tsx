@@ -23,6 +23,21 @@ export function Logo({ name, size = 18, className = "" }: { name: string; size?:
   )
 }
 
+/**
+ * A mark on its own small white tile, inline: for single-colour logos (OpenAI, Cursor) that would vanish on the
+ * dark theme, and wherever a row of apps is named (tabs, tables).
+ */
+export function TileLogo({ name, size = 22 }: { name: string; size?: number }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center justify-center rounded-[7px] bg-white align-[-0.3em] ring-1 ring-black/5"
+      style={{ width: size, height: size }}
+    >
+      <Logo name={name} size={Math.round(size * 0.68)} className="rounded-none" />
+    </span>
+  )
+}
+
 function Mark({ brand }: { brand: Brand }) {
   return (
     <span className="flex shrink-0 items-center gap-2.5 text-fd-foreground/80">

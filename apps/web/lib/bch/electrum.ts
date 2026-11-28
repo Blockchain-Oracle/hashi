@@ -145,7 +145,16 @@ export function electrumHost() {
   return client?.hostIdentifier
 }
 
-async function request<T>(method: string, ...params: (string | number | boolean)[]): Promise<T> {
+function request<T>(method: string, ...params: (string | number | boolean)[]): Promise<T> {
+  return attempts<T>(method, params)
+}
+
+/** `request`, telling `onDrop` each time a connection was lost mid-request (the request may have arrived). */
+async function attempts<T>(
+  method: string,
+  params: (string | number | boolean)[],
+  onDrop?: () => void,
+): Promise<T> {
   let lastError: unknown
   for (let attempt = 0; attempt < REQUEST_ATTEMPTS; attempt++) {
     const electrum = await liveClient()
@@ -161,6 +170,7 @@ async function request<T>(method: string, ...params: (string | number | boolean)
       // The server's own answer (a rejected transaction, an unknown address) is final; a lost connection is not.
       if (!isConnectionLost(error)) throw error
       lastError = error
+      onDrop?.()
       dropClient(electrum)
     }
   }
@@ -213,18 +223,70 @@ export function rawTransaction(txid: string): Promise<string> {
 
 /** What a node says about a transaction it already has: this exact transaction went out before. */
 const ALREADY_SENT = /txn-already-(known|in-mempool)|transaction already in (the )?block ?chain/i
+/** What a node says when a coin the transaction spends is gone: spent by another transaction, or never seen. */
+const COIN_GONE = /missingorspent|missing[- ]inputs|mempool-conflict|inputs-spent|double[- ]spend/i
+
+/** After a send whose answer was lost: how long Hashi looks for the transaction before calling the outcome unknown. */
+const LOST_SEND_DEADLINE_MS = 10_000
+/** One lookup's limit, and the pause between lookups, inside that deadline. */
+const LOST_SEND_LOOKUP_MS = 3_000
+const LOST_SEND_RETRY_MS = 1_500
 
 /**
- * Sends a signed transaction to the network. Returns its id. A broadcast sent again after a lost connection may
- * find that the first try went through; the node then says it already has the transaction, which is a success.
+ * The network refused a signed transaction: the node's own RPC answer, never a socket error. The message stays the
+ * node's words, so checks that read it keep working. `coinGone`: a coin it spends was already spent or is unknown
+ * there (for a Cauldron trade, usually a pool that traded meanwhile). `uncertain`: an earlier try lost its answer
+ * and may have gone out, and the transaction could not be found since; nobody should be asked to pay again yet.
+ */
+export class BroadcastRefused extends Error {
+  readonly coinGone: boolean
+  constructor(
+    message: string,
+    readonly uncertain = false,
+  ) {
+    super(message)
+    this.name = 'BroadcastRefused'
+    this.coinGone = COIN_GONE.test(message)
+  }
+}
+
+/** Whether the network knows this transaction, asked until `deadline` with short lookups (a lookup can hang). */
+async function seenBefore(txid: string, deadline: number): Promise<boolean> {
+  while (Date.now() < deadline) {
+    const height = await withTimeout(transactionHeight(txid), LOST_SEND_LOOKUP_MS, 'lookup timed out').catch(
+      () => undefined,
+    )
+    if (height !== undefined) return true
+    const wait = Math.min(LOST_SEND_RETRY_MS, deadline - Date.now())
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+  }
+  return false
+}
+
+/**
+ * Sends a signed transaction to the network. Returns its id. Once a try has lost its answer, that try may have gone
+ * out, whatever happens next: the next server may say it already has it (a success), say its coins are missing (it
+ * has not seen it, or its unconfirmed parent, yet), refuse it for another reason, or not answer at all. So after a
+ * lost answer any failure is checked against the network, and when the transaction cannot be found the outcome is
+ * reported as unknown (`uncertain`), never as "nothing was sent".
  */
 export async function broadcast(rawTxHex: string): Promise<string> {
+  let dropped = false
   try {
-    return await request<string>('blockchain.transaction.broadcast', rawTxHex)
+    return await attempts<string>('blockchain.transaction.broadcast', [rawTxHex], () => {
+      dropped = true
+    })
   } catch (error) {
-    if (!(error instanceof Error && ALREADY_SENT.test(error.message))) throw error
     const { binToHex, hash256, hexToBin } = await import('@bitauth/libauth')
-    return binToHex(hash256(hexToBin(rawTxHex)).reverse())
+    const txid = binToHex(hash256(hexToBin(rawTxHex)).reverse())
+    if (error instanceof Error && ALREADY_SENT.test(error.message)) return txid
+    if (dropped) {
+      if (await seenBefore(txid, Date.now() + LOST_SEND_DEADLINE_MS)) return txid
+      throw new BroadcastRefused(messageOf(error), true)
+    }
+    // Only a server's RPC answer carries `cause`; a socket that failed to write is passed on as it is.
+    if (!(error instanceof Error) || error.cause === undefined) throw error
+    throw new BroadcastRefused(error.message)
   }
 }
 
@@ -274,6 +336,50 @@ export async function transactionHeight(txid: string): Promise<number | undefine
   } catch (error) {
     // Only the server's own answer ("not found") means unknown; a lost connection is passed on.
     if (error instanceof Error && /could not reach/i.test(error.message)) throw error
+    return undefined
+  }
+}
+
+/**
+ * Whether a signed transaction can never go through: a coin it spends was spent by another transaction that is
+ * already in a block. Only that proves it. A server that has not seen an unconfirmed parent calls a coin "missing"
+ * too, while the transaction may be alive elsewhere, so an unknown or unconfirmed parent, or a spender still in the
+ * mempool, proves nothing. Undefined when the network could not be asked.
+ */
+export async function conflictConfirmed(rawTxHex: string): Promise<boolean | undefined> {
+  const { binToHex, decodeTransaction, hash256, hexToBin, sha256 } = await import('@bitauth/libauth')
+  const tx = decodeTransaction(hexToBin(rawTxHex))
+  if (typeof tx === 'string') return undefined
+  const own = binToHex(hash256(hexToBin(rawTxHex)).reverse())
+  try {
+    for (const input of tx.inputs) {
+      const parentTxid = binToHex(input.outpointTransactionHash)
+      const parentHeight = await transactionHeight(parentTxid)
+      if (!parentHeight) continue
+      // Still unspent: no conflict on this coin.
+      if (await request<unknown>('blockchain.utxo.get_info', parentTxid, input.outpointIndex)) continue
+      const parent = decodeTransaction(hexToBin(await rawTransaction(parentTxid)))
+      const output = typeof parent === 'string' ? undefined : parent.outputs[input.outpointIndex]
+      if (!output) continue
+      const scripthash = binToHex(sha256.hash(output.lockingBytecode).reverse())
+      const history = await request<{ tx_hash: string; height: number }[]>(
+        'blockchain.scripthash.get_history',
+        scripthash,
+        parentHeight,
+      )
+      for (const entry of history) {
+        if (entry.height <= 0 || entry.tx_hash === parentTxid || entry.tx_hash === own) continue
+        const spender = decodeTransaction(hexToBin(await rawTransaction(entry.tx_hash)))
+        if (typeof spender === 'string') continue
+        const spends = spender.inputs.some(
+          (i) =>
+            binToHex(i.outpointTransactionHash) === parentTxid && i.outpointIndex === input.outpointIndex,
+        )
+        if (spends) return true
+      }
+    }
+    return false
+  } catch {
     return undefined
   }
 }

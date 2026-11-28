@@ -6,7 +6,14 @@ import {
   completeArrivalTrade,
   FeeShortfallError,
 } from '@/lib/bch/arrival/trade'
-import { addressHistory, broadcast, listUnspent, rawTransaction, type Utxo } from '@/lib/bch/electrum'
+import {
+  addressHistory,
+  BroadcastRefused,
+  broadcast,
+  listUnspent,
+  rawTransaction,
+  type Utxo,
+} from '@/lib/bch/electrum'
 import { ARRIVAL_MIN_COIN_SATS, ARRIVAL_RESERVE_SATS } from '@/lib/constants/fees'
 import { ARRIVAL_CONFLICT_RETRIES } from '@/lib/constants/limits'
 import { getRouter, offeredBelowFloor, RouterError, routerAsset } from '@/lib/providers/cauldron'
@@ -230,7 +237,10 @@ export async function finishArrival(record: SwapRecord, log: Log): Promise<SwapR
     try {
       txid = await broadcast(trade.hex)
     } catch (error) {
-      if (!isConflict(error) || attempt + 1 >= ARRIVAL_CONFLICT_RETRIES) throw error
+      // An unknown outcome (the answer was lost and the trade can't be found yet) is not a conflict: it may have gone
+      // out, so it stops here and the next pass reads the chain.
+      const unknown = error instanceof BroadcastRefused && error.uncertain
+      if (unknown || !isConflict(error) || attempt + 1 >= ARRIVAL_CONFLICT_RETRIES) throw error
       // Another trade took one of the pools first (nothing was spent), or this trade already went out from another
       // tab: look again from the chain on the next pass.
       log('arrival', `conflict, looking again (${messageOf(error)})`)

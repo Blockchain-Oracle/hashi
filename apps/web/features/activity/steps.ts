@@ -3,7 +3,7 @@ import { BCH_ASSETS, type BchAssetId, STABLES, type StableSymbol } from '@/lib/c
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import { nearIntentsUrl, thorchainUrl, txUrl } from '@/lib/constants/explorers'
 import { NEAR_BCH_CONFIRMATIONS } from '@/lib/constants/limits'
-import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
+import { CANCELLED_NOTE, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatDuration } from '@/lib/format'
 
@@ -282,6 +282,13 @@ export function headline(record: SwapRecord): Headline {
     record.direction === 'in' || !stable
       ? 'into Bitcoin Cash'
       : `to ${stable.symbol} on ${CHAINS[stable.chain].name}`
+  // A send whose answer was lost: nobody knows yet whether it went out, so the page never says nothing was sent.
+  if (record.sending)
+    return {
+      title: 'Checking your last approval',
+      close:
+        "Hashi couldn't confirm whether it went out. It is saved: check it below, and nothing new will be signed.",
+    }
   switch (record.status) {
     case 'quoted':
       if (record.cauldronTxid) {
@@ -331,6 +338,8 @@ export function headline(record: SwapRecord): Headline {
     case 'failed':
       return { title: 'The swap failed', close: 'See the details below.' }
     case 'expired':
+      if (record.events.at(-1)?.note === CANCELLED_NOTE)
+        return { title: 'Swap cancelled', close: 'Nothing was sent.' }
       return {
         title: 'Quote expired',
         close: 'Nothing was sent: the quote ran out before your first approval. Start again for a fresh one.',

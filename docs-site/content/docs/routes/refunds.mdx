@@ -11,7 +11,10 @@ icon: LifeBuoy
 | Cauldron | someone trades the same pools first, or the price would fall below the trade's floor (**You get at least**, or your slippage on a PUSD or MUSD sale) | nothing trades below the floor: the swap contract keeps trying, then sends the BCH back; a NEAR sale asks for a new quote; otherwise **Continue at the new price** |
 | The swap contract | Cauldron can't meet **You get at least** before the refund time, or you choose **Send the BCH to my wallet instead** | the BCH, in your own wallet; finish with one approval in it, or keep the BCH ([how](/docs/bitcoin-cash/swap-contract)) |
 | The quote | it runs out before your first approval | the swap ends as **Expired**; nothing was sent |
-| Your wallet | you decline | "You declined in your wallet. Nothing was sent." Selling PUSD or MUSD through THORChain, if you decline the **second** prompt the sale has already happened: the BCH is in your wallet, and the swap, saved after the sale, asks only for the send next time |
+| Your wallet | you decline | "You declined in Paytaca. Nothing was sent." (your wallet's name). Selling PUSD or MUSD through THORChain, if you decline the **second** prompt the sale has already happened: the BCH is in your wallet, and the swap, saved after the sale, asks only for the send next time |
+| Your wallet | it can't sign, doesn't answer in 5 minutes, or signs with another wallet's key | its own words; Hashi stops waiting (decline the request in the wallet if it is still open); or "Is the wallet open in Paytaca the one you connected?". Nothing was sent, and **Approve** asks again |
+| Sending | the network's answer is lost after you approved | the swap reads **Checking your last approval**: Hashi finds the transaction on the network, or sends the same one again; your wallet is never asked for a second one |
+| Cauldron, at sending | a pool traded while you were approving, so the network refuses the signed trade | the swap says so and that nothing was sent; approve again to sign at the current price |
 
 Selling PUSD or MUSD back to a stablecoin, the bridge refunds **BCH**: the PUSD or MUSD was already sold on Cauldron in the first approval.
 

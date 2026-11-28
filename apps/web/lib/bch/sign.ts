@@ -2,6 +2,7 @@ import { binToHex, decodeTransaction, hexToBin } from '@bitauth/libauth'
 import { sourceOutputToRelay } from '@wizardconnect/core/hdwalletv1-serialize'
 import type { DappConnectionManager } from '@wizardconnect/dapp'
 import type { RouterBuild } from '@/lib/providers/cauldron'
+import { askWallet } from './ask-wallet'
 import { outpointKey, type WalletAddress } from './wallet'
 
 /**
@@ -16,26 +17,31 @@ export async function signRouterBuild(
   /** The wallet address behind each funding coin, keyed by `txid:vout`. */
   owners: Map<string, WalletAddress>,
   prompt: string,
-  signal?: AbortSignal,
 ): Promise<string> {
   const decoded = decodeTransaction(hexToBin(build.unsigned_tx_hex))
   if (typeof decoded === 'string') throw new Error(`The Router's transaction could not be read: ${decoded}`)
 
-  const sourceOutputs = decoded.inputs.map((input, i) => {
+  // What each input spends: sent to the wallet, and used to check its signatures when they come back.
+  const prevouts = decoded.inputs.map((_, i) => {
     const prevout = build.source_outputs[i]
     if (!prevout) throw new Error(`The Router sent no source output for input ${i}`)
-    return sourceOutputToRelay({
-      outpointTransactionHash: input.outpointTransactionHash,
-      outpointIndex: input.outpointIndex,
-      unlockingBytecode: input.unlockingBytecode,
-      sequenceNumber: input.sequenceNumber,
+    return {
       valueSatoshis: BigInt(prevout.value),
       lockingBytecode: hexToBin(prevout.locking_script_hex),
       ...(prevout.token
         ? { token: { category: hexToBin(prevout.token.category), amount: BigInt(prevout.token.amount) } }
         : {}),
-    })
+    }
   })
+  const sourceOutputs = decoded.inputs.map((input, i) =>
+    sourceOutputToRelay({
+      outpointTransactionHash: input.outpointTransactionHash,
+      outpointIndex: input.outpointIndex,
+      unlockingBytecode: input.unlockingBytecode,
+      sequenceNumber: input.sequenceNumber,
+      ...(prevouts[i] as (typeof prevouts)[number]),
+    }),
+  )
 
   const inputPaths = build.inputs_to_sign.map((i): [number, string, number] => {
     const input = decoded.inputs[i]
@@ -45,25 +51,19 @@ export async function signRouterBuild(
     return [i, owner.path, owner.index]
   })
 
-  const response = await manager
-    .signTransaction(
-      {
-        transaction: {
-          transaction: build.unsigned_tx_hex,
-          sourceOutputs,
-          broadcast: false,
-          userPrompt: prompt,
-        },
-        inputPaths,
+  // askWallet keeps the relay open while the person is in their wallet, words any failure and checks the wallet's
+  // own signatures before this returns (lib/bch/ask-wallet.ts).
+  return askWallet(
+    manager,
+    {
+      transaction: {
+        transaction: build.unsigned_tx_hex,
+        sourceOutputs,
+        broadcast: false,
+        userPrompt: prompt,
       },
-      signal ? { signal } : undefined,
-    )
-    .catch((cause: unknown) => {
-      // Right after a refresh the stored session's relay is still coming back: say what to do, not the library's words.
-      if (cause instanceof Error && /not connected/i.test(cause.message))
-        throw new Error('Reconnecting to your wallet. Open it, then try again.')
-      throw cause
-    })
-  if (response.error) throw new Error(response.error)
-  return response.signedTransaction
+      inputPaths,
+    },
+    { unsigned: build.unsigned_tx_hex, sourceOutputs: prevouts, walletInputs: build.inputs_to_sign },
+  )
 }

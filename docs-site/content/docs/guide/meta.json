@@ -6,6 +6,7 @@
   "pages": [
     "index",
     "quickstart",
+    "agents",
     "---The app---",
     "swap-screen",
     "tokens-and-pairs",

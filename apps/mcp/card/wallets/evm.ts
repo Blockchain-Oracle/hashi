@@ -12,12 +12,14 @@ import {
   getTransactionCount,
   http,
   readContract,
+  readContracts,
   reconnect,
   type Transport,
   watchAccount,
 } from '@wagmi/core'
 import { type Address, erc20Abi } from 'viem'
 import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon } from 'viem/chains'
+import { STABLES } from '../../../web/lib/constants/assets'
 import { REOWN_PROJECT_ID, RESTORE_TIMEOUT_MS, SERVER } from '../config'
 import { errText, report } from '../host'
 import { flow } from '../state'
@@ -109,15 +111,31 @@ export async function walletSnapshot(chainId: number, token: Address, owner: Add
   return { nonce, balance }
 }
 
-/** The wallet's balance of a token on one chain (use-balances.ts reads the same balanceOf). */
-export const tokenBalance = (chainId: number, token: Address, owner: Address) =>
-  readContract(wagmiConfig(), {
-    chainId,
-    address: token,
-    abi: erc20Abi,
-    functionName: 'balanceOf',
-    args: [owner],
+/** The stablecoins the card's chains carry (Solana's are sent yourself, so never read here). */
+const EVM_STABLES = STABLES.filter((s) => s.chain in CHAINS)
+
+/**
+ * Every USDC and USDT the wallet holds on the seven EVM chains, by asset key (use-balances.ts reads the same, one
+ * batched read per chain). A chain that doesn't answer is left out, never read as zero.
+ */
+export async function tokenBalances(owner: Address): Promise<Record<string, string>> {
+  const results = await readContracts(wagmiConfig(), {
+    allowFailure: true,
+    contracts: EVM_STABLES.map((s) => ({
+      chainId: CHAINS[s.chain as keyof typeof CHAINS].id,
+      address: s.address as Address,
+      abi: erc20Abi,
+      functionName: 'balanceOf' as const,
+      args: [owner] as const,
+    })),
   })
+  const values: Record<string, string> = {}
+  results.forEach((r, i) => {
+    const s = EVM_STABLES[i]
+    if (s && r.status === 'success') values[`${s.symbol}.${s.chain}`] = (r.result as bigint).toString()
+  })
+  return values
+}
 
 /** The person said no in their wallet: nothing was sent. */
 export const isRefusal = (e: unknown) => walletError(e).startsWith('You declined')

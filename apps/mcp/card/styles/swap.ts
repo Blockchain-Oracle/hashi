@@ -48,4 +48,18 @@ background:var(--muted);display:grid;place-items:center;font-size:20px;color:var
 .max{flex:none;border-radius:999px;background:color-mix(in srgb,var(--vermilion) 10%,transparent);padding:.125rem .5rem;font-weight:500;font-size:.75rem;color:var(--vermilion);transition:background-color .2s}
 .max:hover{background:color-mix(in srgb,var(--vermilion) 16%,transparent)}
 .bal.short{color:var(--destructive)}
+/* swap-card.tsx Destination: "Connect … wallet" (one tap to its code, then back here), or an address typed */
+.chip.connect{background:var(--card);padding:.25rem .625rem;font:500 .75rem/1.4 var(--sans);color:var(--fg);box-shadow:var(--shadow-card);transition:background-color .2s}
+.chip.connect:hover{background:var(--accent)}
+.chip.custom{background:color-mix(in srgb,var(--vermilion) 10%,transparent);color:var(--vermilion)}
+/* pay-by.tsx: how it's paid (or where it goes), two ways side by side, the chosen one in ink; its address field */
+.payby{display:flex;flex-direction:column;gap:.625rem}
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:.25rem;border-radius:999px;background:var(--muted);padding:.25rem}
+.switch button{display:flex;min-height:2.5rem;align-items:center;justify-content:center;gap:.375rem;border-radius:999px;padding:.375rem .5rem;font-weight:500;font-size:.875rem;line-height:1.2;text-align:center;text-wrap:balance;color:color-mix(in srgb,var(--fg) 70%,transparent);transition:background-color .2s,color .2s}
+.switch button svg{flex:none;font-size:17px}
+.switch button:hover{background:var(--card);color:var(--fg)}
+.switch button[aria-pressed=true]{background:var(--fg);color:var(--bg);box-shadow:0 1px 2px rgb(0 0 0/.08)}
+/* swap-card.tsx's settings gear, beside Live quote */
+.gear{display:grid;place-items:center;width:2rem;height:2rem;border-radius:.625rem;color:var(--muted-fg);font-size:18px;transition:background-color .2s,color .2s}
+.gear:hover{background:var(--muted);color:var(--fg)}
 `

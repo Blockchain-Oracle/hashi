@@ -16,6 +16,7 @@
 
 import { createHash } from 'node:crypto'
 import { appendFile, readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import {
   RESOURCE_MIME_TYPE,
   registerAppResource,
@@ -507,15 +508,19 @@ app.get('/logos/:file', async (req, res) => {
 })
 
 app.get('/health', (_req, res) => res.json({ ok: true }))
+// mcp.hashi.cash is the connector's home: the guide to adding Hashi to every AI (assets/guide/index.html), with its
+// screens, logos and fonts under /guide. It lives here, with the connector, not on hashi.cash's docs.
+const GUIDE = await readFile(new URL('guide/index.html', ASSETS), 'utf8')
 app.get('/', (_req, res) => {
-  res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>Hashi MCP</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.png">
-<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;background:#fffaf5;color:#121111}main{max-width:620px;margin:64px auto;padding:0 20px}
-code,pre{font:14px ui-monospace,monospace}pre{background:#f2efeb;border-radius:14px;padding:14px 16px;overflow-x:auto}a{color:#ff2f00}</style></head>
-<body><main><h1>Hashi MCP server</h1><p>Swap stablecoins into Bitcoin Cash from your AI agent. Add this server to any MCP client:</p>
-<pre>https://mcp.hashi.cash/mcp</pre><p>Claude Code:</p><pre>claude mcp add --transport http hashi https://mcp.hashi.cash/mcp</pre>
-<p>Setup for Claude, ChatGPT, Cursor, VS Code and more: <a href="${DOCS_URL}/docs/guide/agents">${DOCS_URL.replace('https://', '')}/docs/guide/agents</a>.</p></main></body></html>`)
+  res
+    .set({ 'cache-control': PRODUCTION ? 'public, max-age=300' : 'no-store' })
+    .type('html')
+    .send(GUIDE)
 })
+app.use(
+  '/guide',
+  express.static(fileURLToPath(new URL('guide/', ASSETS)), { maxAge: PRODUCTION ? '1d' : 0, index: false }),
+)
 
 // The lab log and the local test host are for this machine only (never through the proxy, never in production).
 const localOnly = (req, res, next) =>

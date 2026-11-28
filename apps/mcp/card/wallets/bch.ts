@@ -3,7 +3,6 @@
 
 import { PAIRING_POLL_MS, PAIRING_TTL_MS } from '../config'
 import { callCard, errText, report } from '../host'
-import { rememberDestination } from '../memory'
 import { flow } from '../state'
 import { render } from '../views'
 
@@ -16,7 +15,7 @@ interface PairingStatus {
 
 let poll: ReturnType<typeof setInterval> | undefined
 
-/** A new pairing code; `then` runs once a wallet has paired (the review moves on to the paying wallet). */
+/** A new pairing code; `then` runs once a wallet has paired (back to the swap, or on paying a swap started). */
 export async function pairBch(then?: () => void) {
   clearInterval(poll)
   flow.bchPairing = null
@@ -48,7 +47,6 @@ export async function pairBch(then?: () => void) {
         flow.bchPairing = null
         // The live pairing: it pays a swap out of Bitcoin Cash (the server asks it to sign).
         flow.bchSession = { id: pairing.id, wallet: flow.dest.wallet ?? 'Your wallet', address: s.address }
-        rememberDestination(flow.dest)
         report('BCH wallet paired', true, { wallet: s.wallet })
         render()
         void import('../balances').then((b) => b.refreshBalances())

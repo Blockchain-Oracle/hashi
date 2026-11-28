@@ -1,6 +1,6 @@
 // The last look before any wallet is asked (review-dialog.tsx, cut to what a chat card needs): both legs and the
-// route, where it lands and what pays (each opens its step again), the least that arrives, the time, the fees, and
-// Pay no gas when it's offered. Then one button.
+// route, where it lands and what pays (each leads back to the swap, where they're chosen), the least that arrives,
+// the time, the fees, and Pay no gas when it's offered. Then one button.
 
 import { ASSET_NAME, chainName } from '../assets'
 import { balanceText, notEnough, payBalance } from '../balances'
@@ -8,12 +8,13 @@ import { logo } from '../config'
 import { ICONS } from '../icons'
 import {
   assetOf,
-  backFrom,
+  customBch,
   destinationAddress,
   direction,
   flow,
   gaslessOffered,
   payByNow,
+  receiveByNow,
   reviewReady,
   selectedRoute,
   state,
@@ -24,9 +25,9 @@ import { leg, stepHead } from '../ui/controls'
 import { esc, frame, providerLogo, short, showAmount, spinner } from '../ui/html'
 import { renderMain } from './main'
 
-/** A row that names a choice made earlier and opens its step again. */
-const editRow = (term: string, view: string, text: string) =>
-  `<div><dt>${term}</dt><dd><button class="edit" data-view="${view}">${text}${ICONS.chevronRight}</button></dd></div>`
+/** A row that names a choice made on the swap, and leads back to it. */
+const editRow = (term: string, text: string) =>
+  `<div><dt>${term}</dt><dd><button class="edit" data-view="main">${text}${ICONS.chevronRight}</button></dd></div>`
 
 /** Under an amount, where it is: its chain, or the token's name on Bitcoin Cash. */
 const where = (symbol: string, chain: string) =>
@@ -62,23 +63,21 @@ function holds() {
 function sides() {
   const address = `<span class="mono">${esc(short(destinationAddress()))}</span>`
   if (direction() === 'out') {
-    const wallet = flow.payoutMode === 'wallet' && flow.evm ? `${esc(flow.evm.name)} · ` : ''
+    const wallet = receiveByNow() === 'wallet' && flow.evm ? `${esc(flow.evm.name)} · ` : ''
     const bch = flow.bchSession
     return {
       lands: `${wallet}${address}`,
       pays: bch
         ? `${esc(bch.wallet)} · <span class="mono">${esc(short(bch.address))}</span>${holds()}`
         : 'Your Bitcoin Cash wallet',
-      paysStep: 'connect-bch',
     }
   }
   const selfSend = payByNow() === 'send'
   return {
-    lands: `${esc(flow.destMode === 'wallet' && flow.dest?.wallet ? `${flow.dest.wallet} · ` : '')}${address}`,
+    lands: `${esc(!customBch() && flow.dest?.wallet ? `${flow.dest.wallet} · ` : '')}${address}`,
     pays: selfSend
       ? 'You send it'
       : `${esc(flow.evm?.name ?? 'Wallet')} · <span class="mono">${esc(short(flow.evm?.address ?? ''))}</span>${holds()}`,
-    paysStep: selfSend ? 'refund' : 'payby',
   }
 }
 
@@ -92,7 +91,7 @@ export function renderReview() {
   const selfSend = payByNow() === 'send'
   const offerGasless = gaslessOffered()
   const gasless = offerGasless && flow.gasless
-  const { lands, pays, paysStep } = sides()
+  const { lands, pays } = sides()
   const fees = (gasless ? route.feeTotalGasless : route.feeTotal) ?? ''
   const gasRow = offerGasless
     ? `<div class="gas"><dt>Pay no gas<small>You sign; Hashi pays the ${esc(chainName(pay.chain))} gas.</small></dt><dd><button class="toggle" id="gasless" role="switch" aria-checked="${gasless}" aria-label="Pay no gas"><i></i></button></dd></div>`
@@ -102,11 +101,11 @@ export function renderReview() {
     : flow.error
 
   frame(
-    `${stepHead(backFrom('review'), 'Review swap', selfSend ? `Nothing moves until you send the ${pay.symbol}.` : 'Nothing moves until you approve in your wallet.', 3)}
+    `${stepHead('main', 'Review swap', selfSend ? `Nothing moves until you send the ${pay.symbol}.` : 'Nothing moves until you approve in your wallet.')}
   ${legs(route)}
   <dl class="rows">
-    ${editRow('Lands at', 'dest', lands)}
-    ${editRow('Pays from', paysStep, pays)}
+    ${editRow('Lands at', lands)}
+    ${editRow('Pays from', pays)}
     ${direction() === 'out' ? `<div><dt>Approvals</dt><dd>${esc(route.approvals)} in your Bitcoin Cash wallet</dd></div>` : ''}
     <div><dt>You get at least</dt><dd><span class="mono">${esc(route.atLeast)}</span> ${esc(route.unit)}</dd></div>
     <div><dt>Arrives in</dt><dd>${esc(route.eta)}</dd></div>

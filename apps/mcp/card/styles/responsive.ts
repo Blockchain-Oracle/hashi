@@ -11,6 +11,6 @@ export default `
  .list{grid-template-columns:1fr}.top .label-mono{display:none}
 }
 @container (max-width:440px){.sp-btns.even{grid-template-columns:1fr}}
-@container (max-width:400px){.amount{font-size:2.3rem}.cap-name{display:none}.btn .dot{display:none}.leg .la{font-size:1.25rem}.choice .logos{display:none}}
+@container (max-width:400px){.amount{font-size:2.3rem}.cap-name{display:none}.btn .dot{display:none}.leg .la{font-size:1.25rem}.switch svg{display:none}}
 @media (prefers-reduced-motion:reduce){.sk,.ring .left,.route.best::after,.spin,.ping i,.tl[data-state=active] .node::after{animation:none}}
 `

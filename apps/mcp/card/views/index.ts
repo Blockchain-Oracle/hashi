@@ -6,19 +6,16 @@ import { renderMain } from './main'
 import { renderPicker } from './picker'
 import { renderReview } from './review'
 import { renderSend } from './send'
-import { renderDestination, renderPaste, renderPayBy, renderRefund } from './steps'
+import { renderSettings } from './settings'
 import { renderTrack } from './track'
 
 const VIEWS = {
   main: renderMain,
   pay: () => renderPicker('pay'),
   receive: () => renderPicker('receive'),
-  dest: renderDestination,
-  paste: renderPaste,
+  settings: renderSettings,
   'connect-bch': () => renderConnect('bch'),
-  payby: renderPayBy,
   'connect-evm': () => renderConnect('evm'),
-  refund: renderRefund,
   review: renderReview,
   send: renderSend,
   track: renderTrack,

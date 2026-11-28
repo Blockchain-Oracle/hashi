@@ -11,6 +11,9 @@ export default `
 .opt:hover,.opt[aria-current=true]{background:var(--muted)}
 .opt .t{min-width:0;flex:1}.opt .s{display:flex;align-items:center;gap:.375rem;font-weight:500}.opt .s svg{color:var(--vermilion)}
 .opt .d{display:block;font-size:.875rem;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* token-picker.tsx: what the connected wallets hold, and its dollar value */
+.opt .held{flex:none;text-align:right}.opt .held b{display:block;font:400 .875rem/1.35 var(--mono)}
+.opt .held span{display:block;font:400 .75rem/1.35 var(--mono);color:var(--muted-fg)}
 .picker{display:flex;flex-direction:column;gap:.75rem;padding:0 .25rem .75rem}
 .search{display:flex;height:3rem;align-items:center;gap:.625rem;border-radius:1rem;background:var(--muted);padding:0 1rem;color:var(--muted-fg)}
 .search:focus-within{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--fg) 45%,transparent)}

@@ -1,35 +1,11 @@
-// Controls shared by the approval screens, each ported from (or drawn in the style of) a hashi.cash component.
+// Controls the card's screens share, each ported from (or drawn in the style of) a hashi.cash component.
 
-import { logo } from '../config'
 import { ICONS } from '../icons'
 import { esc, onChain } from './html'
 
-/** How many questions the approval asks before the review: where it lands, how you pay, review. */
-const STEPS = 3
-
-/** A screen's head: back, the question, one line under it, and where this is among the steps. */
-export function stepHead(back: string, title: string, sub = '', step?: number) {
-  return `<div class="shead">${backTo(back)}<div class="grow"><h2 class="title">${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>
-  ${step ? `<span class="steps" aria-label="Step ${step} of ${STEPS}">${Array.from({ length: STEPS }, (_, i) => `<i${i < step ? ' class="on"' : ''}></i>`).join('')}</span>` : ''}</div>`
-}
-
-/**
- * One answer to a screen's question, as a full-width row (token-picker.tsx's option, larger): an icon or logo, what
- * it is, a short line under it, the logos it covers, and a chevron.
- */
-export function choice(o: {
-  id: string
-  icon: string
-  title: string
-  detail: string
-  logos?: string[]
-  off?: boolean
-}) {
-  const logos = o.logos?.length
-    ? `<span class="logos">${o.logos.map((name) => `<img src="${logo(name)}" alt="">`).join('')}</span>`
-    : ''
-  return `<button class="choice" data-choose="${o.id}" ${o.off ? 'disabled' : ''}><span class="ci">${o.icon}</span>
-    <span class="ct"><b>${esc(o.title)}</b><small>${esc(o.detail)}</small></span>${logos}<span class="cv">${ICONS.chevronRight}</span></button>`
+/** A screen's head: back, the title, and one line under it. */
+export function stepHead(back: string, title: string, sub = '') {
+  return `<div class="shead">${backTo(back)}<div class="grow"><h2 class="title">${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div></div>`
 }
 
 /** pay-by.tsx Field: a plain label over a mono input. */

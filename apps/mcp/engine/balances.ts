@@ -3,6 +3,7 @@
 // about every address the wallet uses, so one pairing's scans are shared and kept briefly, and only a few run at once.
 
 import { totals } from '../../web/lib/bch/funding'
+import { maxPayment } from '../../web/lib/bch/tx'
 import { scanWallet } from '../../web/lib/bch/wallet'
 import { BCH_ASSETS } from '../../web/lib/constants/assets'
 import { pairedWallet } from './bch-pair'
@@ -12,17 +13,26 @@ const KEEP_MS = 10_000
 /** Wallet scans running at once, across every card. */
 const MAX_SCANS = 4
 
-type Balances = { BCH: string; PUSD: string; MUSD: string }
+type Balances = { BCH: string; PUSD: string; MUSD: string; BCHMax: string }
 const recent = new Map<string, { at: number; value: Promise<Balances> }>()
 let scanning = 0
 
 async function scan(pairingId: string): Promise<Balances> {
-  const sum = totals((await scanWallet(pairedWallet(pairingId).manager)).utxos)
+  const { utxos } = await scanWallet(pairedWallet(pairingId).manager)
+  const sum = totals(utxos)
   const token = (id: 'PUSD' | 'MUSD') => (sum.tokens.get(BCH_ASSETS[id].category) ?? 0n).toString()
-  return { BCH: sum.sats.toString(), PUSD: token('PUSD'), MUSD: token('MUSD') }
+  return {
+    BCH: sum.sats.toString(),
+    PUSD: token('PUSD'),
+    MUSD: token('MUSD'),
+    BCHMax: maxPayment(utxos).toString(),
+  }
 }
 
-/** Base units (sats for BCH, cents for PUSD and MUSD), as strings for the card. */
+/**
+ * Base units (sats for BCH, cents for PUSD and MUSD), as strings for the card, and `BCHMax`: the most a BCH payment
+ * to a bridge can send once its network fee is paid, which grows with every coin it spends (lib/bch/tx.ts).
+ */
 export function bchBalances(pairingId: string): Promise<Balances> {
   const now = Date.now()
   for (const [id, entry] of recent) if (now - entry.at > KEEP_MS) recent.delete(id)

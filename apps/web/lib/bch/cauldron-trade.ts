@@ -2,7 +2,7 @@ import { decodeTransaction, hexToBin, lockingBytecodeToCashAddress } from '@bita
 import { BCH_ASSETS } from '@/lib/constants/assets'
 import { BCH_ADDRESS_PREFIX } from '@/lib/constants/chains'
 import { bchForTokenSwap, routerFeeTokens, spendableForBuy } from '@/lib/engine/cauldron-fees'
-import { getRouter, type RouterBuild, routerAsset } from '@/lib/providers/cauldron'
+import { getRouter, type RouterBuild, routerAsset, shortOfFunds } from '@/lib/providers/cauldron'
 import { pickBchCoins, pickTokenCoins } from './funding'
 import { outpointKey, type WalletAddress, type WalletUtxo } from './wallet'
 
@@ -31,33 +31,58 @@ function funding(coins: WalletUtxo[]) {
 }
 
 /**
- * Spend these BCH coins on PUSD or MUSD, leaving room for the Router fee, the miner fee and the token output's
- * 1,000 sats. Priced twice: the pool count sets the miner fee. `minOutput`: the Router refuses to build below it.
+ * Buys PUSD or MUSD with all of `coins` but what the fees need: the Router fee, the miner fee and the token output's
+ * 1,000 sats. Priced twice, since the pool count sets the miner fee. Both the miner fee per pool and the pools' whole
+ * token units can leave a build that spends to the last sat a little short (live, 28 Nov: 7 sats over 7 pools, 2,871
+ * over 26); then it is built once more, selling what the pools took less what was missing. `minOutput`: the Router
+ * refuses to build below it.
  */
-export async function prepareTokenBuy(params: {
+async function buyWith(params: {
+  asset: 'PUSD' | 'MUSD'
+  coins: WalletUtxo[]
+  availableSats: bigint
+  receive: WalletAddress
+  minOutput?: bigint | undefined
+}): Promise<PreparedTrade> {
+  const router = getRouter()
+  const category = routerAsset(params.asset)
+  const inputs = params.coins.length
+  let spend = spendableForBuy(params.availableSats, 1, inputs)
+  if (spend <= 0n) throw new Error('Too little BCH to cover the Cauldron fees')
+  const first = await router.quote({ sell: 'bch', buy: category, amount: spend, side: 'sell' })
+  if (first.pools > 1) spend = spendableForBuy(params.availableSats, first.pools, inputs)
+  const build = (amount: bigint) =>
+    router.build({
+      sell: 'bch',
+      buy: category,
+      amount,
+      side: 'sell',
+      funding: funding(params.coins),
+      receiveAddress: params.receive.token,
+      changeAddress: params.receive.plain,
+      ...(params.minOutput === undefined ? {} : { minOutput: params.minOutput }),
+    })
+  try {
+    return { build: await build(spend), owners: owners(params.coins) }
+  } catch (error) {
+    const missing = shortOfFunds(error)
+    if (missing === undefined) throw error
+    const priced = await router.quote({ sell: 'bch', buy: category, amount: spend, side: 'sell' })
+    const less = BigInt(priced.input_amount ?? spend.toString()) - missing - 1n
+    if (less <= 0n) throw error
+    return { build: await build(less), owners: owners(params.coins) }
+  }
+}
+
+/** Spend these BCH coins on PUSD or MUSD, leaving room for the fees (see `buyWith`). */
+export function prepareTokenBuy(params: {
   asset: 'PUSD' | 'MUSD'
   coins: WalletUtxo[]
   receive: WalletAddress
   minOutput?: bigint
 }): Promise<PreparedTrade> {
-  const router = getRouter()
-  const category = routerAsset(params.asset)
-  const available = params.coins.reduce((sum, c) => sum + c.value, 0n)
-  let spend = spendableForBuy(available, 1)
-  if (spend <= 0n) throw new Error('Too little BCH to cover the Cauldron fees')
-  const first = await router.quote({ sell: 'bch', buy: category, amount: spend, side: 'sell' })
-  if (first.pools > 1) spend = spendableForBuy(available, first.pools)
-  const build = await router.build({
-    sell: 'bch',
-    buy: category,
-    amount: spend,
-    side: 'sell',
-    funding: funding(params.coins),
-    receiveAddress: params.receive.token,
-    changeAddress: params.receive.plain,
-    ...(params.minOutput === undefined ? {} : { minOutput: params.minOutput }),
-  })
-  return { build, owners: owners(params.coins) }
+  const availableSats = params.coins.reduce((sum, c) => sum + c.value, 0n)
+  return buyWith({ ...params, availableSats })
 }
 
 /**
@@ -90,8 +115,8 @@ export async function prepareTokenSell(params: {
 
 /**
  * Spend exactly `amountSats` of the wallet's plain BCH on PUSD or MUSD (a swap that stays on Bitcoin Cash): the
- * pools get what is left after the Router fee, the miner fee and the token output's 1,000 sats; the rest of the
- * funding coins comes back as change. Priced twice: the pool count sets the miner fee.
+ * pools get what is left after the fees (see `buyWith`; every coin it takes adds to the miner fee), and the rest of
+ * the funding coins comes back as change.
  */
 export async function prepareBchBuy(params: {
   asset: 'PUSD' | 'MUSD'
@@ -102,23 +127,7 @@ export async function prepareBchBuy(params: {
 }): Promise<PreparedTrade> {
   const coins = pickBchCoins(params.coins, params.amountSats)
   if (!coins) throw new Error('Not enough BCH in this wallet')
-  const router = getRouter()
-  const category = routerAsset(params.asset)
-  let spend = spendableForBuy(params.amountSats, 1)
-  if (spend <= 0n) throw new Error('Too little BCH to cover the Cauldron fees')
-  const first = await router.quote({ sell: 'bch', buy: category, amount: spend, side: 'sell' })
-  if (first.pools > 1) spend = spendableForBuy(params.amountSats, first.pools)
-  const build = await router.build({
-    sell: 'bch',
-    buy: category,
-    amount: spend,
-    side: 'sell',
-    funding: funding(coins),
-    receiveAddress: params.receive.token,
-    changeAddress: params.receive.plain,
-    ...(params.minOutput === undefined ? {} : { minOutput: params.minOutput }),
-  })
-  return { build, owners: owners(coins) }
+  return buyWith({ ...params, coins, availableSats: params.amountSats })
 }
 
 /**

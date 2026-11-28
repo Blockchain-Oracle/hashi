@@ -3,17 +3,25 @@
  * (research: bridge-bch-leg-and-wallets.md §1.3–1.4):
  * - the Router fee is 0.1% of the BCH side of the pool trade (fee_sats 4,860 on a 4,860,352-sat buy);
  * - the miner fee is ~1 sat/byte, ≈ 260 sats plus ≈ 192 sats per pool (1 pool: 452–500; 22: 4,394; 48: 9,495);
- * - a bought token output carries 1,000 sats, which stay with the buyer.
+ * - a bought token output carries 1,000 sats, which stay with the buyer;
+ * - each wallet coin after the first adds 148 sats: the Router counts a 148-byte input (live builds on 2026-11-28
+ *   with 1, 2, 3, 5 and 10 funding coins: miner_fee_sats 1,419, 1,567, 1,715, 2,011 over 6 pools).
  * Quotes include neither fee, so Hashi adds them itself before showing an amount.
  */
 
 export const ROUTER_FEE_DIVISOR = 1000n
 export const MINER_BASE_SATS = 260n
 export const MINER_PER_POOL_SATS = 192n
+export const MINER_PER_EXTRA_INPUT_SATS = 148n
 export const TOKEN_OUTPUT_SATS = 1000n
 
-export function minerFeeSats(pools: number): bigint {
-  return MINER_BASE_SATS + MINER_PER_POOL_SATS * BigInt(Math.max(1, pools))
+/** `inputs`: the wallet coins funding the build (the base figure counts one). */
+export function minerFeeSats(pools: number, inputs = 1): bigint {
+  return (
+    MINER_BASE_SATS +
+    MINER_PER_POOL_SATS * BigInt(Math.max(1, pools)) +
+    MINER_PER_EXTRA_INPUT_SATS * BigInt(Math.max(0, inputs - 1))
+  )
 }
 
 export function routerFeeSats(tradeSats: bigint): bigint {
@@ -22,10 +30,10 @@ export function routerFeeSats(tradeSats: bigint): bigint {
 
 /**
  * How much of `availableSats` can go into the pools when buying tokens, so that the trade, the Router fee, the
- * miner fee and the token output's 1,000 sats all fit. Zero when they cannot.
+ * miner fee and the token output's 1,000 sats all fit. Zero when they cannot. `inputs`: the funding coins.
  */
-export function spendableForBuy(availableSats: bigint, pools: number): bigint {
-  const left = availableSats - minerFeeSats(pools) - TOKEN_OUTPUT_SATS
+export function spendableForBuy(availableSats: bigint, pools: number, inputs = 1): bigint {
+  const left = availableSats - minerFeeSats(pools, inputs) - TOKEN_OUTPUT_SATS
   if (left <= 0n) return 0n
   return (left * ROUTER_FEE_DIVISOR) / (ROUTER_FEE_DIVISOR + 1n)
 }

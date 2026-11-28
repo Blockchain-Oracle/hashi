@@ -9,9 +9,9 @@ import { useBchWallet } from '@/features/wallets/bch-wallet'
 import { useEvmWallet } from '@/features/wallets/evm-wallet'
 import { stableKey, useBalances } from '@/features/wallets/use-balances'
 import { toTokenAddress } from '@/lib/bch/address'
+import { maxPayment } from '@/lib/bch/tx'
 import { CHAINS } from '@/lib/constants/chains'
 import { SWAP_ON_ARRIVAL } from '@/lib/constants/features'
-import { BCH_SEND_FEE_SATS } from '@/lib/constants/fees'
 import { arrivalsReady } from '@/lib/engine/arrival-terms'
 import { bchForTokenSwap, sellableForTokenSwap } from '@/lib/engine/cauldron-fees'
 import {
@@ -232,18 +232,18 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     selected && receiveUnit !== undefined ? Number(selected.amountOut) * receiveUnit : undefined
 
   /**
-   * Max: the whole balance, except that a BCH send to a bridge keeps back its network fee, and a PUSD ⇄ MUSD trade
-   * keeps back Cauldron's 0.1%, which is paid in the sold token on top. (A Cauldron trade from BCH takes its fees
-   * out of the amount; one into BCH, out of the proceeds.)
+   * Max: the whole balance, except that a BCH send to a bridge keeps back its network fee, worked out from the coins
+   * it spends (every coin adds to it), and a PUSD ⇄ MUSD trade keeps back Cauldron's 0.1%, which is paid in the sold
+   * token on top. (A Cauldron trade from BCH takes its fees out of the amount; one into BCH, out of the proceeds.)
    */
+  const scanned = bch.scan.data
+  const bchPayable = useMemo(() => (scanned ? maxPayment(scanned.utxos) : undefined), [scanned])
   const tokenSwap = local && bchFrom !== 'BCH' && bchAsset !== 'BCH'
   const max =
     payBalance === undefined
       ? undefined
       : direction === 'out' && bchAsset === 'BCH'
-        ? payBalance > BCH_SEND_FEE_SATS
-          ? payBalance - BCH_SEND_FEE_SATS
-          : 0n
+        ? (bchPayable ?? 0n)
         : tokenSwap
           ? sellableForTokenSwap(payBalance)
           : payBalance

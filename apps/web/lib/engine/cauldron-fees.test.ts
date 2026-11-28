@@ -41,6 +41,16 @@ describe('Cauldron build costs', () => {
     }
   })
 
+  it('counts every wallet coin after the first (live builds over 6 pools: 1,419 sats with 1 coin, 2,011 with 5)', () => {
+    expect(minerFeeSats(6, 1)).toBe(minerFeeSats(6))
+    expect(minerFeeSats(6, 5) - minerFeeSats(6, 1)).toBe(2_011n - 1_419n)
+    for (const inputs of [1, 2, 20, 40]) {
+      const trade = spendableForBuy(3_000_000n, 7, inputs)
+      const total = trade + routerFeeSats(trade) + minerFeeSats(7, inputs) + TOKEN_OUTPUT_SATS
+      expect(total).toBeLessThanOrEqual(3_000_000n)
+    }
+  })
+
   it('returns zero when the fees alone exceed the amount', () => {
     expect(spendableForBuy(1_000n, 1)).toBe(0n)
     expect(proceedsFromSell(300n, 1)).toBe(0n)

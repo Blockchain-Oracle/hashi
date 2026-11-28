@@ -38,11 +38,16 @@ export function payBalance(): bigint | undefined {
   return payByNow() === 'wallet' ? heldOf(state.from) : undefined
 }
 
-/** Max (use-swap.ts): the whole balance, except that a BCH send to a bridge keeps back its network fee. */
+/**
+ * Max (use-swap.ts): the whole balance, except that a BCH send to a bridge keeps back its network fee, which the
+ * server works out from the coins it spends (`BCHMax`). A server from before it did keeps back the flat estimate.
+ */
 export function payMax(): bigint | undefined {
   const balance = payBalance()
   if (balance === undefined) return undefined
   if (state.from !== 'BCH') return balance
+  const max = flow.bchBalances.values.BCHMax
+  if (max !== undefined) return BigInt(max)
   return balance > BCH_SEND_FEE_SATS ? balance - BCH_SEND_FEE_SATS : 0n
 }
 

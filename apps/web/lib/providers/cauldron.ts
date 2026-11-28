@@ -102,6 +102,19 @@ export function offeredBelowFloor(error: unknown): bigint | undefined {
   return offered ? BigInt(offered) : undefined
 }
 
+/**
+ * The sats a build lacks when the Router refuses it for funds (error code `insufficient_funds`: "inputs 3000000 sats
+ * cannot cover outputs 2994537 + miner fee 4470", seen live 2026-11-28). Undefined for any other error.
+ */
+export function shortOfFunds(error: unknown): bigint | undefined {
+  if (!(error instanceof RouterError) || error.code !== 'insufficient_funds') return undefined
+  const match = /inputs (\d+) sats cannot cover outputs (\d+) \+ miner fee (\d+)/.exec(error.message)
+  if (!match) return undefined
+  const [, inputs = '0', outputs = '0', fee = '0'] = match
+  const missing = BigInt(outputs) + BigInt(fee) - BigInt(inputs)
+  return missing > 0n ? missing : undefined
+}
+
 function toWire(params: RouteQuoteParams) {
   return { sell: params.sell, buy: params.buy, amount: params.amount.toString(), side: params.side }
 }

@@ -1,6 +1,6 @@
-import { binToHex, decodeTransaction, hexToBin } from '@bitauth/libauth'
+import { binToHex, CashAddressType, decodeTransaction, encodeCashAddress, hexToBin } from '@bitauth/libauth'
 import { describe, expect, it } from 'vitest'
-import { DUST_SATS, lockingBytecode, opReturnScript, planPayment } from './tx'
+import { DUST_SATS, lockingBytecode, maxPayment, opReturnScript, planPayment } from './tx'
 import type { WalletAddress, WalletUtxo } from './wallet'
 
 const ADDRESS: WalletAddress = {
@@ -100,5 +100,50 @@ describe('BCH payments', () => {
     expect(() =>
       planPayment({ coins: [coin(1_000n)], payments: [{ address: VAULT, value: 900n }] }),
     ).toThrow()
+  })
+})
+
+describe('Max for a BCH payment to a bridge', () => {
+  const wallet = (n: number, each = 100_000n) => Array.from({ length: n }, (_, i) => coin(each, i))
+  // The longest deposit address (P2SH32) and memo (80 bytes) either bridge can ask for.
+  const P2SH32 = encodeCashAddress({
+    prefix: 'bitcoincash',
+    type: CashAddressType.p2sh,
+    payload: new Uint8Array(32).fill(7),
+  }).address
+  const LONGEST_MEMO = 'x'.repeat(80)
+
+  it('can always be paid, however many coins the BCH sits in (the flat 300 sats fell short from 2 coins)', () => {
+    expect(() =>
+      planPayment({ coins: wallet(2), payments: [{ address: VAULT, value: 200_000n - 300n }] }),
+    ).toThrow('Not enough Bitcoin Cash for this payment and its network fee')
+    for (const n of [1, 2, 3, 10, 40]) {
+      const coins = wallet(n)
+      const value = maxPayment(coins)
+      for (const plan of [
+        planPayment({ coins, payments: [{ address: VAULT, value }] }),
+        planPayment({ coins, payments: [{ address: P2SH32, value }], memo: LONGEST_MEMO }),
+      ]) {
+        expect(plan.coins).toHaveLength(n)
+        expect(plan.changeSats).toBe(0n)
+      }
+    }
+  })
+
+  it('is exact for the longest address and memo, and keeps ~100 sats more than a NEAR payment needs', () => {
+    const coins = wallet(5)
+    const max = maxPayment(coins)
+    expect(() =>
+      planPayment({ coins, payments: [{ address: P2SH32, value: max + 1n }], memo: LONGEST_MEMO }),
+    ).toThrow()
+    const near = planPayment({ coins, payments: [{ address: VAULT, value: max }] })
+    expect(near.feeSats - near.sizeBytes).toBeLessThan(150n)
+  })
+
+  it('counts plain BCH only, and is zero when no more than dust would be left', () => {
+    const tokenCoin = coin(5_000_000n, 9, { category: 'cd'.repeat(32), amount: 100n })
+    expect(maxPayment([tokenCoin])).toBe(0n)
+    expect(maxPayment([tokenCoin, coin(600n)])).toBe(0n)
+    expect(maxPayment([tokenCoin, coin(100_000n)])).toBe(maxPayment([coin(100_000n)]))
   })
 })

@@ -59,6 +59,29 @@ function outputBytes(script: Uint8Array) {
   return 8n + 1n + BigInt(script.length)
 }
 
+/** The longest payment script a bridge can ask for: a P2SH32 deposit address (35 bytes; P2PKH is 25). */
+const LONGEST_PAYMENT_SCRIPT_BYTES = 35n
+/** THORChain's longest memo as an OP_RETURN: the opcode, OP_PUSHDATA1 and its length, then 80 bytes. */
+const LONGEST_MEMO_SCRIPT_BYTES = 3n + BigInt(MAX_MEMO_BYTES)
+
+/**
+ * Max for a BCH payment to a bridge: what `planPayment` can always pay from these coins. That is every plain coin in,
+ * no change, and room for the longest deposit address and memo either bridge uses, so it holds whichever route is
+ * picked (on a NEAR payment, ~100 sats more than the exact fee go to the miner). Each coin adds 141 bytes, so a
+ * wallet whose BCH sits in many coins keeps back more. Zero when the coins can't pay more than dust.
+ */
+export function maxPayment(coins: WalletUtxo[]): bigint {
+  const plain = coins.filter((c) => !c.token)
+  const total = plain.reduce((sum, c) => sum + c.value, 0n)
+  const bytes =
+    TX_OVERHEAD_BYTES +
+    (8n + 1n + LONGEST_PAYMENT_SCRIPT_BYTES) +
+    (8n + 1n + LONGEST_MEMO_SCRIPT_BYTES) +
+    P2PKH_INPUT_BYTES * BigInt(plain.length)
+  const max = total - bytes * FEE_SATS_PER_BYTE
+  return max >= DUST_SATS ? max : 0n
+}
+
 /**
  * Pays `payments` (in order, so the first is output 0) from plain BCH coins, adds an optional OP_RETURN memo, and
  * returns change to the first coin's address. Coins with tokens are never used. Fee: 1 sat per byte of the signed

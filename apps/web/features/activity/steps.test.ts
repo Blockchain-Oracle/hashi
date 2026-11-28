@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, type SwapRecord } from '@/lib/engine/swap'
+import { advance, CANCELLED_NOTE, type SwapRecord } from '@/lib/engine/swap'
 import { headline, trackerSteps } from './steps'
 
 const base: SwapRecord = {
@@ -49,6 +49,20 @@ describe('tracker steps', () => {
     expect(steps[0]?.state).toBe('failed')
     expect(steps.at(-1)).toMatchObject({ id: 'end', title: 'The quote expired', state: 'failed' })
     expect(headline(expired).title).toBe('Quote expired')
+  })
+
+  it('says a cancelled swap was cancelled, not that its quote expired', () => {
+    const cancelled = advance(base, 'expired', CANCELLED_NOTE)
+    expect(headline(cancelled)).toEqual({ title: 'Swap cancelled', close: 'Nothing was sent.' })
+  })
+
+  it('never says nothing was sent while a send is unresolved', () => {
+    const sending: SwapRecord = {
+      ...base,
+      sending: { stage: 'deposit', raw: '0200', status: 'deposit-sent', note: 'x', patch: {} },
+    }
+    expect(headline(sending).title).toBe('Checking your last approval')
+    expect(headline(sending).close).not.toContain('Nothing')
   })
 
   it('after selling PUSD, asks only for sending the BCH on', () => {

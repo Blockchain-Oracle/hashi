@@ -6,14 +6,18 @@ import type { SwapRecord } from './swap'
 /**
  * A Bitcoin Cash deposit that a server took and the network then dropped (28 Nov 2026: a 0.29 PUSD sale paying NEAR
  * lost a race for a pool coin to another trade mined first, and the swap waited for a block forever). The swap goes
- * back to its approval only on proof: the transaction is unknown to the network, and the same signed transaction,
- * sent again, is refused because its coins are spent. Anything less keeps it waiting.
+ * back to its approval only on proof: the transaction is unknown to the network AND a coin it spends was spent by
+ * another transaction already in a block. A refusal alone is no proof (a server that has not seen an unconfirmed
+ * parent calls the coin missing too, while the transaction may be alive elsewhere).
  */
 
 const chain = vi.hoisted(() => ({
   known: false,
   unreachable: false,
+  /** conflictConfirmed's answer: proof, no proof, or the network could not be asked. */
+  conflict: true as boolean | undefined,
   resend: 'refused' as 'refused' | 'accepted' | 'unknown',
+  resent: 0,
 }))
 vi.mock('@/lib/bch/electrum', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/bch/electrum')>()
@@ -24,7 +28,9 @@ vi.mock('@/lib/bch/electrum', async (importOriginal) => {
       if (chain.unreachable) throw new Error('Hashi could not reach the Bitcoin Cash network just now')
       return chain.known ? 0 : undefined
     }),
+    conflictConfirmed: vi.fn(async () => chain.conflict),
     broadcast: vi.fn(async () => {
+      chain.resent++
       if (chain.resend === 'accepted') return 'a0c6'
       if (chain.resend === 'unknown') throw new real.BroadcastRefused('connection lost', true)
       throw new real.BroadcastRefused(
@@ -71,7 +77,9 @@ function sale(overrides: Partial<SwapRecord> = {}): SwapRecord {
 beforeEach(() => {
   chain.unreachable = false
   chain.known = false
+  chain.conflict = true
   chain.resend = 'refused'
+  chain.resent = 0
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] })
 })
 
@@ -83,31 +91,42 @@ async function check(record: SwapRecord, minutesAfter: number) {
 }
 
 describe('a deposit the network dropped', () => {
-  it('goes back to its approval once the same signed transaction is refused for spent coins', async () => {
+  it('goes back to its approval once a coin it spends was spent by a confirmed transaction', async () => {
     const next = await check(sale(), 5)
     expect(next.status).toBe('quoted')
     expect(next.bchTxid).toBeUndefined()
     expect(next.sentRaw).toBeUndefined()
     expect(next.events.at(-1)?.note).toContain('did not go through')
+    expect(chain.resent).toBe(0)
   })
 
-  it('is left alone in its first minutes (propagation takes seconds, the check waits three minutes)', async () => {
-    const next = await check(sale(), 1)
-    expect(next.status).toBe('deposit-sent')
-  })
-
-  it('is left alone while the network still knows the transaction', async () => {
-    chain.known = true
-    expect((await check(sale(), 5)).status).toBe('deposit-sent')
-  })
-
-  it('is sent again, not reset, when the network takes the same transaction', async () => {
+  it('is never reset without that proof: the same transaction is sent again instead', async () => {
+    chain.conflict = false
     chain.resend = 'accepted'
+    const next = await check(sale(), 5)
+    expect(next.status).toBe('deposit-sent')
+    expect(chain.resent).toBe(1)
+  })
+
+  it('stays as it is when the second send is refused without proof (a server missing a parent, say)', async () => {
+    chain.conflict = false
     expect((await check(sale(), 5)).status).toBe('deposit-sent')
   })
 
-  it('is left alone when the second send has no clear answer', async () => {
-    chain.resend = 'unknown'
+  it('stays as it is when the network could not be asked for proof', async () => {
+    chain.conflict = undefined
+    expect((await check(sale(), 5)).status).toBe('deposit-sent')
+    expect(chain.resent).toBe(0)
+  })
+
+  it('is never reset on a guess when no signed copy was kept (a swap from before it was)', async () => {
+    const { sentRaw: _raw, ...old } = sale()
+    expect((await check(old, 5)).status).toBe('deposit-sent')
+  })
+
+  it('is left alone in its first minutes, and while the network still knows the transaction', async () => {
+    expect((await check(sale(), 1)).status).toBe('deposit-sent')
+    chain.known = true
     expect((await check(sale(), 5)).status).toBe('deposit-sent')
   })
 
@@ -119,11 +138,19 @@ describe('a deposit the network dropped', () => {
 })
 
 describe('a send whose answer was lost', () => {
-  // Saved before it was sent; the approval that follows settles it, and never asks the wallet again.
-  const lost = (): SwapRecord => {
+  // Saved before it was sent; settling it never asks the wallet again.
+  const lost = (deadline?: string): SwapRecord => {
     const { bchTxid: _id, sentRaw: _raw, ...rest } = sale({ status: 'quoted', events: [] })
     return {
       ...rest,
+      ...(deadline
+        ? {
+            bridgeQuote: {
+              quote: { deadline },
+              quoteRequest: { deadline },
+            } as unknown as SwapRecord['bridgeQuote'],
+          }
+        : {}),
       sending: {
         stage: 'deposit',
         raw: '0200',
@@ -143,23 +170,26 @@ describe('a send whose answer was lost', () => {
     expect(next.sending).toBeUndefined()
   })
 
-  it('sends the same transaction again when the network does not have it', async () => {
+  it('sends the same transaction again when the network does not have it and nothing proves it dead', async () => {
+    chain.conflict = false
     chain.resend = 'accepted'
     const next = await settle(lost())
     expect(next.status).toBe('deposit-sent')
     expect(next.sentRaw).toBe('0200')
   })
 
-  it('clears it, for a new approval, only when its coins are spent elsewhere', async () => {
+  it('clears it, for a new approval, only on proof that it can never go through', async () => {
     const next = await settle(lost())
     expect(next.status).toBe('quoted')
     expect(next.sending).toBeUndefined()
-    expect(next.bchTxid).toBeUndefined()
+    expect(chain.resent).toBe(0)
   })
 
   it('stops, signing nothing, while the outcome stays unknown', async () => {
+    chain.conflict = false
+    await expect(settle(lost())).rejects.toThrow("can't confirm yet")
     chain.resend = 'unknown'
-    await expect(settle(lost())).rejects.toThrow()
+    await expect(settle(lost())).rejects.toThrow("can't confirm yet")
     chain.unreachable = true
     await expect(settle(lost())).rejects.toThrow('nothing new will be signed')
   })

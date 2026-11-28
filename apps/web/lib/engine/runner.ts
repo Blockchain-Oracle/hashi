@@ -9,7 +9,13 @@ import {
   prepareTokenSwap,
   satsPaidTo,
 } from '@/lib/bch/cauldron-trade'
-import { BroadcastRefused, broadcast, listUnspent, transactionHeight } from '@/lib/bch/electrum'
+import {
+  BroadcastRefused,
+  broadcast,
+  conflictConfirmed,
+  listUnspent,
+  transactionHeight,
+} from '@/lib/bch/electrum'
 import { signRouterBuild } from '@/lib/bch/sign'
 import { planPayment, signPlanned } from '@/lib/bch/tx'
 import type { WalletAddress, WalletUtxo } from '@/lib/bch/wallet'
@@ -440,6 +446,9 @@ async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
  * asked first, in case a deposit went out but the tab closed before it was saved.
  */
 export async function expireIfStale(record: SwapRecord, now: number, log: Log): Promise<SwapRecord> {
+  // A send whose answer was lost may have gone out: it is settled (found, proven dead, or still open), never expired
+  // as "nothing was sent", and the swap keeps its "Check your last approval".
+  if (record.sending) return record
   const deadline = quoteDeadline(record)
   if (deadline === undefined || now < deadline) return record
   if (record.provider === 'near' && record.depositAddress) {
@@ -588,7 +597,6 @@ export async function sendDeposit(
       trade.owners,
       `Sell ${asset} and send to NEAR Intents`,
     )
-    stillOpen(record)
     const sent = await sendSigned(
       record,
       signed,
@@ -655,7 +663,13 @@ async function sellThenBridge(
         stage: 'sale',
         status: 'quoted',
         note: `Sold ${asset} on Cauldron`,
-        patch: { bchSats: (proceeds - BCH_SEND_FEE_SATS).toString(), approvals: current.approvals + 1 },
+        patch: {
+          bchSats: (proceeds - BCH_SEND_FEE_SATS).toString(),
+          ...((current.saleBasis ?? current.bchSats)
+            ? { saleBasis: current.saleBasis ?? current.bchSats }
+            : {}),
+          approvals: current.approvals + 1,
+        },
       },
       options,
     )
@@ -671,17 +685,19 @@ async function sellThenBridge(
     // trade spent one of its pool coins first and was mined, so the network dropped it and nothing was sold. Only
     // proof resets the swap (the same signed sale refused for spent coins); then the next approval sells again at the
     // current price. Before, it waited here forever.
-    if (!(await goneForGood(current.cauldronTxid as string, current.sentRaw, log))) throw error
+    if (!(await goneForGood(current.cauldronTxid as string, current.sentRaw, log, true))) throw error
     log('sale dropped', `${current.cauldronTxid} can never go through: nothing was sold`)
     await options.checkpoint?.(
       advance(
         without(without(current, 'cauldronTxid'), 'sentRaw'),
         'quoted',
         `The ${asset} sale did not go through`,
+        // The next sale's floor comes from the reviewed amount again, not from what the dropped sale would have paid.
+        current.saleBasis ? { bchSats: current.saleBasis } : {},
       ),
     )
     throw new Error(
-      `Your ${asset} sale did not go through: another Cauldron trade used the same pool at the same moment, and the network kept that one. Your ${asset} is still in your wallet. Approve again to sell at the current price.`,
+      `Your ${asset} sale did not go through: a coin it needed was spent by another transaction now in a block (usually another trade on the same Cauldron pool). Nothing was sold; approve again to sell at the current price.`,
     )
   }
   const priced = await priceBridgeOut(current, BigInt(current.bchSats ?? '0'), log)
@@ -721,7 +737,6 @@ async function sendToBridge(
     `send ${value} sats to ${depositAddress}${memo ? ` with memo ${memo}` : ''} (fee ${plan.feeSats})`,
   )
   const signed = await signPlanned(bch.manager, plan, `Send BCH to ${PROVIDERS[record.provider].name}`)
-  stillOpen(record)
   const sent = await sendSigned(
     record,
     signed,
@@ -815,8 +830,10 @@ async function depositDropped(record: SwapRecord, log: Log): Promise<boolean> {
   const now = Date.now()
   if (now - sentAt < DROP_CHECK_AFTER_MS || now - (dropCheckedAt.get(txid) ?? 0) < DROP_CHECK_EVERY_MS)
     return false
+  // Bounded: a long-running server (the MCP's) checks many swaps over its life.
+  if (dropCheckedAt.size > 500) dropCheckedAt.clear()
   dropCheckedAt.set(txid, now)
-  return goneForGood(txid, record.sentRaw, log)
+  return goneForGood(txid, record.sentRaw, log, !quoteRanOut(record))
 }
 
 /**
@@ -826,7 +843,7 @@ async function depositDropped(record: SwapRecord, log: Log): Promise<boolean> {
  * kept), being unknown twice is the only sign there is.
  */
 /** Where each stage keeps its transaction's id. */
-const TXID_FIELD = { sale: 'cauldronTxid', deposit: 'bchTxid' } as const
+const TXID_FIELD = { sale: 'cauldronTxid', trade: 'cauldronTxid', deposit: 'bchTxid' } as const
 
 function txidOf(raw: string) {
   return binToHex(hash256(hexToBin(raw)).reverse())
@@ -855,14 +872,39 @@ async function sendSigned(
 ): Promise<SwapRecord> {
   const pending: SwapRecord = { ...record, sending: { ...next, raw: signed } }
   await options.checkpoint?.(pending)
-  await options.beforeBroadcast?.(next.stage, signed, record)
-  return landed(pending, await broadcast(signed))
+  try {
+    // A bridge payment goes out only while its quote is good (checked after the save, right before sending).
+    if (next.stage === 'deposit') stillOpen(record)
+    if (next.stage !== 'trade') await options.beforeBroadcast?.(next.stage, signed, record)
+    return landed(pending, await broadcast(signed))
+  } catch (error) {
+    // Unknown only after a lost answer: then the save stays, and the next approval settles it. Any other failure
+    // (the deadline, no server reached, one server's refusal of the only attempt) means it went nowhere.
+    if (!(error instanceof BroadcastRefused && error.uncertain)) await options.checkpoint?.(record)
+    throw error
+  }
 }
 
 /**
  * Settles a send whose answer was lost. On the network already: the swap moves on as if the answer had come. Not
  * there: the same transaction is sent again; refused because its coins are spent, it never went out, and the swap
  * carries on to a new approval. Anything less certain stops here: nothing new is signed while the outcome is unknown.
+ */
+/** Waiting on proof: what the person reads while a send's outcome stays open. */
+const UNCONFIRMED =
+  "Hashi can't confirm yet whether your last payment went out: the network hasn't seen it, and nothing proves it never will. Your approval stays saved and nothing new is signed; check again in a few minutes."
+
+/** The bridge's quote has run out (a deposit sent now would come back as a refund). */
+function quoteRanOut(record: SwapRecord) {
+  const deadline = bridgeDeadline(record) ?? quoteDeadline(record)
+  return deadline !== undefined && Date.now() >= deadline
+}
+
+/**
+ * Settles a send whose answer was lost. On the network: the swap moves on as if the answer had come. Proven dead
+ * (a coin it spends was spent by another confirmed transaction): it never went out, and the swap carries on to a
+ * new approval. Otherwise the same transaction is sent again, unless it pays a bridge whose quote has run out; if it
+ * is refused without proof, the outcome stays open. Nothing new is ever signed while it is open.
  */
 export async function settlePending(record: SwapRecord, options: StepOptions, log: Log): Promise<SwapRecord> {
   const sending = record.sending
@@ -874,15 +916,19 @@ export async function settlePending(record: SwapRecord, options: StepOptions, lo
       'Hashi cannot reach the Bitcoin Cash network to check your last approval yet. Try again in a moment; nothing new will be signed.',
     )
   if (height === undefined) {
-    try {
-      await broadcast(sending.raw)
-      log('sent again', `${txid}: the answer was lost; the same transaction is out now`)
-    } catch (error) {
-      if (!(error instanceof BroadcastRefused && error.coinGone && !error.uncertain)) throw error
-      log('never sent', `${txid}: its coins are spent elsewhere, so it never went out`)
+    const dead = await conflictConfirmed(sending.raw)
+    if (dead === true) {
+      log('never sent', `${txid}: a coin it needed was spent by another confirmed transaction`)
       const cleared = without(record, 'sending')
       await options.checkpoint?.(cleared)
       return cleared
+    }
+    if (sending.stage === 'deposit' && quoteRanOut(record)) throw new Error(UNCONFIRMED)
+    try {
+      await broadcast(sending.raw)
+      log('sent again', `${txid}: the answer was lost; the same transaction is out now`)
+    } catch {
+      throw new Error(UNCONFIRMED)
     }
   } else log('found', `${txid}: the answer was lost, but it went out`)
   const done = landed(record, txid)
@@ -890,16 +936,26 @@ export async function settlePending(record: SwapRecord, options: StepOptions, lo
   return done
 }
 
-async function goneForGood(txid: string, raw: string | undefined, log: Log): Promise<boolean> {
-  if (!(await dropped(txid))) return false
-  if (!raw) return true
-  try {
+/**
+ * A sent transaction that can never go through: unknown to the network, and a coin it spends was spent by another
+ * confirmed transaction. Without that proof (or without the signed copy, on a swap from before it was kept) it is
+ * never called dead: the same transaction is sent again where it may be, and the swap keeps waiting.
+ */
+async function goneForGood(
+  txid: string,
+  raw: string | undefined,
+  log: Log,
+  mayResend: boolean,
+): Promise<boolean> {
+  if (!raw || !(await dropped(txid))) return false
+  const dead = await conflictConfirmed(raw)
+  if (dead === true) return true
+  if (dead === false && mayResend) {
     await broadcast(raw)
-    log('sent again', `${txid} had dropped out of the network's view; it is out again`)
-    return false
-  } catch (error) {
-    return error instanceof BroadcastRefused && error.coinGone && !error.uncertain
+      .then(() => log('sent again', `${txid} had dropped out of the network's view; it is out again`))
+      .catch(() => {})
   }
+  return false
 }
 
 async function waitForCoin(bch: BchSide, txid: string): Promise<WalletUtxo[]> {
@@ -1000,8 +1056,8 @@ export async function checkBridge(
         without(without(current, 'bchTxid'), 'sentRaw'),
         'quoted',
         asset === 'BCH'
-          ? 'Your BCH payment did not go out: the network dropped it (its coins were spent by another transaction). Nothing was sent; approve again.'
-          : `Your ${asset} sale did not go through: another Cauldron trade used the same pool at the same moment and the network kept that one. Your ${asset} is still in your wallet; approve again.`,
+          ? 'Your BCH payment did not go out: a coin it needed was spent by another transaction, now in a block. Approve again.'
+          : `Your ${asset} sale did not go through: a coin it needed was spent by another transaction now in a block (usually another trade on the same Cauldron pool). Nothing was sold; approve again.`,
       )
     }
     if (status.status !== 'SUCCESS' && status.status !== 'REFUNDED' && status.status !== 'FAILED') {
@@ -1096,6 +1152,11 @@ export async function finishOnCauldron(
   log: Log,
   options: StepOptions = {},
 ): Promise<SwapRecord> {
+  // A trade whose answer was lost comes first: found or sent again as it is, never signed anew.
+  if (record.sending) {
+    record = await settlePending(record, options, log)
+    if (record.status === 'completed') return record
+  }
   if (record.bchAsset === 'BCH') return advance(record, 'completed', 'BCH delivered')
   const asset = record.bchAsset
   const txid = record.bchTxid?.toLowerCase()
@@ -1132,18 +1193,19 @@ export async function finishOnCauldron(
   )
   log('approve', `swap the arrived BCH for ${asset}`)
   const signed = await signRouterBuild(bch.manager, trade.build, trade.owners, `Swap your BCH for ${asset}`)
-  const cauldronTxid = await broadcast(signed)
-  log('sent', cauldronTxid)
-  return advance(
+  const done = await sendSigned(
     record,
-    'completed',
-    `Swapped into ${asset}${options.accept ? ' at the new price you accepted' : ''}`,
+    signed,
     {
-      cauldronTxid,
-      receivedAmount: trade.build.expected_output,
-      approvals: record.approvals + 1,
+      stage: 'trade',
+      status: 'completed',
+      note: `Swapped into ${asset}${options.accept ? ' at the new price you accepted' : ''}`,
+      patch: { receivedAmount: trade.build.expected_output, approvals: record.approvals + 1 },
     },
+    options,
   )
+  log('sent', done.cauldronTxid as string)
+  return done
 }
 
 /**
@@ -1206,21 +1268,22 @@ async function tradeOnCauldron(
     trade.owners,
     `Swap ${from} for ${to} on Cauldron`,
   )
-  const cauldronTxid = await broadcast(signed)
-  log('sent', cauldronTxid)
   // Selling for BCH: what arrives is the proceeds paid to the wallet; buying a token: the tokens the build sends.
   const received =
     to === 'BCH' ? satsPaidTo(trade.build, bch.receive.plain) : BigInt(trade.build.expected_output)
-  return advance(
+  const done = await sendSigned(
     record,
-    'completed',
-    `Swapped ${from} into ${to} on Cauldron${options.accept ? ' at the new price you accepted' : ''}`,
+    signed,
     {
-      cauldronTxid,
-      receivedAmount: received.toString(),
-      approvals: record.approvals + 1,
+      stage: 'trade',
+      status: 'completed',
+      note: `Swapped ${from} into ${to} on Cauldron${options.accept ? ' at the new price you accepted' : ''}`,
+      patch: { receivedAmount: received.toString(), approvals: record.approvals + 1 },
     },
+    options,
   )
+  log('sent', done.cauldronTxid as string)
+  return done
 }
 
 /** What the person (or the poller) does next. */

@@ -28,10 +28,10 @@ import {
   quoteDeadline,
   type StepOptions,
   sendDeposit,
+  settlePending,
 } from '@/lib/engine/runner'
-import { advance, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
+import { advance, CANCELLED_NOTE, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { celebrate } from '@/lib/feedback'
-import { getNearStatus } from '@/lib/providers/near'
 import { countsBlocks, readDepositChain } from './chain-reading'
 import { persistSwap, takeAutostart, useSwapRecord } from './store'
 
@@ -53,21 +53,17 @@ export interface StatusTrouble {
 /** How each browser says a request never got an answer (Chrome, Safari, Firefox, React Native). */
 const UNREACHABLE = /failed to fetch|load failed|networkerror|network request failed/i
 
-/** The history note of a swap the person cancelled before anything was sent. */
-const CANCELLED = 'Cancelled: nothing was sent'
+const CANCELLED = CANCELLED_NOTE
 
 /**
- * Whether a swap can be closed by the person, as far as its record goes. Never once anything went out (a sale, a
- * deposit, a signed transaction kept for re-sending). Never when the person pays from outside Hashi (an exchange
- * may already have sent it). Never on THORChain going in: its vault is shared, so a deposit the page never heard of
- * could not be ruled out. Bitcoin Cash wallets never broadcast (Hashi asks with broadcast: false), so on that side
- * the record is the whole truth; a NEAR deposit address is asked at the moment of the tap.
+ * Whether a swap can be closed by the person: only one paid from the Bitcoin Cash wallet, before anything went out.
+ * There Hashi alone sends (wallets sign with broadcast: false) and every send is saved before it goes, so the record
+ * is the whole truth. A stablecoin wallet sends its deposit itself, and a reply lost before Hashi saved the hash would
+ * leave nothing here to show it, so those swaps are never cancelled; nor one paid from outside Hashi.
  */
 function cancellable(record: SwapRecord): boolean {
-  if (record.status !== 'quoted' || record.selfSend) return false
-  if (record.cauldronTxid || record.bchTxid || record.depositTx || record.sentRaw || record.sending)
-    return false
-  return !(record.direction === 'in' && record.provider === 'thorchain')
+  if (record.status !== 'quoted' || record.selfSend || record.direction === 'in') return false
+  return !(record.cauldronTxid || record.bchTxid || record.depositTx || record.sentRaw || record.sending)
 }
 
 /** How EVM and Solana wallets say the person said no (viem and wallet adapters word it like this). */
@@ -256,10 +252,23 @@ export function useSwapRunner(id: string) {
         setError('Connect the Bitcoin Cash wallet that received the BCH.')
         return
       }
-      void run('finish', () => finishOnCauldron(record, bch, push, accept ? { accept } : {}))
+      void run('finish', () =>
+        finishOnCauldron(record, bch, push, { checkpoint, ...(accept ? { accept } : {}) }),
+      )
     },
-    [record, run, bch, push],
+    [record, run, bch, push, checkpoint],
   )
+
+  /**
+   * Settles a send whose answer was lost. It needs no wallet: it finds the transaction on the network or sends the
+   * same one again, and never asks for a new signature.
+   */
+  const settle = useCallback(() => {
+    if (!record?.sending) return
+    void run(record.status === 'quoted' ? 'deposit' : 'finish', () =>
+      settlePending(record, { checkpoint }, push),
+    )
+  }, [record, run, checkpoint, push])
 
   /** Swap contract: send the BCH to the wallet now instead (the trade key's `release`), to finish by hand. */
   const releaseToWallet = useCallback(() => {
@@ -278,7 +287,7 @@ export function useSwapRunner(id: string) {
 
   /**
    * Close a swap that sent nothing: before, an unpaid swap could only wait for its quote to run out. Offered only
-   * where Hashi can be sure nothing is moving (`cancellable`), and checked again with NEAR at the moment of the tap.
+   * where Hashi can be sure nothing is moving (`cancellable`).
    */
   const [cancelling, setCancelling] = useState(false)
   const cancel = useCallback(async () => {
@@ -286,27 +295,6 @@ export function useSwapRunner(id: string) {
     cancellingRef.current = true
     setCancelling(true)
     try {
-      // A stablecoin wallet sends the deposit itself, so one may be on its way even though this page never got its
-      // hash (the tab closed mid-signature, say). NEAR knows: if it has seen anything, the swap carries on instead.
-      if (record.direction === 'in' && record.provider === 'near' && record.depositAddress) {
-        const status = await getNearStatus(record.depositAddress)
-        if (status.status !== 'PENDING_DEPOSIT') {
-          const tx = status.swapDetails.originChainTxHashes[0]?.hash
-          await persistSwap(
-            queryClient,
-            advance(
-              record,
-              'deposit-sent',
-              'NEAR Intents received your deposit',
-              tx ? { depositTx: tx } : {},
-            ),
-          )
-          setError(
-            'Not cancelled: NEAR Intents has already received a deposit for this swap, so it carries on.',
-          )
-          return
-        }
-      }
       await persistSwap(queryClient, advance(record, 'expired', CANCELLED))
     } catch (e) {
       setError(`Not cancelled: ${friendly(e)}`)
@@ -461,6 +449,8 @@ export function useSwapRunner(id: string) {
     /** Sats waiting in the swap contract right now (read from the chain), or 0. */
     contractSats: contractQuery.data ?? 0n,
     deposit: () => deposit(),
+    /** Settle a send whose answer was lost (no wallet needed). */
+    settle,
     /** Close this swap; only offered while nothing can be moving (see `cancellable`). */
     cancel: () => void cancel(),
     canCancel: Boolean(record && cancellable(record) && busy === null && !cancelling),

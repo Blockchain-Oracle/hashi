@@ -340,6 +340,50 @@ export async function transactionHeight(txid: string): Promise<number | undefine
   }
 }
 
+/**
+ * Whether a signed transaction can never go through: a coin it spends was spent by another transaction that is
+ * already in a block. Only that proves it. A server that has not seen an unconfirmed parent calls a coin "missing"
+ * too, while the transaction may be alive elsewhere, so an unknown or unconfirmed parent, or a spender still in the
+ * mempool, proves nothing. Undefined when the network could not be asked.
+ */
+export async function conflictConfirmed(rawTxHex: string): Promise<boolean | undefined> {
+  const { binToHex, decodeTransaction, hash256, hexToBin, sha256 } = await import('@bitauth/libauth')
+  const tx = decodeTransaction(hexToBin(rawTxHex))
+  if (typeof tx === 'string') return undefined
+  const own = binToHex(hash256(hexToBin(rawTxHex)).reverse())
+  try {
+    for (const input of tx.inputs) {
+      const parentTxid = binToHex(input.outpointTransactionHash)
+      const parentHeight = await transactionHeight(parentTxid)
+      if (!parentHeight) continue
+      // Still unspent: no conflict on this coin.
+      if (await request<unknown>('blockchain.utxo.get_info', parentTxid, input.outpointIndex)) continue
+      const parent = decodeTransaction(hexToBin(await rawTransaction(parentTxid)))
+      const output = typeof parent === 'string' ? undefined : parent.outputs[input.outpointIndex]
+      if (!output) continue
+      const scripthash = binToHex(sha256.hash(output.lockingBytecode).reverse())
+      const history = await request<{ tx_hash: string; height: number }[]>(
+        'blockchain.scripthash.get_history',
+        scripthash,
+        parentHeight,
+      )
+      for (const entry of history) {
+        if (entry.height <= 0 || entry.tx_hash === parentTxid || entry.tx_hash === own) continue
+        const spender = decodeTransaction(hexToBin(await rawTransaction(entry.tx_hash)))
+        if (typeof spender === 'string') continue
+        const spends = spender.inputs.some(
+          (i) =>
+            binToHex(i.outpointTransactionHash) === parentTxid && i.outpointIndex === input.outpointIndex,
+        )
+        if (spends) return true
+      }
+    }
+    return false
+  } catch {
+    return undefined
+  }
+}
+
 /** When the block at a height was mined (ms). */
 export async function blockTime(height: number): Promise<number> {
   const hex = await request<string>('blockchain.block.header', height)

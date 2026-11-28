@@ -18,6 +18,8 @@
   &nbsp;·&nbsp;
   <a href="https://docs.hashi.cash"><b>Docs</b></a>
   &nbsp;·&nbsp;
+  <a href="https://mcp.hashi.cash"><b>In your AI agent</b></a>
+  &nbsp;·&nbsp;
   <a href="#how-hashi-meets-the-hackathon"><b>How it meets the bounty</b></a>
   &nbsp;·&nbsp;
   <a href="https://hashi.cash/slides"><b>Widget Factory deck</b></a>
@@ -26,6 +28,8 @@
 </p>
 
 Hashi is a bridge between the stablecoins of the big chains and Bitcoin Cash's own dollars. You pick what you pay (USDC or USDT on Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain or Solana) and what you receive (**PUSD**, **MUSD** or **BCH**). Hashi prices every route that can carry the swap, with **NEAR Intents** or **THORChain** crossing the chains and **Cauldron** trading on Bitcoin Cash. It shows every fee and ranks the routes by what you keep. Then it walks your two wallets through the approvals: **WalletConnect** (Reown AppKit) on the other chain and **WizardConnect** on Bitcoin Cash. Through NEAR Intents that is **one approval either way**: the deposit going in, the sale coming out. The same screen also swaps PUSD, MUSD and BCH on Bitcoin Cash alone.
+
+Hashi also works inside AI agents. Add `https://mcp.hashi.cash/mcp` to Claude, ChatGPT, Cursor or any MCP client, ask for a swap, and the same swap card opens in the chat: your wallets approve every step there ([guide](https://mcp.hashi.cash), [docs](https://docs.hashi.cash/docs/guide/agents)).
 
 Built for **BCH BLAZE 2026 · Stablecoin Bridge bounty**. Jump to [how Hashi meets the hackathon](#how-hashi-meets-the-hackathon).
 

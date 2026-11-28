@@ -4,9 +4,9 @@ description: "Ask Claude, ChatGPT or any MCP agent for a swap between dollars an
 icon: Bot
 ---
 
-<Sheet src="/shots/wide/agent-card.webp" width={720} alt="A chat: 'Swap 50 USDC on Ethereum for MUSD', then the Hashi card: you pay 50 USDC on Ethereum, you receive MUSD on Bitcoin Cash, NEAR Intents → Cauldron marked Best return and THORChain → Cauldron marked Fastest, each with its time, fees and approvals, and the Approve in your wallet button" caption="Asked in a chat, priced live: 50 USDC on Ethereum → MUSD on Bitcoin Cash." />
+<Sheet src="/shots/wide/agent-card.webp" width={720} alt="A chat: 'Swap 50 USDC on Ethereum for MUSD', then the Hashi card with every route priced, Connect wallet or Send from exchange or wallet, and Connect an EVM wallet" caption="Asked in a chat, priced live: 50 USDC on Ethereum → MUSD on Bitcoin Cash." />
 
-Ask your agent for a swap between dollars and Bitcoin Cash and Hashi answers with its card: what you pay, what you receive, and every route with its time, fees and approvals. Change the amount or the token, or flip the sides, and it prices again. Then **Approve in your wallet**: the card asks where it lands and how you pay, shows the review, and follows the swap until it arrives. All of it in the chat.
+Ask your agent for a swap between dollars and Bitcoin Cash and Hashi answers with its card: what you pay, what you receive, and every route with its time, fees and approvals. Change the amount or the token, or flip the sides, and it prices again. Connect your wallets on the card, or send from an exchange, then **Review swap**, and the card follows the swap until it arrives. All of it in the chat.
 
 | | |
 |---|---|
@@ -83,25 +83,25 @@ gemini mcp add --transport http --scope user hashi https://mcp.hashi.cash/mcp
 
 ## Approve in the chat
 
-One question per screen, each with a way back.
+The same swap card as hashi.cash: its button says what's missing.
 
 <CardSteps>
-<CardStep eyebrow="Step 1" title="Where it lands" src="/shots/card/card-step-land.webp" alt="The Hashi card asks: Where should the MUSD land? Two answers: Connect a wallet, with the Selene, Paytaca, Cashonize and Electron Cash logos, or Paste an address">
-  A Bitcoin Cash wallet you connect, or any address you paste. PUSD and MUSD need a wallet that holds CashTokens.
+<CardStep eyebrow="Step 1" title="Connect your wallets" src="/shots/card/card-swap.webp" alt="The Hashi card: You pay 50 USDC on Base, You receive BCH with Connect BCH wallet, the routes, Connect wallet or Send from exchange or wallet, and Connect an EVM wallet">
+  The wallet that pays, then the one it lands in. Once a wallet connects, the card shows what it holds, with Max, and says Not enough when it's short.
 </CardStep>
-<CardStep eyebrow="By its code" title="Connect a wallet" src="/shots/card/card-connect.webp" alt="Connect your Bitcoin Cash wallet: the four wallets' logos, Hashi's QR code, Open wallet app, Copy link, and Waiting for your wallet">
-  Scan it with your wallet. On the same phone, tap Open wallet app.
+<CardStep eyebrow="By its code" title="Connect a wallet" src="/shots/card/card-connect.webp" alt="Connect your Bitcoin Cash wallet: the wallets' logos, Hashi's QR code, Open wallet app, Copy link">
+  Scan it with your wallet. On the same phone, tap Open wallet app. A wallet that asks you first (Selene) shows Hashi's name there: approve it, and the card reads your addresses.
 </CardStep>
-<CardStep eyebrow="Step 2" title="How you pay" src="/shots/card/card-step-pay.webp" alt="The Hashi card asks: How do you pay? 50.00 USDC on Ethereum. Two answers: Connect a wallet, with the MetaMask, Rainbow, Trust and Coinbase logos, or Send it yourself">
-  Approve it in MetaMask, Rainbow, Trust or any WalletConnect wallet, or [send it yourself](/docs/guide/send-it-yourself) from an exchange. Once it connects, the card shows what it holds, with Max.
+<CardStep eyebrow="No wallet here?" title="Send from an exchange" src="/shots/card/card-send.webp" alt="The Hashi card with Send from exchange or wallet chosen: a refund address on Base, to an address typed in settings, and Review swap">
+  Choose Send from exchange or wallet and give a refund address. The gear takes any address for it to land at. [More on sending it yourself](/docs/guide/send-it-yourself).
 </CardStep>
-<CardStep eyebrow="Step 3" title="Review, then Start swap" src="/shots/card/card-review.webp" alt="Review swap: you pay 50.00 USDC on Ethereum, you receive MUSD through NEAR Intents and Cauldron; Lands at, Pays from, You get at least, Arrives in, Fees, and the Start swap button">
+<CardStep eyebrow="Step 2" title="Review, then Start swap" src="/shots/card/card-review.webp" alt="Review swap: both legs, Lands at, Pays from, You get at least, Arrives in, Fees, and Start swap">
   The least you get, the time and the fees. If the price falls under that least before you pay, the card shows the new price instead.
 </CardStep>
-<CardStep eyebrow="Sent yourself" title="Scan or copy" src="/shots/card/card-deposit.webp" alt="Send 50.00 USDC on Ethereum: the time left, Hashi's payment QR, the deposit address in groups of four, Copy address, the amount, Ethereum only, Min, Refund, Watching for your USDC, and Cancel it? with Keep it and Cancel swap">
+<CardStep eyebrow="Sent yourself" title="Scan or copy" src="/shots/card/card-deposit.webp" alt="Send 50.00 USDC on Ethereum: the time left, Hashi's payment QR, the deposit address, Copy address, and Cancel">
   Any exchange or wallet can pay it. Until something is sent, you can cancel.
 </CardStep>
-<CardStep eyebrow="Then" title="Live, block by block" src="/shots/card/card-now.webp" alt="Swap in progress, 0.5 PUSD on Bitcoin Cash to 0.4939 USDC on Base. The Now panel: Waiting for the first Bitcoin Cash block, 9:50 since the last block, a pipeline of Block 1, Block 2 and NEAR swap, and the time NEAR Intents sends the BCH back if it isn't done. Below, the steps with their transactions and See it on Hashi's explorer">
+<CardStep eyebrow="Then" title="Live, block by block" src="/shots/card/card-now.webp" alt="Swap in progress: the Now panel, waiting for the first Bitcoin Cash block, the time since the last block, Block 1, Block 2 and NEAR swap, then the steps and See it on Hashi's explorer">
   A clock for every wait, each step's transaction, and the swap on [Hashi's explorer](https://hashi.cash/explorer). Close the chat: it keeps going.
 </CardStep>
 </CardSteps>
@@ -109,10 +109,10 @@ One question per screen, each with a way back.
 ## Both ways
 
 <CardSteps>
-<CardStep eyebrow="Flip" title="Pay with BCH, PUSD or MUSD" src="/shots/card/card-flipped.webp" alt="The Hashi card flipped: you pay MUSD on Bitcoin Cash, you receive USDC on Ethereum, THORChain and NEAR Intents routes through Cauldron">
-  The square between the sides turns the swap around. Your Bitcoin Cash wallet pays; the dollars land in a wallet or exchange on their chain.
+<CardStep eyebrow="Flip" title="Pay with BCH, PUSD or MUSD" src="/shots/card/card-flipped.webp" alt="The Hashi card flipped: you pay MUSD on Bitcoin Cash, you receive USDC on Ethereum, Connect wallet or Send to exchange or wallet, and Connect a Bitcoin Cash wallet">
+  The square between the sides turns the swap around. Your Bitcoin Cash wallet pays; the dollars land in a wallet you connect, or at an exchange's address.
 </CardStep>
-<CardStep eyebrow="Search" title="Every token, every chain" src="/shots/card/card-picker.webp" alt="You receive: a search field with usdc typed, chain filters with logos, and USDC on Base, Ethereum, Arbitrum, Optimism and Polygon">
+<CardStep eyebrow="Search" title="Every token, every chain" src="/shots/card/card-picker.webp" alt="The token picker: a search field, chain filters with logos, and USDC on five chains">
   Type a token or a chain, or tap a chain's logo.
 </CardStep>
 </CardSteps>

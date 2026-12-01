@@ -16,6 +16,8 @@ Every line is in dollars, from NEAR Intents' live prices. Hashi never assumes a 
 | **Cauldron swap** | Router 0.1% + miner fee + price impact against the pre-trade price | the same, for the sale | the same; PUSD ⇄ MUSD adds the 0.1% in the sold token |
 | **Network fee** | gas to deposit on the paying chain | the Bitcoin Cash send to the bridge (300 sats) | – |
 
+All December, the Bitcoin Cash network fee (the send, and Cauldron's miner fee) and Base's gas are [paid by Hashi](/docs/guide/gasless): those lines read **Paid by Hashi** and the total leaves them out.
+
 The 1,000 sats a bought token carries, and any change, stay with you, so they are not counted.
 
 ## Gas, measured
@@ -26,7 +28,7 @@ The 1,000 sats a bought token carries, and any change, stay with you, so they ar
 | THORChain, EVM chains | one allowance (46,500–56,400) + the deposit (71,000, the highest of four real deposits, rounded up) |
 | Solana | the 5,000-lamport signature + rent for the deposit address's token account |
 
-Gas units × the chain's live gas price × the gas coin's live price. If your wallet holds less than that, the button says **Not enough ETH for gas on Base** (or, once Hashi's relayer is funded, offers [gasless USDC](/docs/guide/gasless)).
+Gas units × the chain's live gas price × the gas coin's live price. If your wallet holds less than that, the button says **Not enough ETH for gas on Base** (or, for USDC on Base, offers [Pay no gas](/docs/guide/gasless)).
 
 ## Ranking
 

@@ -17,4 +17,6 @@ icon: Fuel
 | Rate | 3 per payer and 10 per IP every 10 minutes (429) |
 | Safety | simulated before it is sent |
 
-`GET /api/relay` tells the app whether the relayer is ready: the swap screen offers [Pay no gas](/docs/guide/gasless) only when it holds at least 0.00005 ETH on Base. Today it holds none, so gasless is off.
+`GET /api/relay` tells the app whether the relayer is ready: the swap screen offers [Pay no gas](/docs/guide/gasless) while it holds at least 0.00005 ETH on Base.
+
+On Bitcoin Cash, Hashi pays fees with its [fee wallet](/docs/build/fee-wallet).

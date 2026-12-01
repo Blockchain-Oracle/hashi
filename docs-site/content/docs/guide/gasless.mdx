@@ -1,21 +1,35 @@
 ---
-title: Gasless USDC on Base
-description: "USDC on Base with no ETH for gas: sign an authorisation instead of sending, and Hashi's relayer pays the gas."
+title: Gas on us
+description: "All December, Hashi pays the network fee on Base and Bitcoin Cash: sign, and the gas is Hashi's."
 icon: Fuel
 ---
 
-Sending USDC needs a little ETH for gas. With **Pay no gas**, your Base wallet signs a USDC authorisation (EIP-3009) instead of a transaction, and Hashi's relayer submits it and pays the Base gas. The USDC still goes straight from your wallet to the NEAR Intents deposit address: the relayer never holds it.
+From 1 to 31 December 2026, Hashi pays the network fee of your swap on **Base** and on **Bitcoin Cash**. The review shows it: the network fee line reads **Paid by Hashi**, and the total leaves it out. Bridge and Cauldron fees are the same as ever.
+
+## Base: Pay no gas
+
+Your Base wallet signs a USDC authorisation (EIP-3009) instead of a transaction, and Hashi's relayer submits it and pays the Base gas. The USDC still goes straight from your wallet to the NEAR Intents deposit address: the relayer never holds it.
 
 | | |
 |---|---|
 | Offered for | USDC on Base, into Bitcoin Cash, on the NEAR Intents route |
-| In the review | a **Pay no gas** switch: "Sign instead of sending; Hashi pays the Base gas for you." The network fee line reads **Paid by Hashi** |
-| Not enough ETH for the gas | the switch is on and locked: "You have no ETH on Base; you sign, and Hashi pays the gas." |
-| Approvals | "1 signature in your Base wallet" (the PUSD or MUSD trade runs by itself) |
+| In the review | **Pay no gas**, switched on: "Sign instead of sending; Hashi pays the Base gas for you." |
+| No ETH on Base | the switch stays on: "You have no ETH on Base; you sign, and Hashi pays the gas." |
+| Approvals | "1 signature in your Base wallet" |
 | Valid for | 30 minutes |
 
-<Callout title="Shown only when the relayer is ready">
-The switch appears only while Hashi's relayer is set up and holds enough Base ETH to pay for it. Today it holds none, so the switch does not appear and the swap screen asks for ETH as usual. Gasless has not yet been run with real money.
-</Callout>
+## Bitcoin Cash: every transaction your wallet signs
 
-[What the relayer checks before it pays →](/docs/build/relayer)
+Nothing to switch on. Every Bitcoin Cash transaction Hashi asks your wallet to approve carries one of Hashi's own coins, and that coin pays the fee:
+
+| Swap | What you no longer pay |
+|---|---|
+| BCH → USDC or USDT | the send to the bridge: **Max** sends every sat |
+| PUSD or MUSD → a stablecoin | the Cauldron sale's miner fee: the whole sale goes to the bridge |
+| BCH ⇄ PUSD or MUSD | the trade's miner fee: more of your BCH goes into the pools, or comes back as change |
+| PUSD ⇄ MUSD | the miner fee, so a wallet holding **only** PUSD or MUSD can trade, with no BCH at all |
+| A stablecoin → PUSD or MUSD, two approvals | the Cauldron trade's miner fee |
+
+Your wallet shows one extra input, already signed by Hashi, and one extra output that returns what the fee leaves of Hashi's coin. It signs only your own coins, as it does next to a Cauldron pool's.
+
+[How Hashi's fee wallet decides what it pays →](/docs/build/fee-wallet)

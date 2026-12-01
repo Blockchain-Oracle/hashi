@@ -17,7 +17,7 @@ import {
   transactionHeight,
 } from '@/lib/bch/electrum'
 import { signRouterBuild } from '@/lib/bch/sign'
-import { planPayment, signPlanned } from '@/lib/bch/tx'
+import { preparePayment, signPlanned } from '@/lib/bch/tx'
 import type { WalletAddress, WalletUtxo } from '@/lib/bch/wallet'
 import {
   BCH_ASSETS,
@@ -587,7 +587,10 @@ export async function sendDeposit(
     })
     const paid = satsPaidTo(trade.build, depositAddress)
     const minimum = BigInt(near.quote.minAmountIn)
-    log('build', `sale pays ${paid} sats to NEAR (needs ≥ ${minimum}); ${trade.build.route.pools} pools`)
+    log(
+      'build',
+      `sale pays ${paid} sats to NEAR (needs ≥ ${minimum}); ${trade.build.route.pools} pools${trade.hashiPays === undefined ? '' : `; Hashi pays the ${trade.hashiPays}-sat fee`}`,
+    )
     if (paid < minimum)
       throw new Error('Prices moved: the sale would pay NEAR less than its minimum. Ask for a new quote.')
     log('approve', `sell ${amount} ${asset} and pay NEAR in one transaction`)
@@ -725,7 +728,9 @@ async function sendToBridge(
   if (!depositAddress) throw new Error('No deposit address on this swap')
   const value = BigInt(record.bchSats ?? record.amountIn)
   const memo = record.provider === 'thorchain' ? record.memo : undefined
-  const plan = planPayment({
+  // Gas on us: Hashi's fee coin pays the network fee when it can (its input comes last, so input 0 stays the
+  // person's); otherwise the fee comes from the wallet's coins as before.
+  const plan = await preparePayment({
     coins,
     payments: [{ address: depositAddress, value }],
     ...(memo ? { memo } : {}),
@@ -734,7 +739,7 @@ async function sendToBridge(
   })
   log(
     'approve',
-    `send ${value} sats to ${depositAddress}${memo ? ` with memo ${memo}` : ''} (fee ${plan.feeSats})`,
+    `send ${value} sats to ${depositAddress}${memo ? ` with memo ${memo}` : ''} (${plan.sponsor ? `fee ${plan.sponsor.cost} paid by Hashi` : `fee ${plan.feeSats}`})`,
   )
   const signed = await signPlanned(bch.manager, plan, `Send BCH to ${PROVIDERS[record.provider].name}`)
   const sent = await sendSigned(
@@ -1259,7 +1264,7 @@ async function tradeOnCauldron(
   )
   log(
     'build',
-    `${amount} ${from} → ${to}: ${trade.build.route.pools} pools, expect ${trade.build.expected_output}, miner fee ${trade.build.miner_fee_sats} sats`,
+    `${amount} ${from} → ${to}: ${trade.build.route.pools} pools, expect ${trade.build.expected_output}, ${trade.hashiPays === undefined ? `miner fee ${trade.build.miner_fee_sats} sats` : `fee ${trade.hashiPays} sats paid by Hashi`}`,
   )
   log('approve', `swap ${from} for ${to} on Cauldron`)
   const signed = await signRouterBuild(

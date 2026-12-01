@@ -59,7 +59,8 @@ export const flow = {
   bchSession: null as null | { id: string; wallet: string; address: string },
   bchPairing: null as null | { id: string; qrUri: string; uri: string },
   payBy: 'wallet' as 'wallet' | 'send',
-  gasless: false,
+  // Gas on us (December): Pay no gas starts switched on wherever it is offered.
+  gasless: true,
   refund: '',
   evm: null as null | { address: Address; chainId: number; name: string },
   evmQr: null as null | string,

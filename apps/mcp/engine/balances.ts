@@ -7,6 +7,7 @@ import { maxPayment } from '../../web/lib/bch/tx'
 import { scanWallet } from '../../web/lib/bch/wallet'
 import { BCH_ASSETS } from '../../web/lib/constants/assets'
 import { pairedWallet } from './bch-pair'
+import { sponsorFunded } from './site'
 
 /** A pairing's last read answers again for this long (the card asks every 15 s while it shows a price). */
 const KEEP_MS = 10_000
@@ -18,20 +19,25 @@ const recent = new Map<string, { at: number; value: Promise<Balances> }>()
 let scanning = 0
 
 async function scan(pairingId: string): Promise<Balances> {
-  const { utxos } = await scanWallet(pairedWallet(pairingId).manager)
+  const [{ utxos }, hashiPays] = await Promise.all([
+    scanWallet(pairedWallet(pairingId).manager),
+    sponsorFunded(),
+  ])
   const sum = totals(utxos)
   const token = (id: 'PUSD' | 'MUSD') => (sum.tokens.get(BCH_ASSETS[id].category) ?? 0n).toString()
   return {
     BCH: sum.sats.toString(),
     PUSD: token('PUSD'),
     MUSD: token('MUSD'),
-    BCHMax: maxPayment(utxos).toString(),
+    // Gas on us: Hashi pays the send's network fee, so every sat of plain BCH can go.
+    BCHMax: (hashiPays ? sum.sats : maxPayment(utxos)).toString(),
   }
 }
 
 /**
  * Base units (sats for BCH, cents for PUSD and MUSD), as strings for the card, and `BCHMax`: the most a BCH payment
- * to a bridge can send once its network fee is paid, which grows with every coin it spends (lib/bch/tx.ts).
+ * to a bridge can send once its network fee is paid, which grows with every coin it spends (lib/bch/tx.ts); all of it
+ * while Hashi pays that fee.
  */
 export function bchBalances(pairingId: string): Promise<Balances> {
   const now = Date.now()

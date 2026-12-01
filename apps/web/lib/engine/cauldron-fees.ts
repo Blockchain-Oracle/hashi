@@ -31,9 +31,16 @@ export function routerFeeSats(tradeSats: bigint): bigint {
 /**
  * How much of `availableSats` can go into the pools when buying tokens, so that the trade, the Router fee, the
  * miner fee and the token output's 1,000 sats all fit. Zero when they cannot. `inputs`: the funding coins.
+ * `hashiPaysFee`: gas on us, Hashi's fee coin pays the miner fee, so none is kept back.
  */
-export function spendableForBuy(availableSats: bigint, pools: number, inputs = 1): bigint {
-  const left = availableSats - minerFeeSats(pools, inputs) - TOKEN_OUTPUT_SATS
+export function spendableForBuy(
+  availableSats: bigint,
+  pools: number,
+  inputs = 1,
+  hashiPaysFee = false,
+): bigint {
+  const miner = hashiPaysFee ? 0n : minerFeeSats(pools, inputs)
+  const left = availableSats - miner - TOKEN_OUTPUT_SATS
   if (left <= 0n) return 0n
   return (left * ROUTER_FEE_DIVISOR) / (ROUTER_FEE_DIVISOR + 1n)
 }

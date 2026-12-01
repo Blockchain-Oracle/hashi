@@ -11,3 +11,10 @@ export const SWAP_ON_ARRIVAL = true
  * and a second approval sends the BCH on. THORChain sales always take two (its deposit needs its own memo).
  */
 export const ONE_APPROVAL_SALE = true
+
+/**
+ * Gas on us on Bitcoin Cash (December 2026): Hashi's fee coin pays the network fee of every Bitcoin Cash transaction
+ * a swap asks the wallet to sign (lib/bch/sponsor). The server decides whether it can pay right now (`/api/sponsor`);
+ * off here, or when it can't, the wallet pays its own fee as before.
+ */
+export const BCH_GAS_ON_US = true

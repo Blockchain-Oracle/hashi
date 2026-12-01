@@ -47,6 +47,20 @@ export const usdPrices = cached(async (): Promise<UsdPrices> => {
 /** Whether hashi.cash's swap-contract keeper is running (needed for one-approval PUSD and MUSD). */
 export const contractsReady = cached(() => keeperReady())
 
+/**
+ * Gas on us on Bitcoin Cash: whether hashi.cash's fee wallet can pay the network fee of what the paired Bitcoin Cash
+ * wallet signs (the runner asks it for a coin and a signature on each transaction; see web/lib/bch/sponsor).
+ */
+export const sponsorFunded = cached(async () => {
+  try {
+    const response = await fetch(siteUrl('/api/sponsor'), { cache: 'no-store' })
+    if (!response.ok) return false
+    return ((await response.json()) as { funded?: unknown }).funded === true
+  } catch {
+    return false
+  }
+})
+
 /** Whether hashi.cash's gas relayer holds enough Base ETH to pay for a gasless deposit. */
 export const relayerFunded = cached(async () => {
   try {

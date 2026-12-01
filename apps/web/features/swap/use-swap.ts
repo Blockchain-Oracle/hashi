@@ -28,6 +28,7 @@ import { minimumToShow } from '@/lib/format'
 import { checkRecipient } from '@/lib/recipient'
 import { INITIAL_STATE, paramsFromState, stateFromParams, swapReducer } from './state'
 import { useRelay } from './use-relay'
+import { useSponsor } from './use-sponsor'
 
 const SLIPPAGE_KEY = 'hashi_slippage_bps'
 
@@ -176,6 +177,10 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   const relay = useRelay()
   const gaslessAvailable =
     direction === 'in' && stable.chain === 'base' && stable.symbol === 'USDC' && relay.data?.funded === true
+  // Gas on us on Bitcoin Cash: whatever the Bitcoin Cash wallet signs (a send to a bridge, a Cauldron trade), Hashi's
+  // fee wallet pays its network fee, when it can right now.
+  const sponsor = useSponsor()
+  const bchGasPaid = direction !== 'in' && sponsor.data?.funded === true
 
   /** Gas on the paying chain before a bridge takes over; none on a Cauldron-only route. */
   const gasUsd = useCallback(
@@ -212,10 +217,12 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     const byProvider: Partial<Record<RouteVia, RouteCosts | undefined>> = {}
     if (!prices) return byProvider
     for (const route of ranked.routes) {
-      byProvider[route.provider] = routeCosts(route, prices, gasUsd(route.provider))
+      byProvider[route.provider] = routeCosts(route, prices, gasUsd(route.provider), {
+        bchFeePaid: bchGasPaid,
+      })
     }
     return byProvider
-  }, [ranked.routes, prices, gasUsd])
+  }, [ranked.routes, prices, gasUsd, bchGasPaid])
 
   const payBalance = balances.assets.get(pay.key)
   const typed = toBase(state.amount, pay.decimals)
@@ -235,9 +242,18 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
    * Max: the whole balance, except that a BCH send to a bridge keeps back its network fee, worked out from the coins
    * it spends (every coin adds to it), and a PUSD ⇄ MUSD trade keeps back Cauldron's 0.1%, which is paid in the sold
    * token on top. (A Cauldron trade from BCH takes its fees out of the amount; one into BCH, out of the proceeds.)
+   * With gas on us, Hashi pays the send's fee, so Max sends every sat of plain BCH.
    */
   const scanned = bch.scan.data
-  const bchPayable = useMemo(() => (scanned ? maxPayment(scanned.utxos) : undefined), [scanned])
+  const bchPayable = useMemo(
+    () =>
+      scanned
+        ? bchGasPaid
+          ? scanned.utxos.reduce((sum, c) => (c.token ? sum : sum + c.value), 0n)
+          : maxPayment(scanned.utxos)
+        : undefined,
+    [scanned, bchGasPaid],
+  )
   const tokenSwap = local && bchFrom !== 'BCH' && bchAsset !== 'BCH'
   const max =
     payBalance === undefined
@@ -291,7 +307,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
       const first = ranked.unavailable[0]
       return { kind: 'no-route', message: first?.message ?? 'No route for this pair right now' }
     }
-    if (tokenSwap && selected.cauldron) {
+    if (tokenSwap && selected.cauldron && !bchGasPaid) {
       // No BCH comes out of a token-for-token trade, so the network fee is paid from plain BCH in the wallet.
       const need = bchForTokenSwap(selected.cauldron.pools)
       const plain = balances.assets.get('BCH')
@@ -337,6 +353,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     stable.chain,
     stableChain.name,
     gaslessAvailable,
+    bchGasPaid,
     selfSend,
     refundTo,
     refundCheck,
@@ -368,6 +385,8 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     maxText,
     step,
     gaslessAvailable,
+    /** Gas on us: Hashi pays the Bitcoin Cash network fee of what the Bitcoin Cash wallet signs. */
+    bchGasPaid,
     /** Into Bitcoin Cash, sent by the person from an exchange or any wallet (see SwapState.payBy). */
     selfSend,
     /** Out of Bitcoin Cash to a typed address instead of a connected wallet (see SwapState.receiveBy). */

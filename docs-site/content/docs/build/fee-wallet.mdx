@@ -1,0 +1,22 @@
+---
+title: The fee wallet
+description: "Gas on us on Bitcoin Cash: Hashi adds one of its coins to your transaction, signs it first, and pays only the network fee."
+icon: Coins
+---
+
+Bitcoin Cash has no "fee payer" field, so Hashi pays a fee the way a wallet does: with a coin. Its fee wallet (`bitcoincash:qrer62yyj5y6p8c7tdypr629hvyem2fezqqhpfmtd3`) holds its BCH in coins of 30,000 sats, so swaps running at the same time never wait on one coin.
+
+1. **A coin, held for your swap.** `POST /api/sponsor {action: "coin"}` holds one coin for 15 minutes.
+2. **Built in.** Hashi's coin is the last input, and the last output returns what the fee leaves of it. Your change is exactly what your coins and the trade leave, as if the fee were zero. For a Cauldron trade, the Router is given the coin as funding (so PUSD ⇄ MUSD builds from tokens alone), and no pool's output moves.
+3. **Hashi signs first.** `POST /api/sponsor {action: "sign"}` checks the transaction, then signs Hashi's input with `SIGHASH_ALL | SIGHASH_UTXOS | SIGHASH_FORKID`: the signature covers every coin going in and every output, so nothing can be changed after it.
+4. **Your wallet signs its own coins**, as it does next to a Cauldron pool's inputs, and Hashi broadcasts.
+
+| Check before Hashi signs | Rule |
+|---|---|
+| Its coin | the one held for this swap, described with its real value, spent once; no other Hashi coin |
+| What it pays | at most the network fee, plus the few sats that keep your outputs above dust |
+| Fee rate | at least 1 sat per byte of the signed size, and no more than it needs |
+| A real swap | a Cauldron trade (its pool inputs run in the BCH VM), or a payment to a NEAR Intents address waiting for BCH, or to THORChain's Bitcoin Cash vault |
+| Limits | 40,000 sats per transaction, 1,000,000 sats a day, 40 requests per IP every 10 minutes |
+
+`GET /api/sponsor` tells the app whether Hashi can pay right now; while it can't, the review shows the fee as usual and your wallet pays it. `GET /api/sponsor/health` answers 503 when the wallet runs low, so a top-up is asked for before that happens.

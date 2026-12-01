@@ -88,7 +88,8 @@ export function ReviewDialog({
   const { selected: route, pay, receive, costs, depositFees, addresses, pair, payUsd, receiveUsd } = swap
   // Focus lands on the top of the sheet, so it opens on the amounts (and Enter never starts a swap by accident).
   const top = useRef<HTMLDivElement>(null)
-  const [gaslessChoice, setGaslessChoice] = useState(false)
+  // Gas on us (December): "Pay no gas" starts switched on wherever it is offered.
+  const [gaslessChoice, setGaslessChoice] = useState(true)
   if (!route || !addresses) return null
   // Gasless: sign an authorisation instead of a transfer; Hashi's relayer pays the gas (NEAR route, Base USDC).
   const selfSend = swap.selfSend
@@ -186,7 +187,7 @@ export function ReviewDialog({
                   <dd key={line.id} className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">{lineLabel[line.id]}</span>
                     <span className="font-mono">
-                      {line.id === 'network' && gasless ? (
+                      {line.paidByHashi || (line.id === 'network' && gasless) ? (
                         <span className="text-(--success)">Paid by Hashi</span>
                       ) : (
                         <>
@@ -205,7 +206,10 @@ export function ReviewDialog({
                   <span>Total</span>
                   <span className="font-mono">
                     {formatUsd(
-                      cost.totalUsd - (gasless ? (cost.lines.find((l) => l.id === 'network')?.usd ?? 0) : 0),
+                      cost.totalUsd -
+                        (gasless
+                          ? (cost.lines.find((l) => l.id === 'network' && !l.paidByHashi)?.usd ?? 0)
+                          : 0),
                     )}
                   </span>
                 </dd>

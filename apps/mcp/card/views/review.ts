@@ -110,6 +110,7 @@ export function renderReview() {
     <div><dt>You get at least</dt><dd><span class="mono">${esc(route.atLeast)}</span> ${esc(route.unit)}</dd></div>
     <div><dt>Arrives in</dt><dd>${esc(route.eta)}</dd></div>
     ${fees ? `<div><dt>Fees</dt><dd class="mono">${esc(fees)}</dd></div>` : ''}
+    ${direction() === 'out' && state.quote.bchGasPaid ? '<div><dt>Bitcoin Cash network fee</dt><dd class="paid">Paid by Hashi</dd></div>' : ''}
     ${gasRow}
   </dl>
   ${problem ? `<p class="err center" role="alert">${esc(problem)}</p>` : ''}

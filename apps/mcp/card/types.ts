@@ -20,7 +20,7 @@ export interface CardRoute {
   atLeast: string
   atLeastBase: string
   rate: string
-  feeLines: { id: 'bridge' | 'cauldron' | 'network'; usd: string }[]
+  feeLines: { id: 'bridge' | 'cauldron' | 'network'; usd: string; paidByHashi?: true }[]
   feeTotal: string | null
   feeTotalGasless: string | null
   networkUsd: number | null
@@ -40,6 +40,8 @@ export interface CardQuote {
   contracts: boolean
   /** Pay no gas is offered (USDC on Base through NEAR Intents, while the relayer is funded). */
   gasless: boolean
+  /** Gas on us: Hashi pays the Bitcoin Cash network fee of what the paired wallet signs (out of Bitcoin Cash). */
+  bchGasPaid?: boolean
   /** Live dollar prices of BCH, USDC and USDT (the token picker values what the wallets hold). */
   prices?: Record<string, number>
 }

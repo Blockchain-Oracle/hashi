@@ -19,6 +19,7 @@ export default `
 .toggle{position:relative;flex:none;width:3rem;height:1.75rem;border-radius:999px;background:var(--muted);box-shadow:0 0 0 1px var(--border);transition:background-color .2s}
 .toggle i{position:absolute;top:.25rem;left:.25rem;width:1.25rem;height:1.25rem;border-radius:50%;background:#fff;box-shadow:var(--shadow-card);transition:left .2s}
 .toggle[aria-checked=true]{background:var(--vermilion);box-shadow:none}.toggle[aria-checked=true] i{left:1.5rem}
+.rows dd.paid{font-family:var(--mono);color:var(--success)}
 .err{color:var(--destructive);font-size:.875rem}
 .err.center{text-align:center;padding:.75rem .5rem 0}
 

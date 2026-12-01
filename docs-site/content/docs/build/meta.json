@@ -3,5 +3,5 @@
   "description": "How Hashi is built and run",
   "icon": "Wrench",
   "root": true,
-  "pages": ["index", "integrations", "security-and-privacy", "relayer", "run-locally", "bounty"]
+  "pages": ["index", "integrations", "security-and-privacy", "relayer", "fee-wallet", "run-locally", "bounty"]
 }

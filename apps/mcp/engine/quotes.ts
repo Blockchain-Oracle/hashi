@@ -9,7 +9,7 @@ import { rankRoutes } from '../../web/lib/engine/rank'
 import { PROVIDERS, type ProviderId } from '../../web/lib/engine/types'
 import { displayDecimals, formatAmount, formatDuration, formatUsd } from '../../web/lib/format'
 import { gasPrice } from './rpc'
-import { contractsReady, relayerFunded, usdPrices } from './site'
+import { contractsReady, relayerFunded, sponsorFunded, usdPrices } from './site'
 
 /**
  * The review's "at least": the bridge's own minimum less a small margin, because prices drift in the seconds between
@@ -40,7 +40,7 @@ export interface CardRoute {
   /** The same least, in base units: the card sends it back with Start, and a worse live price is refused. */
   atLeastBase: string
   rate: string
-  feeLines: { id: 'bridge' | 'cauldron' | 'network'; usd: string }[]
+  feeLines: { id: 'bridge' | 'cauldron' | 'network'; usd: string; paidByHashi?: true }[]
   feeTotal: string | null
   /** The total when Pay no gas is on: Hashi pays the paying chain's gas. */
   feeTotalGasless: string | null
@@ -71,6 +71,8 @@ export interface CardQuote {
   contracts: boolean
   /** Pay no gas is offered (USDC on Base through NEAR, while the relayer is funded). */
   gasless: boolean
+  /** Gas on us: hashi.cash's fee wallet pays the Bitcoin Cash network fee of what the paired wallet signs. */
+  bchGasPaid: boolean
   /** Live dollar prices of BCH, USDC and USDT, so the token picker can value what the wallets hold. */
   prices: Record<string, number>
   quotedAt: number
@@ -147,9 +149,11 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
   const chain = CHAINS[stable.chain]
   // Approvals are counted as hashi.cash counts them: into PUSD or MUSD, one with a swap contract (keeper running).
   const tokenIn = direction === 'in' && bchAsset !== 'BCH'
-  const [contracts, funded] = await Promise.all([
+  const [contracts, funded, bchGasPaid] = await Promise.all([
     tokenIn ? contractsReady() : false,
     direction === 'in' ? relayerFunded() : false,
+    // Gas on us: out of Bitcoin Cash, Hashi's fee wallet pays the network fee of what the wallet signs.
+    direction === 'out' ? sponsorFunded() : false,
   ])
   const req = {
     pair: { direction, stable, bchAsset },
@@ -189,7 +193,7 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
       gasUnits !== undefined && gas !== undefined && nativeUsd !== undefined
         ? (Number(gasUnits * gas) / 1e18) * nativeUsd
         : undefined
-    const costs = routeCosts(route, usd, depositUsd)
+    const costs = routeCosts(route, usd, depositUsd, { bchFeePaid: bchGasPaid })
     return {
       provider,
       name: PROVIDERS[provider].name,
@@ -213,10 +217,17 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
         receive.decimals,
         receive.symbol,
       ),
-      feeLines: (costs?.lines ?? []).map((line) => ({ id: line.id, usd: formatUsd(line.usd) })),
+      feeLines: (costs?.lines ?? []).map((line) => ({
+        id: line.id,
+        usd: formatUsd(line.usd),
+        ...(line.paidByHashi ? { paidByHashi: true } : {}),
+      })),
       feeTotal: costs ? formatUsd(costs.totalUsd) : null,
       feeTotalGasless: costs
-        ? formatUsd(costs.totalUsd - (costs.lines.find((line) => line.id === 'network')?.usd ?? 0))
+        ? formatUsd(
+            costs.totalUsd -
+              (costs.lines.find((line) => line.id === 'network' && !line.paidByHashi)?.usd ?? 0),
+          )
         : null,
       networkUsd: costs?.lines.find((line) => line.id === 'network')?.usd ?? null,
     }
@@ -245,6 +256,7 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
     })),
     contracts: !tokenIn || contracts,
     gasless: funded && stable.chain === 'base' && stable.symbol === 'USDC',
+    bchGasPaid,
     prices: Object.fromEntries(
       ['BCH', 'USDC', 'USDT'].flatMap((s) => (usd[s] === undefined ? [] : [[s, usd[s] as number]])),
     ),

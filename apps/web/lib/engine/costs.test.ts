@@ -140,5 +140,14 @@ describe('Cauldron-only route costs', () => {
     expect(costs?.valueOutUsd).toBeCloseTo(9.8374, 6)
     // $0.01 fee + $0.021256 miner + ($10 − $9.8374) impact.
     expect(costs?.totalUsd).toBeCloseTo(0.01 + 0.021256 + 0.1626, 6)
+
+    // Gas on us: the miner fee moves to a network line Hashi pays, and the total drops by it.
+    const paid = routeCosts(r, prices, undefined, { bchFeePaid: true })
+    expect(paid?.lines.map((l) => [l.id, l.paidByHashi ?? false])).toEqual([
+      ['cauldron', false],
+      ['network', true],
+    ])
+    expect(paid?.lines[1]?.usd).toBeCloseTo(0.021256, 6)
+    expect(paid?.totalUsd).toBeCloseTo(0.01 + 0.1626, 6)
   })
 })

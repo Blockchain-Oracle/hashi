@@ -76,14 +76,24 @@ export type FeeLineId = 'bridge' | 'cauldron' | 'network'
 export interface FeeLine {
   id: FeeLineId
   usd: number
+  /** Gas on us: Hashi pays this line (the Bitcoin Cash network fee), so it is shown but not counted. */
+  paidByHashi?: true
 }
 
 export interface RouteCosts {
   valueInUsd: number
   valueOutUsd: number
   lines: FeeLine[]
-  /** Everything the person gives up: the sum of the lines. */
+  /** Everything the person gives up: the sum of the lines Hashi does not pay. */
   totalUsd: number
+}
+
+export interface CostOptions {
+  /**
+   * Gas on us: Hashi's fee coin pays the Bitcoin Cash network fee of what the wallet signs (a send to a bridge, a
+   * Cauldron trade's miner fee). The fee moves to its own network line, marked paid by Hashi.
+   */
+  bchFeePaid?: boolean
 }
 
 /**
@@ -93,7 +103,12 @@ export interface RouteCosts {
  *   (the 1,000 sats a token output carries and any change stay with the person, so they are not a cost);
  * - network: gas on the paying chain (`depositFeeUsd`, read live) or the Bitcoin Cash send to the bridge.
  */
-export function routeCosts(route: Route, prices: UsdPrices, depositFeeUsd?: number): RouteCosts | undefined {
+export function routeCosts(
+  route: Route,
+  prices: UsdPrices,
+  depositFeeUsd?: number,
+  options: CostOptions = {},
+): RouteCosts | undefined {
   const sat = satUsd(prices)
   const payUnit = payUnitUsd(route, prices)
   const receiveUnit = receiveUnitUsd(route, prices)
@@ -119,8 +134,11 @@ export function routeCosts(route: Route, prices: UsdPrices, depositFeeUsd?: numb
         impactUsd = valueInUsd - valueOutUsd
       }
       const feeTokensUsd = Number(leg.feeTokens ?? 0n) * payUnit
-      const feesUsd = Number(leg.routerFeeSats + leg.minerFeeSats) * sat + feeTokensUsd
+      const minerSats = options.bchFeePaid ? 0n : leg.minerFeeSats
+      const feesUsd = Number(leg.routerFeeSats + minerSats) * sat + feeTokensUsd
       lines.push({ id: 'cauldron', usd: feesUsd + Math.max(0, impactUsd) })
+      if (options.bchFeePaid)
+        lines.push({ id: 'network', usd: Number(leg.minerFeeSats) * sat, paidByHashi: true })
     }
   } else if (route.pair.direction === 'in') {
     lines.push({ id: 'bridge', usd: valueInUsd - bridgedUsd })
@@ -131,16 +149,23 @@ export function routeCosts(route: Route, prices: UsdPrices, depositFeeUsd?: numb
     }
     if (depositFeeUsd !== undefined) lines.push({ id: 'network', usd: depositFeeUsd })
   } else {
+    // Out of Bitcoin Cash: the send to the bridge, and a PUSD or MUSD sale's miner fee before it.
+    const minerSats = leg ? leg.minerFeeSats : 0n
     if (leg) {
       const impactSats = Number(route.amountIn) * Number(leg.marketPrice ?? 0) - Number(leg.tradeSats)
-      const cauldronSats = Number(leg.routerFeeSats + leg.minerFeeSats) + Math.max(0, impactSats)
+      const ownMiner = options.bchFeePaid ? 0n : minerSats
+      const cauldronSats = Number(leg.routerFeeSats + ownMiner) + Math.max(0, impactSats)
       lines.push({ id: 'cauldron', usd: cauldronSats * sat })
     }
-    lines.push({ id: 'network', usd: Number(BCH_SEND_FEE_SATS) * sat })
+    lines.push(
+      options.bchFeePaid
+        ? { id: 'network', usd: Number(BCH_SEND_FEE_SATS + minerSats) * sat, paidByHashi: true }
+        : { id: 'network', usd: Number(BCH_SEND_FEE_SATS) * sat },
+    )
     lines.push({ id: 'bridge', usd: bridgedUsd - valueOutUsd })
   }
 
-  const totalUsd = lines.reduce((sum, line) => sum + line.usd, 0)
+  const totalUsd = lines.reduce((sum, line) => sum + (line.paidByHashi ? 0 : line.usd), 0)
   return { valueInUsd, valueOutUsd, lines, totalUsd }
 }
 

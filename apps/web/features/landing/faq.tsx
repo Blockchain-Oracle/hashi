@@ -11,7 +11,7 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: 'What does it cost?',
-    a: 'Hashi adds no fee of its own. You pay the bridge’s fee, Cauldron’s 0.1% router fee and its pools’ 0.3% fee, and the network fee on each chain. Every route shows the total in dollars, gas included, before you approve anything.',
+    a: 'Hashi adds no fee of its own. You pay the bridge’s fee, Cauldron’s 0.1% router fee and its pools’ 0.3% fee, and the network fee on each chain. Every route shows the total in dollars, gas included, before you approve anything. All December, Hashi pays the network fee on Base and Bitcoin Cash.',
   },
   {
     q: 'How long does a swap take?',

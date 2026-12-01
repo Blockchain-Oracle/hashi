@@ -1,13 +1,18 @@
 import {
   binToHex,
   cashAddressToLockingBytecode,
+  decodeTransaction,
   encodeTransaction,
   hexToBin,
+  type Output,
+  type TransactionCommon,
   utf8ToBin,
 } from '@bitauth/libauth'
 import { sourceOutputToRelay } from '@wizardconnect/core/hdwalletv1-serialize'
 import type { DappConnectionManager } from '@wizardconnect/dapp'
 import { askWallet } from './ask-wallet'
+import { reserveSponsorCoin, type SponsorCoin, sponsorSign } from './sponsor/client'
+import { signedSize } from './sponsor/policy'
 import type { WalletUtxo } from './wallet'
 
 /**
@@ -33,11 +38,15 @@ export interface Payment {
 }
 
 export interface PlannedTx {
+  /** The wallet's coins: inputs 0 to n-1. */
   coins: WalletUtxo[]
   hex: string
+  /** The network fee the wallet pays (0 when Hashi pays it). */
   feeSats: bigint
   changeSats: bigint
   sizeBytes: bigint
+  /** Gas on us: Hashi's fee coin is the last input, already signed by Hashi in `hex`; `cost` is what it pays. */
+  sponsor?: { index: number; output: Output; cost: bigint }
 }
 
 export function lockingBytecode(address: string): Uint8Array {
@@ -143,20 +152,135 @@ export function planPayment(params: {
   return { coins: chosen, hex, feeSats: total - paying - change, changeSats: change, sizeBytes: size }
 }
 
-/** Ask the wallet to sign every input of a planned transaction. Hashi broadcasts the result itself. */
+const coinOutput = (c: WalletUtxo): Output => ({
+  valueSatoshis: c.value,
+  lockingBytecode: hexToBin(c.address.lockingHex),
+})
+
+/** A Bitcoin Cash payment, with or without Hashi's fee coin: what goes to the wallet and to Hashi's server. */
+interface PaymentParams {
+  coins: WalletUtxo[]
+  payments: Payment[]
+  memo?: string
+  first?: string
+}
+
+/**
+ * The same payment with Hashi's fee coin as the last input: the wallet's coins cover only the payments, and
+ * whatever the fee leaves of Hashi's coin goes back to Hashi in the last output. The person's change keeps every
+ * sat (lifted to dust if it would fall under). Unsigned; throws when the wallet's coins can't cover the payments.
+ */
+export function planSponsoredPayment(
+  params: PaymentParams,
+  coin: SponsorCoin,
+): { coins: WalletUtxo[]; tx: TransactionCommon; sourceOutputs: Output[]; cost: bigint; change: bigint } {
+  const byValue = params.coins.filter((c) => !c.token).sort((a, b) => (a.value > b.value ? -1 : 1))
+  const preferred = byValue.filter((c) => c.address.plain === params.first)
+  const pool = [...preferred, ...byValue.filter((c) => c.address.plain !== params.first)]
+  const paying = params.payments.reduce((sum, p) => sum + p.value, 0n)
+  const chosen: WalletUtxo[] = []
+  let total = 0n
+  for (const c of pool) {
+    if (total >= paying) break
+    chosen.push(c)
+    total += c.value
+  }
+  const first = chosen[0]
+  if (!first || total < paying) throw new Error('Not enough Bitcoin Cash for this payment')
+  const change = total - paying
+  const kept = change === 0n ? 0n : change >= DUST_SATS ? change : DUST_SATS
+  const memo = params.memo === undefined ? undefined : opReturnScript(params.memo)
+  const hashi = hexToBin(coin.lockingHex)
+  const tx: TransactionCommon = {
+    version: 2,
+    locktime: 0,
+    inputs: [...chosen, coin].map((c) => ({
+      outpointTransactionHash: hexToBin(c.txid),
+      outpointIndex: c.vout,
+      sequenceNumber: FINAL_SEQUENCE,
+      unlockingBytecode: new Uint8Array(),
+    })),
+    outputs: [
+      ...params.payments.map((p) => ({
+        lockingBytecode: lockingBytecode(p.address),
+        valueSatoshis: p.value,
+      })),
+      ...(memo ? [{ lockingBytecode: memo, valueSatoshis: 0n }] : []),
+      ...(kept > 0n ? [{ lockingBytecode: hexToBin(first.address.lockingHex), valueSatoshis: kept }] : []),
+      { lockingBytecode: hashi, valueSatoshis: 0n },
+    ],
+  }
+  const sponsorIndex = chosen.length
+  const fee = signedSize(tx, sponsorIndex)
+  const back = coin.value - fee - (kept - change)
+  if (back < DUST_SATS) throw new Error("Hashi's fee coin is too small for this payment")
+  const outputs = tx.outputs.map((o, i) => (i === tx.outputs.length - 1 ? { ...o, valueSatoshis: back } : o))
+  return {
+    coins: chosen,
+    tx: { ...tx, outputs },
+    sourceOutputs: [...chosen.map(coinOutput), { valueSatoshis: coin.value, lockingBytecode: hashi }],
+    cost: coin.value - back,
+    change: kept,
+  }
+}
+
+/** What Hashi's coin must hold to pay for a payment from this many wallet coins (and a dust top-up). */
+export const paymentSponsorMin = (coins: number) =>
+  TX_OVERHEAD_BYTES + 141n * BigInt(coins + 1) + 4n * 44n + 2n * DUST_SATS
+
+/**
+ * A payment whose network fee Hashi pays when it can (gas on us), signed by Hashi and ready for the wallet; otherwise
+ * `planPayment`'s, with the fee from the wallet's own coins.
+ */
+export async function preparePayment(params: PaymentParams): Promise<PlannedTx> {
+  // A payment takes the largest coins first, so a handful at most in practice.
+  const plain = Math.min(params.coins.filter((c) => !c.token).length, 20)
+  const coin = await reserveSponsorCoin(paymentSponsorMin(plain))
+  if (coin) {
+    try {
+      const planned = planSponsoredPayment(params, coin)
+      const unsigned = binToHex(encodeTransaction(planned.tx))
+      const signed = await sponsorSign(coin, unsigned, planned.sourceOutputs)
+      if (signed) {
+        const index = planned.coins.length
+        return {
+          coins: planned.coins,
+          hex: signed,
+          feeSats: 0n,
+          changeSats: planned.change,
+          sizeBytes: signedSize(planned.tx, index),
+          sponsor: { index, output: planned.sourceOutputs[index] as Output, cost: planned.cost },
+        }
+      }
+    } catch {
+      // The wallet's coins can't cover it this way, or Hashi's coin is too small: the plain payment below.
+    }
+  }
+  return planPayment(params)
+}
+
+/**
+ * Ask the wallet to sign its own inputs of a planned transaction (with Hashi's fee coin, every input but the last,
+ * which Hashi has signed). Hashi broadcasts the result itself.
+ */
 export async function signPlanned(
   manager: DappConnectionManager,
   planned: PlannedTx,
   prompt: string,
 ): Promise<string> {
-  const sourceOutputs = planned.coins.map((c) =>
+  const decoded = decodeTransaction(hexToBin(planned.hex))
+  if (typeof decoded === 'string') throw new Error(`The payment could not be read: ${decoded}`)
+  const spent: Output[] = [
+    ...planned.coins.map(coinOutput),
+    ...(planned.sponsor ? [planned.sponsor.output] : []),
+  ]
+  const sourceOutputs = decoded.inputs.map((input, i) =>
     sourceOutputToRelay({
-      outpointTransactionHash: hexToBin(c.txid),
-      outpointIndex: c.vout,
-      unlockingBytecode: new Uint8Array(),
-      sequenceNumber: FINAL_SEQUENCE,
-      valueSatoshis: c.value,
-      lockingBytecode: hexToBin(c.address.lockingHex),
+      outpointTransactionHash: input.outpointTransactionHash,
+      outpointIndex: input.outpointIndex,
+      unlockingBytecode: input.unlockingBytecode,
+      sequenceNumber: input.sequenceNumber,
+      ...(spent[i] as Output),
     }),
   )
   const inputPaths = planned.coins.map((c, i): [number, string, number] => [
@@ -170,13 +294,6 @@ export async function signPlanned(
       transaction: { transaction: planned.hex, sourceOutputs, broadcast: false, userPrompt: prompt },
       inputPaths,
     },
-    {
-      unsigned: planned.hex,
-      sourceOutputs: planned.coins.map((c) => ({
-        valueSatoshis: c.value,
-        lockingBytecode: hexToBin(c.address.lockingHex),
-      })),
-      walletInputs: planned.coins.map((_, i) => i),
-    },
+    { unsigned: planned.hex, sourceOutputs: spent, walletInputs: planned.coins.map((_, i) => i) },
   )
 }

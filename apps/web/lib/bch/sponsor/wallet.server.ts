@@ -51,8 +51,8 @@ const SIGNED_HOLD_MS = 60 * 60_000
 export const DAILY_BUDGET_SATS = 1_000_000n
 /** Under this the wallet reads as not funded: the swap screen stops promising "Paid by Hashi". */
 const FUNDED_SATS = 60_000n
-/** Under this the wallet reads as low (the uptime watch alerts). */
-const LOW_SATS = 300_000n
+/** Under this the wallet reads as low and the uptime watch asks for a top-up (about half of a first top-up). */
+const LOW_SATS = 100_000n
 const UNSPENT_TTL_MS = 10_000
 
 interface Keys {

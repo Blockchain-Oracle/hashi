@@ -59,8 +59,9 @@ export const flow = {
   bchSession: null as null | { id: string; wallet: string; address: string },
   bchPairing: null as null | { id: string; qrUri: string; uri: string },
   payBy: 'wallet' as 'wallet' | 'send',
-  // Gas on us (December): Pay no gas starts switched on wherever it is offered.
-  gasless: true,
+  // Pay no gas starts off: a signed USDC authorisation to a fresh deposit address reads as a drainer to wallet
+  // scanners (Blockaid in MetaMask), while a plain send passes.
+  gasless: false,
   refund: '',
   evm: null as null | { address: Address; chainId: number; name: string },
   evmQr: null as null | string,
@@ -125,6 +126,24 @@ export function payByNow(): 'wallet' | 'send' {
 
 export const gaslessOffered = () =>
   Boolean(state.quote?.gasless) && selectedRoute()?.provider === 'near' && payByNow() === 'wallet'
+
+/**
+ * The paying wallet holds less of the chain's coin than the deposit's gas (use-swap.ts's needsGasless): Pay no gas
+ * stays on and locked, so the swap never asks for a send the wallet can't pay for. Unknown balances never force it.
+ */
+export function needsGasless(): boolean {
+  if (!gaslessOffered()) return false
+  const gasWei = selectedRoute()?.gasWei
+  const owner = flow.evm?.address
+  const held =
+    owner && flow.evmBalances.owner === owner
+      ? flow.evmBalances.values[`gas.${assetOf(state.from).chain}`]
+      : undefined
+  return gasWei != null && held !== undefined && BigInt(held) < BigInt(gasWei)
+}
+
+/** Pay no gas is on: switched on, or locked on by a wallet with no gas. */
+export const payNoGas = () => gaslessOffered() && (flow.gasless || needsGasless())
 
 /** Paused: swaps into PUSD or MUSD need hashi.cash's swap-contract keeper, which isn't running. */
 export const tokensPaused = () => direction() === 'in' && state.to !== 'BCH' && !state.quote?.contracts

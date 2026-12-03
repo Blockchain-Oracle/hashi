@@ -1,10 +1,10 @@
 ---
 title: Gas on us
-description: "All December, Hashi pays the network fee on Base and Bitcoin Cash: sign, and the gas is Hashi's."
+description: "All December, Hashi pays the Bitcoin Cash network fee, and Base gas when you switch on Pay no gas."
 icon: Fuel
 ---
 
-From 1 to 31 December 2026, Hashi pays the network fee of your swap on **Base** and on **Bitcoin Cash**. The review shows it: the network fee line reads **Paid by Hashi**, and the total leaves it out. Bridge and Cauldron fees are the same as ever.
+From 1 to 31 December 2026, Hashi pays the network fee of your swap on **Bitcoin Cash**, and on **Base** when you switch on **Pay no gas**. The review shows it: the network fee line reads **Paid by Hashi**, and the total leaves it out. Bridge and Cauldron fees are the same as ever.
 
 ## Base: Pay no gas
 
@@ -13,8 +13,9 @@ Your Base wallet signs a USDC authorisation (EIP-3009) instead of a transaction,
 | | |
 |---|---|
 | Offered for | USDC on Base, into Bitcoin Cash, on the NEAR Intents route |
-| In the review | **Pay no gas**, switched on: "Sign instead of sending; Hashi pays the Base gas for you." |
-| No ETH on Base | the switch stays on: "You have no ETH on Base; you sign, and Hashi pays the gas." |
+| In the review | **Pay no gas**, off until you switch it on: "Sign instead of sending; Hashi pays the Base gas for you." |
+| No ETH on Base | the switch is on and locked: "You have no ETH on Base; you sign, and Hashi pays the gas." |
+| Wallet warnings | MetaMask (Blockaid) may call the signature a **High-risk approval**: the deposit address is new for every swap, as a drainer's would be. A plain send shows no warning. |
 | Approvals | "1 signature in your Base wallet" |
 | Valid for | 30 minutes |
 

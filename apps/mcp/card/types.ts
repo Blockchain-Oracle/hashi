@@ -24,6 +24,8 @@ export interface CardRoute {
   feeTotal: string | null
   feeTotalGasless: string | null
   networkUsd: number | null
+  /** The deposit's gas in wei; a server from before it sent none. */
+  gasWei?: string | null
 }
 
 export interface CardQuote {

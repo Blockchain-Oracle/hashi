@@ -46,6 +46,8 @@ export interface CardRoute {
   feeTotalGasless: string | null
   /** The paying chain's gas in dollars, which Pay no gas takes off the total. */
   networkUsd: number | null
+  /** The deposit's gas in the paying chain's coin (wei): a wallet holding less can't send it, so Pay no gas stays on. */
+  gasWei: string | null
 }
 
 /** route-list.tsx's words for a route that can't run. */
@@ -230,6 +232,7 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
           )
         : null,
       networkUsd: costs?.lines.find((line) => line.id === 'network')?.usd ?? null,
+      gasWei: gasUnits !== undefined && gas !== undefined ? (gasUnits * gas).toString() : null,
     }
   })
 

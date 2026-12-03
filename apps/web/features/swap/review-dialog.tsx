@@ -88,8 +88,10 @@ export function ReviewDialog({
   const { selected: route, pay, receive, costs, depositFees, addresses, pair, payUsd, receiveUsd } = swap
   // Focus lands on the top of the sheet, so it opens on the amounts (and Enter never starts a swap by accident).
   const top = useRef<HTMLDivElement>(null)
-  // Gas on us (December): "Pay no gas" starts switched on wherever it is offered.
-  const [gaslessChoice, setGaslessChoice] = useState(true)
+  // "Pay no gas" starts off: signing a USDC authorisation to a fresh deposit address reads as a drainer to wallet
+  // scanners (Blockaid in MetaMask flags it "High-risk approval"), while a plain send passes. It stays on, locked, when
+  // the wallet has no ETH for the send.
+  const [gaslessChoice, setGaslessChoice] = useState(false)
   if (!route || !addresses) return null
   // Gasless: sign an authorisation instead of a transfer; Hashi's relayer pays the gas (NEAR route, Base USDC).
   const selfSend = swap.selfSend

@@ -59,8 +59,9 @@ export const flow = {
   bchSession: null as null | { id: string; wallet: string; address: string },
   bchPairing: null as null | { id: string; qrUri: string; uri: string },
   payBy: 'wallet' as 'wallet' | 'send',
-  // Gas on us (December): Pay no gas starts switched on wherever it is offered.
-  gasless: true,
+  // Pay no gas starts off: a signed USDC authorisation to a fresh deposit address reads as a drainer to wallet
+  // scanners (Blockaid in MetaMask), while a plain send passes.
+  gasless: false,
   refund: '',
   evm: null as null | { address: Address; chainId: number; name: string },
   evmQr: null as null | string,

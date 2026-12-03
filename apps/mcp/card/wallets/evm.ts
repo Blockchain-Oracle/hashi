@@ -9,6 +9,7 @@ import {
   connect,
   createConfig,
   getAccount,
+  getBalance,
   getTransactionCount,
   http,
   readContract,
@@ -111,6 +112,12 @@ export async function walletSnapshot(chainId: number, token: Address, owner: Add
   return { nonce, balance }
 }
 
+/**
+ * Where Pay no gas runs (Hashi's relayer, lib/relay/policy.ts): the wallet's coin there is read as `gas.<chain>`, so a
+ * wallet that can't pay its own gas gets the switch on and locked, as on hashi.cash.
+ */
+const GAS_CHAINS = ['base'] as const
+
 /** The stablecoins the card's chains carry (Solana's are sent yourself, so never read here). */
 const EVM_STABLES = STABLES.filter((s) => s.chain in CHAINS)
 
@@ -119,17 +126,32 @@ const EVM_STABLES = STABLES.filter((s) => s.chain in CHAINS)
  * batched read per chain). A chain that doesn't answer is left out, never read as zero.
  */
 export async function tokenBalances(owner: Address): Promise<Record<string, string>> {
-  const results = await readContracts(wagmiConfig(), {
-    allowFailure: true,
-    contracts: EVM_STABLES.map((s) => ({
-      chainId: CHAINS[s.chain as keyof typeof CHAINS].id,
-      address: s.address as Address,
-      abi: erc20Abi,
-      functionName: 'balanceOf' as const,
-      args: [owner] as const,
-    })),
-  })
+  const cfg = wagmiConfig()
+  const [results, gas] = await Promise.all([
+    readContracts(cfg, {
+      allowFailure: true,
+      contracts: EVM_STABLES.map((s) => ({
+        chainId: CHAINS[s.chain as keyof typeof CHAINS].id,
+        address: s.address as Address,
+        abi: erc20Abi,
+        functionName: 'balanceOf' as const,
+        args: [owner] as const,
+      })),
+    }),
+    Promise.all(
+      GAS_CHAINS.map((chain) =>
+        getBalance(cfg, { chainId: CHAINS[chain].id, address: owner }).then(
+          (b) => b.value,
+          () => undefined,
+        ),
+      ),
+    ),
+  ])
   const values: Record<string, string> = {}
+  GAS_CHAINS.forEach((chain, i) => {
+    const held = gas[i]
+    if (held !== undefined) values[`gas.${chain}`] = held.toString()
+  })
   results.forEach((r, i) => {
     const s = EVM_STABLES[i]
     if (s && r.status === 'success') values[`${s.symbol}.${s.chain}`] = (r.result as bigint).toString()

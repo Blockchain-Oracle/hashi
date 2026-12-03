@@ -20,7 +20,7 @@ import { COPIED_MS, DOCS_ROUTES } from './config'
 import { errText, openLink, report } from './host'
 import { flipPair, pickAsset } from './pair'
 import { requote } from './quotes'
-import { flow, selectedRoute, session, state, type View } from './state'
+import { flow, needsGasless, selectedRoute, session, state, type View } from './state'
 import {
   acceptNewPrice,
   cancelCurrentSwap,
@@ -109,6 +109,7 @@ const ACTIONS: Record<string, () => unknown> = {
   copyBch: () => copy(flow.bchPairing?.uri, 'bch'),
   copyEvm: () => copy(flow.evmQr ?? undefined, 'evm'),
   gasless: () => {
+    if (needsGasless()) return
     flow.gasless = !flow.gasless
     render()
   },

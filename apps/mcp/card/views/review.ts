@@ -13,7 +13,9 @@ import {
   direction,
   flow,
   gaslessOffered,
+  needsGasless,
   payByNow,
+  payNoGas,
   receiveByNow,
   reviewReady,
   selectedRoute,
@@ -90,11 +92,12 @@ export function renderReview() {
   const pay = assetOf(state.from)
   const selfSend = payByNow() === 'send'
   const offerGasless = gaslessOffered()
-  const gasless = offerGasless && flow.gasless
+  const locked = needsGasless()
+  const gasless = payNoGas()
   const { lands, pays } = sides()
   const fees = (gasless ? route.feeTotalGasless : route.feeTotal) ?? ''
   const gasRow = offerGasless
-    ? `<div class="gas"><dt>Pay no gas<small>You sign; Hashi pays the ${esc(chainName(pay.chain))} gas.</small></dt><dd><button class="toggle" id="gasless" role="switch" aria-checked="${gasless}" aria-label="Pay no gas"><i></i></button></dd></div>`
+    ? `<div class="gas"><dt>Pay no gas<small>${locked ? `You have no ETH on ${esc(chainName(pay.chain))}; you sign, and Hashi pays the gas.` : `You sign; Hashi pays the ${esc(chainName(pay.chain))} gas.`}</small></dt><dd><button class="toggle" id="gasless" role="switch" aria-checked="${gasless}" aria-label="Pay no gas"${locked ? ' disabled' : ''}><i></i></button></dd></div>`
     : ''
   const problem = tokensPaused()
     ? `Swaps into ${state.to} are paused for a moment. Choose BCH, or try again shortly.`

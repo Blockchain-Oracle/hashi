@@ -22,8 +22,8 @@ import {
   destinationAddress,
   direction,
   flow,
-  gaslessOffered,
   payByNow,
+  payNoGas,
   refundAddress,
   reviewReady,
   selectedRoute,
@@ -55,7 +55,7 @@ function startArgs(provider: string, minOut: string) {
   const typed = customBch()
   return {
     ...common,
-    payBy: gaslessOffered() && flow.gasless ? 'gasless' : payBy,
+    payBy: payNoGas() ? 'gasless' : payBy,
     stableAddress: payBy === 'send' ? refundAddress() : (flow.evm?.address ?? ''),
     bchAddress: typed || (flow.dest?.address ?? ''),
     ...(!typed && flow.dest?.token ? { bchToken: flow.dest.token } : {}),

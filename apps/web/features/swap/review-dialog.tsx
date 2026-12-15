@@ -6,8 +6,9 @@ import { type ReactNode, useRef, useState } from 'react'
 import { CopyButton } from '@/components/kit/copy-button'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain, BrandLogo } from '@/components/kit/logos'
+import { Modal, ModalBody, ModalFooter, ModalHeader, ModalPopup } from '@/components/kit/modal'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogDescription, DialogPopup, DialogTitle } from '@/components/ui/dialog'
+import { DialogDescription } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { BCH_ASSETS } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
@@ -127,22 +128,18 @@ export function ReviewDialog({
   const refund = local ? undefined : pair.direction === 'in' ? addresses.stableSide : addresses.bchPlain
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup
-        initialFocus={top}
-        className="max-h-[92dvh] max-sm:rounded-t-[1.75rem] sm:max-w-[30rem] sm:rounded-[1.75rem]"
-      >
-        <div className="flex min-h-0 flex-col overflow-y-auto">
-          <div ref={top} tabIndex={-1} className="px-6 pt-6 outline-none">
-            <DialogTitle className="font-medium text-xl tracking-[-0.03em]">Review swap</DialogTitle>
-            <DialogDescription className="mt-1">
-              {selfSend
-                ? `Nothing moves until you send the ${pay.symbol}. Hashi shows where next.`
-                : 'Nothing moves until you approve in your wallet.'}
-            </DialogDescription>
-          </div>
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalPopup initialFocus={top} className="sm:max-w-[30rem] sm:rounded-[1.75rem]">
+        <ModalHeader title="Review swap">
+          <DialogDescription>
+            {selfSend
+              ? `Nothing moves until you send the ${pay.symbol}. Hashi shows where next.`
+              : 'Nothing moves until you approve in your wallet.'}
+          </DialogDescription>
+        </ModalHeader>
 
-          <div className="mx-6 mt-5 rounded-[1.6rem] bg-muted p-4">
+        <ModalBody className="px-0 pb-0">
+          <div ref={top} tabIndex={-1} className="mx-6 rounded-[1.6rem] bg-muted p-4 outline-none">
             <Leg
               label="You pay"
               amount={formatAmount(route.amountIn, pay.decimals, displayDecimals(pay.symbol))}
@@ -265,9 +262,9 @@ export function ReviewDialog({
             <Icon icon={InformationCircleIcon} className="mt-0.5 shrink-0" />
             {safetyNote(route)}
           </p>
-        </div>
+        </ModalBody>
 
-        <div className="grid grid-cols-[auto_1fr] gap-2 border-border border-t p-4 sm:px-6">
+        <ModalFooter className="grid grid-cols-[auto_1fr] gap-2">
           <Button variant="soft" size="lg" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -275,9 +272,9 @@ export function ReviewDialog({
             {confirming ? <Spinner className="size-4" /> : null}
             {confirming ? 'Starting…' : 'Start swap'}
           </Button>
-        </div>
-      </DialogPopup>
-    </Dialog>
+        </ModalFooter>
+      </ModalPopup>
+    </Modal>
   )
 }
 
@@ -299,8 +296,11 @@ function Leg({
       <AssetOnChain asset={symbol} chain={chain} size={38} />
       <div className="min-w-0 flex-1">
         <p className="label-mono">{label}</p>
-        <p className="truncate text-2xl text-amount">
-          {amount} <span className="font-sans text-base text-muted-foreground tracking-normal">{symbol}</span>
+        <p className="truncate text-2xl text-amount max-[22.5rem]:text-xl">
+          {amount}{' '}
+          <span className="font-sans text-base text-muted-foreground tracking-normal max-[22.5rem]:text-sm">
+            {symbol}
+          </span>
         </p>
       </div>
       <div className="text-right text-muted-foreground text-xs">

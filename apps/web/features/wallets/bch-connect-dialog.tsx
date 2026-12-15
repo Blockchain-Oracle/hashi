@@ -1,32 +1,24 @@
 'use client'
 
-import { Copy01Icon, Link04Icon, QrCodeIcon, Refresh01Icon } from '@hugeicons/core-free-icons'
+import { Copy01Icon, Link04Icon, Refresh01Icon } from '@hugeicons/core-free-icons'
 import { AlphanumericQRCode, type UseWizardConnectResult } from '@wizardconnect/react'
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { ChainLogo } from '@/components/kit/logos'
+import { Modal, ModalPopup } from '@/components/kit/modal'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogDescription, DialogPopup, DialogTitle } from '@/components/ui/dialog'
+import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { toastManager } from '@/components/ui/toast'
-import { cn } from '@/lib/utils'
-
-/**
- * Wallets that speak WizardConnect today (Riften Labs' wallet table and each wallet's own release notes, read
- * 2026-11-16). Icons are the ones each wallet's website serves.
- */
-const WALLETS = [
-  { name: 'Selene', icon: '/wallets/selene.png', where: 'iPhone, Android' },
-  { name: 'Paytaca', icon: '/wallets/paytaca.png', where: 'Phones, browser' },
-  { name: 'Cashonize', icon: '/wallets/cashonize.png', where: 'Web, desktop' },
-  { name: 'Electron Cash', icon: '/wallets/electron-cash.png', where: 'Desktop plugin' },
-] as const
+import { useIsPhone } from '@/lib/phone'
+import { BchConnectPhone } from './bch-connect-phone'
+import { BCH_WALLETS } from './bch-wallet-list'
 
 /**
  * Connect a Bitcoin Cash wallet over WizardConnect. On a computer: scan the code with a phone wallet (the steps
  * sit beside the code). On a phone: open the wallet app straight from the `wiz:` link,
- * or show the code to scan from another device. A wallet that answers but asks its person first (Selene) gets
+ * or show the code to scan from another device (bch-connect-phone.tsx). A wallet that answers but asks its person first (Selene) gets
  * "Approve Hashi in Selene" in place of the code. The dialog closes itself once the wallet has shared its keys.
  */
 export function BchConnectDialog({
@@ -47,8 +39,8 @@ export function BchConnectDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const phone = useIsPhone()
   const [copied, setCopied] = useState(false)
-  const [showQr, setShowQr] = useState(false)
   const started = useRef(false)
   const clearing = useRef(false)
   const wasOpenWhileConnecting = useRef(false)
@@ -125,7 +117,7 @@ export function BchConnectDialog({
   const walletName = wc.walletName ?? 'your wallet'
   // The wallet answered but asks its person first (Selene): the code has done its job, so say what is left to do.
   const waitingForApproval = (
-    <div className="flex size-[15.5rem] flex-col items-center justify-center gap-3 rounded-3xl bg-muted p-6 text-center max-sm:w-full">
+    <div className="flex size-[15.5rem] flex-col items-center justify-center gap-3 rounded-3xl bg-muted p-6 text-center max-sm:h-auto max-sm:w-full max-sm:py-10">
       {unreadableKeys ? null : <Spinner className="size-6 text-muted-foreground" />}
       <p className="font-medium text-base leading-snug">
         {unreadableKeys ? `Hashi can’t read the keys ${walletName} shared` : `Approve Hashi in ${walletName}`}
@@ -167,127 +159,113 @@ export function BchConnectDialog({
   )
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-sm:rounded-t-[1.75rem] sm:max-w-[46rem] sm:rounded-[2rem]">
-        <div className="grid gap-8 p-6 pt-7 sm:grid-cols-[1fr_auto] sm:p-9">
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-3">
-              <span className="flex items-center gap-2">
-                <ChainLogo chain="bch" size={22} />
-                <span className="label-mono">WizardConnect</span>
-              </span>
-              <DialogTitle className="font-medium text-[1.75rem] leading-[1.1] tracking-[-0.04em]">
-                Connect a Bitcoin Cash wallet
-              </DialogTitle>
-              <DialogDescription>
-                Your wallet holds the keys and approves every transaction. Hashi never holds your coins.
-              </DialogDescription>
-            </div>
-
-            <ol className="flex flex-col gap-3 text-[0.9375rem]">
-              {[
-                { id: 'open', text: 'Open your Bitcoin Cash wallet' },
-                {
-                  id: 'scan',
-                  text: (
-                    <>
-                      <span className="max-sm:hidden">Scan this code, or paste the link</span>
-                      <span className="sm:hidden">Tap “Open wallet app”, or paste the link</span>
-                    </>
-                  ),
-                },
-                { id: 'approve', text: 'Approve Hashi in the wallet' },
-              ].map((step, i) => (
-                <li key={step.id} className="flex items-center gap-3">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs">
-                    {i + 1}
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalPopup className="sm:max-w-[46rem] sm:rounded-[2rem]">
+        {phone ? (
+          <BchConnectPhone
+            uri={ready ? wc.uri : null}
+            code={qr}
+            approval={approving ? waitingForApproval : undefined}
+            error={wc.error}
+            copied={copied}
+            restarting={restarting}
+            onCopy={copy}
+            onRetry={() => void retry()}
+          />
+        ) : (
+          <>
+            <div className="grid min-h-0 grid-cols-[1fr_auto] gap-8 overflow-y-auto overscroll-contain p-9">
+              <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-3">
+                  <span className="flex items-center gap-2">
+                    <ChainLogo chain="bch" size={22} />
+                    <span className="label-mono">WizardConnect</span>
                   </span>
-                  {step.text}
-                </li>
-              ))}
-            </ol>
-
-            <div className="grid grid-cols-2 gap-2">
-              {WALLETS.map((w) => (
-                <div key={w.name} className="flex items-center gap-2.5 rounded-2xl bg-muted p-2.5">
-                  <Image src={w.icon} alt="" width={32} height={32} className="rounded-[0.6rem] bg-white" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-sm leading-tight">{w.name}</span>
-                    <span className="block truncate text-muted-foreground text-xs">{w.where}</span>
-                  </span>
+                  <DialogTitle className="font-medium text-[1.75rem] leading-[1.1] tracking-[-0.04em]">
+                    Connect a Bitcoin Cash wallet
+                  </DialogTitle>
+                  <DialogDescription>
+                    Your wallet holds the keys and approves every transaction. Hashi never holds your coins.
+                  </DialogDescription>
                 </div>
-              ))}
+
+                <ol className="flex flex-col gap-3 text-[0.9375rem]">
+                  {[
+                    { id: 'open', text: 'Open your Bitcoin Cash wallet' },
+                    { id: 'scan', text: 'Scan this code, or paste the link' },
+                    { id: 'approve', text: 'Approve Hashi in the wallet' },
+                  ].map((step, i) => (
+                    <li key={step.id} className="flex items-center gap-3">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs">
+                        {i + 1}
+                      </span>
+                      {step.text}
+                    </li>
+                  ))}
+                </ol>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {BCH_WALLETS.map((w) => (
+                    <div key={w.name} className="flex items-center gap-2.5 rounded-2xl bg-muted p-2.5">
+                      <Image
+                        src={w.icon}
+                        alt=""
+                        width={32}
+                        height={32}
+                        className="rounded-[0.6rem] bg-white"
+                      />
+                      <span className="min-w-0">
+                        <span className="block font-medium text-sm leading-tight">{w.name}</span>
+                        <span className="block truncate text-muted-foreground text-xs">{w.where}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>{qr}</div>
             </div>
-          </div>
 
-          <div className="max-sm:hidden">{qr}</div>
-
-          <div className="flex flex-col gap-2 sm:hidden">
-            {approving ? (
-              <>
-                {waitingForApproval}
-                <Button variant="soft" size="lg" disabled={restarting} onClick={() => void retry()}>
-                  <Icon icon={Refresh01Icon} />
-                  Start over with a new code
-                </Button>
-              </>
-            ) : wc.error ? (
-              <Button size="xl" onClick={() => void retry()}>
-                <Icon icon={Refresh01Icon} />
-                Try again
-              </Button>
-            ) : (
-              <Button
-                size="xl"
-                disabled={!ready}
-                nativeButton={false}
-                render={<a href={wc.uri ?? undefined} />}
-              >
-                <Icon icon={Link04Icon} />
-                Open wallet app
-              </Button>
-            )}
-            <div className={cn('grid grid-cols-2 gap-2', approving && 'hidden')}>
-              <Button variant="soft" size="lg" disabled={!ready} onClick={copy}>
-                <Icon icon={Copy01Icon} />
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
-              <Button variant="soft" size="lg" disabled={!ready} onClick={() => setShowQr((v) => !v)}>
-                <Icon icon={QrCodeIcon} />
-                {showQr ? 'Hide code' : 'Show code'}
-              </Button>
-            </div>
-            <div className={cn('pt-4', (!showQr || approving) && 'hidden')}>{qr}</div>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 border-border border-t px-6 py-4 max-sm:hidden sm:px-9">
-          <p className="text-muted-foreground text-xs">
-            HD wallets only. The session stays until you disconnect.
-          </p>
-          <div className="flex gap-2">
-            {approving ? (
-              <Button variant="soft" size="sm" disabled={restarting} onClick={() => void retry()}>
-                <Icon icon={Refresh01Icon} />
-                Start over with a new code
-              </Button>
-            ) : (
-              <>
-                {wc.error ? (
-                  <Button variant="soft" size="sm" onClick={() => void retry()}>
+            <div className="flex items-center justify-between gap-3 border-border border-t px-9 py-4">
+              <p className="text-muted-foreground text-xs">
+                HD wallets only. The session stays until you disconnect.
+              </p>
+              <div className="flex gap-2">
+                {approving ? (
+                  <Button variant="soft" size="sm" disabled={restarting} onClick={() => void retry()}>
                     <Icon icon={Refresh01Icon} />
-                    Try again
+                    Start over with a new code
                   </Button>
-                ) : null}
-                <Button variant="ghost" size="sm" disabled={!ready} onClick={copy}>
-                  <Icon icon={Copy01Icon} />
-                  {copied ? 'Copied' : 'Copy link'}
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      </DialogPopup>
-    </Dialog>
+                ) : (
+                  <>
+                    {wc.error ? (
+                      <Button variant="soft" size="sm" onClick={() => void retry()}>
+                        <Icon icon={Refresh01Icon} />
+                        Try again
+                      </Button>
+                    ) : null}
+                    {/* A tablet, or a phone held sideways: the wallet is probably on this same screen. */}
+                    <Button
+                      size="sm"
+                      className="hidden pointer-coarse:inline-flex"
+                      disabled={!ready}
+                      nativeButton={false}
+                      render={<a href={wc.uri ?? undefined} />}
+                    >
+                      <Icon icon={Link04Icon} />
+                      Open wallet app
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={!ready} onClick={copy}>
+                      <Icon icon={Copy01Icon} />
+                      {copied ? 'Copied' : 'Copy link'}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </ModalPopup>
+    </Modal>
   )
 }

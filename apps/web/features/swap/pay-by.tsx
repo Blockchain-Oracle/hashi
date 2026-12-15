@@ -118,7 +118,7 @@ function Field({
         spellCheck={false}
         autoComplete="off"
         className={cn(
-          'h-11 w-full rounded-xl bg-card px-3 font-mono text-sm outline-none ring-1 ring-border focus:shadow-[inset_0_0_0_1.5px_var(--ring)]',
+          'h-11 w-full rounded-xl bg-card px-3 font-mono text-sm outline-none ring-1 ring-border pointer-coarse:text-base focus:shadow-[inset_0_0_0_1.5px_var(--ring)]',
           error && 'shadow-[inset_0_0_0_1.5px_var(--destructive)]',
         )}
       />

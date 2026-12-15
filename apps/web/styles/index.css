@@ -288,6 +288,17 @@
 }
 
 /* Candy fills: glossy two-stop gradients for chain, asset and state tiles. */
+/* A small control's touch area: 10px more above and below it on a touch screen, nothing moves on screen. */
+@utility thumb-area {
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -0.625rem -0.125rem;
+    }
+  }
+}
 @utility candy-violet {
   background-image: linear-gradient(225deg, var(--candy-violet-from), var(--candy-violet-to));
 }

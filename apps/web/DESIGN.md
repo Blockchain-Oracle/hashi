@@ -55,6 +55,16 @@ A bridge for dollars between chains and Bitcoin Cash: "vermilion bridge". Cream 
 | Wallet marks                                                                                                                                                       | Each wallet's own site icon (Selene, Paytaca, Cashonize, Electron Cash)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `public/wallets/*`                       |
 | Hand-built glue (no candidate)                                                                                                                                     | candy tile, status pill, glow, float, Hashi mark, two-chain step timeline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `components/kit/*`                       |
 
+## Windows
+
+Every window is a `Modal` (`components/kit/modal.tsx`): a dialog on a computer, a drawer from the bottom edge on a phone (under 640px). Never a `Dialog` or `Drawer` directly.
+
+- `ModalHeader` (title, close, an optional way back) and `ModalFooter` (the action) stay in view; `ModalBody` scrolls between them and fades at its edges, so no window can be cut off by a short screen.
+- A drawer closes by a swipe down, a tap outside, or its close button, and leaves a strip of the page above it.
+- A button's own panel (settings, wallets, service status, filters) is a `Panel` (`components/kit/panel.tsx`): a floating box on a computer, the same drawer on a phone. One-line tips stay popovers everywhere.
+- On a phone, one thing per screen: a QR code has a screen to itself.
+- On a touch screen, text boxes are 16px or more (an iPhone zooms the page into anything smaller), and small controls carry `thumb-area`.
+
 Vendored registry files keep their upstream shape; Biome relaxes four rules for `components/ui/**` only (see `biome.json`).
 
 ## Banned

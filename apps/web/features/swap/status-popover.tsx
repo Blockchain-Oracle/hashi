@@ -2,7 +2,8 @@
 
 import { memo, type ReactNode } from 'react'
 import { BrandLogo, ChainLogo } from '@/components/kit/logos'
-import { Popover, PopoverPopup, PopoverTrigger } from '@/components/ui/popover'
+import { Panel } from '@/components/kit/panel'
+import { PopoverTrigger } from '@/components/ui/popover'
 import { type Health, useProviderHealth } from '@/features/routes/use-provider-health'
 import { BCH_ASSETS } from '@/lib/constants/assets'
 import { formatAmount } from '@/lib/format'
@@ -28,52 +29,57 @@ export const StatusPopover = memo(function StatusPopover() {
   const bchUsd = near.data?.find((t) => t.symbol === 'BCH')?.price
 
   return (
-    <Popover>
-      <PopoverTrigger
-        className="flex h-8 items-center gap-2 rounded-full px-3 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
-        aria-label={`Services: ${WORD[overall]}`}
-      >
-        <span className={cn('relative size-2 rounded-full', DOT[overall])}>
-          {overall === 'up' ? (
-            <span className="absolute inset-0 animate-ping rounded-full bg-(--success) opacity-40 motion-reduce:hidden" />
-          ) : null}
-        </span>
-        {WORD[overall]}
-      </PopoverTrigger>
-      <PopoverPopup align="start" className="w-[min(21rem,calc(100vw-2rem))]">
-        <div className="flex flex-col gap-1 p-1">
-          <p className="label-mono px-2 pb-2">/ Services, checked live</p>
-          <Row
-            logo={<BrandLogo brand="near" size={26} />}
-            name="NEAR Intents"
-            health={state.near}
-            detail={bchUsd ? `BCH at $${bchUsd.toFixed(2)}` : 'Quotes and deposits'}
-          />
-          <Row
-            logo={<BrandLogo brand="thorchain" size={26} />}
-            name="THORChain"
-            health={state.thorchain}
-            detail={halted.length ? `Paused on ${halted.join(', ')}` : 'All Hashi chains open'}
-          />
-          <Row
-            logo={<BrandLogo brand="cauldron" size={26} />}
-            name="Cauldron Router"
-            health={state.cauldron}
-            detail={
-              router.data
-                ? `1 PUSD = ${formatAmount(router.data.sats, BCH_ASSETS.BCH.decimals, 8)} BCH · ${router.data.ms} ms`
-                : 'PUSD and MUSD trades'
-            }
-          />
-          <Row
-            logo={<ChainLogo chain="bch" size={26} />}
-            name="Bitcoin Cash network"
-            health={state.electrum}
-            detail={electrum.data ? `Block ${electrum.data.height.toLocaleString('en-US')}` : 'Electrum'}
-          />
-        </div>
-      </PopoverPopup>
-    </Popover>
+    <Panel
+      title="Services, checked live"
+      align="start"
+      className="w-[min(21rem,calc(100vw-2rem))]"
+      bodyClassName="px-3"
+      trigger={
+        <PopoverTrigger
+          className="flex h-8 items-center gap-2 rounded-full px-3 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+          aria-label={`Services: ${WORD[overall]}`}
+        >
+          <span className={cn('relative size-2 rounded-full', DOT[overall])}>
+            {overall === 'up' ? (
+              <span className="absolute inset-0 animate-ping rounded-full bg-(--success) opacity-40 motion-reduce:hidden" />
+            ) : null}
+          </span>
+          {WORD[overall]}
+        </PopoverTrigger>
+      }
+    >
+      <div className="flex flex-col gap-1 p-1">
+        <p className="label-mono px-2 pb-2 max-sm:hidden">/ Services, checked live</p>
+        <Row
+          logo={<BrandLogo brand="near" size={26} />}
+          name="NEAR Intents"
+          health={state.near}
+          detail={bchUsd ? `BCH at $${bchUsd.toFixed(2)}` : 'Quotes and deposits'}
+        />
+        <Row
+          logo={<BrandLogo brand="thorchain" size={26} />}
+          name="THORChain"
+          health={state.thorchain}
+          detail={halted.length ? `Paused on ${halted.join(', ')}` : 'All Hashi chains open'}
+        />
+        <Row
+          logo={<BrandLogo brand="cauldron" size={26} />}
+          name="Cauldron Router"
+          health={state.cauldron}
+          detail={
+            router.data
+              ? `1 PUSD = ${formatAmount(router.data.sats, BCH_ASSETS.BCH.decimals, 8)} BCH · ${router.data.ms} ms`
+              : 'PUSD and MUSD trades'
+          }
+        />
+        <Row
+          logo={<ChainLogo chain="bch" size={26} />}
+          name="Bitcoin Cash network"
+          health={state.electrum}
+          detail={electrum.data ? `Block ${electrum.data.height.toLocaleString('en-US')}` : 'Electrum'}
+        />
+      </div>
+    </Panel>
   )
 })
 

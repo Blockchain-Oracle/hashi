@@ -229,7 +229,7 @@ function Destination({ swap }: { swap: ReturnType<typeof useSwap> }) {
       <button
         type="button"
         onClick={bch.openConnect}
-        className={cn(chip, 'bg-card font-sans font-medium shadow-card')}
+        className={cn(chip, 'thumb-area bg-card font-sans font-medium shadow-card')}
       >
         Connect BCH wallet
       </button>

@@ -137,10 +137,10 @@ function Field({
  * from NEAR's own program as an inner token transfer, which some exchanges miss, so there a wallet is advised.
  */
 export function PayBy({ swap }: { swap: Swap }) {
-  const { state, dispatch, pair, selfSend, toAddress, refundCheck, recipient, stableAddress } = swap
+  const { state, dispatch, pair, selfSend, toAddress, refundCheck, recipient, outsideAddress } = swap
   if (pair.direction === 'local') return null
-  const chain = CHAINS[pair.stable.chain]
-  const symbol = pair.stable.symbol
+  const chain = CHAINS[pair.coin.chain]
+  const symbol = pair.coin.symbol
   const solana = chain.kind === 'solana'
 
   if (pair.direction === 'in') {
@@ -164,7 +164,7 @@ export function PayBy({ swap }: { swap: Swap }) {
                 ? `If the swap can't go through, NEAR Intents sends the ${symbol} back here. On Solana it comes from NEAR's own program, which some exchanges don't credit: use a wallet you own.`
                 : `If the swap can't go through, NEAR Intents sends the ${symbol} back here as a normal transfer. Your exchange's ${symbol} deposit address on ${chain.name} works, or any wallet. A refund under the exchange's minimum deposit may not be credited.`
             }
-            value={state.refundTo || stableAddress || ''}
+            value={state.refundTo || outsideAddress || ''}
             placeholder={solana ? 'Your Solana wallet address' : '0x… wallet or exchange deposit'}
             error={refundCheck && !refundCheck.ok ? refundCheck.error : undefined}
             onChange={(value) => dispatch({ type: 'refundTo', value })}

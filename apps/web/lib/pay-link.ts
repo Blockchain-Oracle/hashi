@@ -1,5 +1,5 @@
 import { formatUnits } from 'viem'
-import type { StableAsset } from '@/lib/constants/assets'
+import type { OutsideCoin } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 
 /**
@@ -8,11 +8,11 @@ import { CHAINS } from '@/lib/constants/chains'
  * wallet that reads it cannot pick the wrong network or coin; Solana uses a Solana Pay transfer request. A plain
  * address is the fallback for a chain with neither.
  */
-export function paymentLink(stable: StableAsset, to: string, amount: bigint): string {
-  const chain = CHAINS[stable.chain]
+export function paymentLink(coin: OutsideCoin, to: string, amount: bigint): string {
+  const chain = CHAINS[coin.chain]
   if (chain.kind === 'evm' && chain.evmChainId)
-    return `ethereum:${stable.address}@${chain.evmChainId}/transfer?address=${to}&uint256=${amount}`
+    return `ethereum:${coin.address}@${chain.evmChainId}/transfer?address=${to}&uint256=${amount}`
   if (chain.kind === 'solana')
-    return `solana:${to}?amount=${formatUnits(amount, stable.decimals)}&spl-token=${stable.address}`
+    return `solana:${to}?amount=${formatUnits(amount, coin.decimals)}&spl-token=${coin.address}`
   return to
 }

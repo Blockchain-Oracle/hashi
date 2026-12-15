@@ -9,7 +9,7 @@ import { Icon } from '@/components/kit/icon'
 import { AssetOnChain } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
 import { Iphone } from '@/components/ui/iphone'
-import { type BchAssetId, STABLES, type StableSymbol } from '@/lib/constants/assets'
+import { type BchAssetId, OUTSIDE_COINS, type OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId, type ExternalChainId } from '@/lib/constants/chains'
 import { PROVIDERS } from '@/lib/engine/types'
 import type { LandingStats } from '@/lib/landing/stats'
@@ -31,7 +31,7 @@ const usd = (n: number, digits = 2) =>
 
 interface FanCard {
   key: string
-  asset: StableSymbol | BchAssetId
+  asset: OutsideSymbol | BchAssetId
   chain: ChainId
   title: string
   sub: string
@@ -48,8 +48,8 @@ interface FanCard {
  * How many routes start from a stablecoin right now: NEAR Intents always, THORChain when it has a pool for the asset
  * and has not paused that chain (read live with the page).
  */
-function routesFrom(data: LandingStats, symbol: StableSymbol, chain: ExternalChainId) {
-  const asset = STABLES.find((s) => s.symbol === symbol && s.chain === chain)
+function routesFrom(data: LandingStats, symbol: OutsideSymbol, chain: ExternalChainId) {
+  const asset = OUTSIDE_COINS.find((s) => s.symbol === symbol && s.chain === chain)
   const code = CHAINS[chain].thorchainChain
   if (!asset?.thorchainAsset || !code) return { value: '1 route', meta: 'NEAR Intents' }
   const paused = data.status.thorchainPaused

@@ -2,7 +2,7 @@ import 'server-only'
 import { cashAddressToLockingBytecode, decodeTransaction, hexToBin } from '@bitauth/libauth'
 import { z } from 'zod'
 import { addressHistory, rawTransaction } from '@/lib/bch/electrum'
-import { BCH_ASSETS, type BchAssetId, NEAR_BCH_ASSET_ID, STABLES } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, NEAR_BCH_ASSET_ID, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import { nearIntentsUrl, txUrl } from '@/lib/constants/explorers'
 import { serverEnv } from '@/lib/env.server'
@@ -89,8 +89,8 @@ function side(assetId: string, reported: string, usd?: string | null): Side | un
   const value = amount && usd ? Number(usd) : undefined
   const base = value !== undefined && Number.isFinite(value) && value > 0 ? { usd: value } : {}
   if (assetId === NEAR_BCH_ASSET_ID) return { amount, asset: 'BCH', chain: 'bch', ...base }
-  const stable = STABLES.find((s) => s.nearAssetId === assetId)
-  return stable ? { amount, asset: stable.symbol, chain: stable.chain, ...base } : undefined
+  const coin = OUTSIDE_COINS.find((s) => s.nearAssetId === assetId)
+  return coin ? { amount, asset: coin.symbol, chain: coin.chain, ...base } : undefined
 }
 
 function status(near: string): Crossing['status'] {

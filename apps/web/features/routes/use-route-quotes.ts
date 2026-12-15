@@ -32,7 +32,7 @@ export function useDebounced<T>(value: T, delay = AMOUNT_DEBOUNCE_MS): T {
 function pairKey(pair: Pair) {
   return isLocal(pair)
     ? ([pair.direction, 'bch', pair.from, pair.to] as const)
-    : ([pair.direction, pair.stable.chain, pair.stable.symbol, pair.bchAsset] as const)
+    : ([pair.direction, pair.coin.chain, pair.coin.symbol, pair.bchAsset] as const)
 }
 
 export function routeKey(provider: RouteVia, req: QuoteRequest) {

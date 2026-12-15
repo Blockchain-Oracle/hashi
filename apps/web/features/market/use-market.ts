@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { type Config, getGasPrice } from '@wagmi/core'
 import { useMemo } from 'react'
-import type { StableAsset } from '@/lib/constants/assets'
+import type { OutsideCoin } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { SOLANA_SIGNATURE_LAMPORTS, SPL_TOKEN_ACCOUNT_BYTES } from '@/lib/constants/fees'
 import { GAS_PRICE_STALE_MS, PRICE_STALE_MS } from '@/lib/constants/limits'
@@ -48,10 +48,10 @@ const EVM_DECIMALS = 18
  * gas price on EVM chains; the signature fee plus the deposit address's token-account rent on Solana.
  */
 export function useDepositFees(
-  stable: StableAsset | undefined,
+  coin: OutsideCoin | undefined,
   prices: UsdPrices | undefined,
 ): Partial<Record<ProviderId, DepositFee>> {
-  const chain = stable ? CHAINS[stable.chain] : undefined
+  const chain = coin ? CHAINS[coin.chain] : undefined
   const evmChainId = chain && 'evmChainId' in chain ? chain.evmChainId : undefined
 
   const gasPrice = useQuery({
@@ -64,12 +64,12 @@ export function useDepositFees(
   const rent = useQuery({
     queryKey: ['solana', 'rent', SPL_TOKEN_ACCOUNT_BYTES],
     queryFn: ({ signal }) => getRentExemption(SPL_TOKEN_ACCOUNT_BYTES, signal),
-    enabled: stable?.chain === 'solana',
+    enabled: coin?.chain === 'solana',
     staleTime: Number.POSITIVE_INFINITY,
   })
 
   return useMemo(() => {
-    if (!stable || !chain) return {}
+    if (!coin || !chain) return {}
     const nativeUsd = prices?.[chain.nativeSymbol]
     const fees: Partial<Record<ProviderId, DepositFee>> = {}
     if (chain.kind === 'solana') {
@@ -85,7 +85,7 @@ export function useDepositFees(
     }
     if (gasPrice.data === undefined) return fees
     for (const provider of ['near', 'thorchain'] as const) {
-      const gas = depositGas(provider, stable)
+      const gas = depositGas(provider, coin)
       if (gas === undefined) continue
       const native = gas * gasPrice.data
       fees[provider] = {
@@ -96,5 +96,5 @@ export function useDepositFees(
       }
     }
     return fees
-  }, [stable, chain, prices, gasPrice.data, rent.data])
+  }, [coin, chain, prices, gasPrice.data, rent.data])
 }

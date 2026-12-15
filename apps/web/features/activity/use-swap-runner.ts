@@ -458,7 +458,7 @@ export function useSwapRunner(id: string) {
     finish: () => finish(),
     acceptNewPrice,
     bchConnected: Boolean(bch),
-    stableConnected: Boolean(
+    outsideConnected: Boolean(
       record?.stable && (record.stable.chain === 'solana' ? evm.solanaAddress : evm.evmAddress),
     ),
   }

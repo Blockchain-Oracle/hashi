@@ -13,7 +13,7 @@ import {
 } from '@web3icons/react'
 import Image from 'next/image'
 import type { ComponentType } from 'react'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import type { ChainId } from '@/lib/constants/chains'
 import { cn } from '@/lib/utils'
 
@@ -44,7 +44,7 @@ const CHAIN_LOGO: Record<ChainId, Svg | string> = {
   solana: '/logos/solana.svg',
 }
 
-const SVG_ASSET: Partial<Record<StableSymbol | BchAssetId, Svg>> = {
+const SVG_ASSET: Partial<Record<OutsideSymbol | BchAssetId, Svg>> = {
   USDC: TokenUSDC,
   USDT: TokenUSDT,
   BCH: TokenBCH,
@@ -84,7 +84,7 @@ export function AssetLogo({
   size = 32,
   className,
 }: {
-  asset: StableSymbol | BchAssetId
+  asset: OutsideSymbol | BchAssetId
   size?: number
   className?: string
 }) {
@@ -106,7 +106,7 @@ export function AssetOnChain({
   size = 32,
   className,
 }: {
-  asset: StableSymbol | BchAssetId
+  asset: OutsideSymbol | BchAssetId
   chain: ChainId
   size?: number
   className?: string

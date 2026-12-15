@@ -6,10 +6,10 @@ import type { ExternalChainId } from './chains'
  * provider lists the asset; whether the provider is open right now is checked live, never assumed.
  */
 
-export type StableSymbol = 'USDC' | 'USDT'
+export type OutsideSymbol = 'USDC' | 'USDT'
 
-export interface StableAsset {
-  symbol: StableSymbol
+export interface OutsideCoin {
+  symbol: OutsideSymbol
   chain: ExternalChainId
   /** ERC-20 contract or SPL mint. */
   address: string
@@ -24,7 +24,7 @@ export interface StableAsset {
   gas: { transfer: bigint; approve: bigint } | null
 }
 
-export const STABLES: readonly StableAsset[] = [
+export const OUTSIDE_COINS: readonly OutsideCoin[] = [
   {
     symbol: 'USDC',
     chain: 'base',

@@ -5,7 +5,7 @@ import { type Config, getBalance, readContracts } from '@wagmi/core'
 import { useMemo } from 'react'
 import { type Address, erc20Abi } from 'viem'
 import { totals } from '@/lib/bch/funding'
-import { BCH_ASSETS, type BchAssetId, STABLES, type StableAsset } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideCoin } from '@/lib/constants/assets'
 import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import { BALANCE_REFETCH_MS } from '@/lib/constants/limits'
 import { wagmiAdapter } from '@/lib/evm/appkit'
@@ -16,8 +16,8 @@ import { useEvmWallet } from './evm-wallet'
 /** `USDC.base`, `USDT.ethereum`, … for a stablecoin elsewhere; `PUSD`, `MUSD`, `BCH` on Bitcoin Cash. */
 export type AssetKey = string
 
-export function stableKey(stable: Pick<StableAsset, 'symbol' | 'chain'>): AssetKey {
-  return `${stable.symbol}.${stable.chain}`
+export function coinKey(coin: Pick<OutsideCoin, 'symbol' | 'chain'>): AssetKey {
+  return `${coin.symbol}.${coin.chain}`
 }
 
 export interface Balances {
@@ -27,8 +27,8 @@ export interface Balances {
   native: ReadonlyMap<ChainId, bigint>
 }
 
-const EVM_STABLES = STABLES.filter((s) => CHAINS[s.chain].kind === 'evm')
-const SOLANA_STABLES = STABLES.filter((s) => s.chain === 'solana')
+const EVM_COINS = OUTSIDE_COINS.filter((s) => CHAINS[s.chain].kind === 'evm')
+const SOLANA_COINS = OUTSIDE_COINS.filter((s) => s.chain === 'solana')
 const EVM_CHAIN_IDS = EXTERNAL_CHAIN_IDS.filter((id) => CHAINS[id].kind === 'evm')
 
 function evmChainId(chain: ChainId): number {
@@ -53,7 +53,7 @@ export function useBalances(): Balances {
       const [tokens, natives] = await Promise.all([
         readContracts(config, {
           allowFailure: true,
-          contracts: EVM_STABLES.map((s) => ({
+          contracts: EVM_COINS.map((s) => ({
             chainId: evmChainId(s.chain),
             address: s.address as Address,
             abi: erc20Abi,
@@ -67,8 +67,8 @@ export function useBalances(): Balances {
       ])
       const assets = new Map<AssetKey, bigint>()
       tokens.forEach((r, i) => {
-        const s = EVM_STABLES[i]
-        if (s && r.status === 'success') assets.set(stableKey(s), r.result as bigint)
+        const s = EVM_COINS[i]
+        if (s && r.status === 'success') assets.set(coinKey(s), r.result as bigint)
       })
       const native = new Map<ChainId, bigint>()
       natives.forEach((r, i) => {
@@ -86,13 +86,13 @@ export function useBalances(): Balances {
     queryFn: async ({ signal }) => {
       const owner = solanaAddress as string
       const [tokens, lamports] = await Promise.all([
-        Promise.allSettled(SOLANA_STABLES.map((s) => getSplBalance(owner, s.address, signal))),
+        Promise.allSettled(SOLANA_COINS.map((s) => getSplBalance(owner, s.address, signal))),
         getLamports(owner, signal),
       ])
       const assets = new Map<AssetKey, bigint>()
       tokens.forEach((r, i) => {
-        const s = SOLANA_STABLES[i]
-        if (s && r.status === 'fulfilled') assets.set(stableKey(s), r.value)
+        const s = SOLANA_COINS[i]
+        if (s && r.status === 'fulfilled') assets.set(coinKey(s), r.value)
       })
       return { assets, native: new Map<ChainId, bigint>([['solana', lamports]]) }
     },

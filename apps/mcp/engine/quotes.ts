@@ -1,7 +1,7 @@
 // Quotes for the card from Hashi's own engine (apps/web/lib), run on the server: the same routes, ranking, fee
 // lines, approval counts and number formats hashi.cash shows. Bundled for Node by build.mjs.
 
-import { BCH_ASSETS, type BchAssetId, STABLES, type StableAsset } from '../../web/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideCoin } from '../../web/lib/constants/assets'
 import { CHAINS } from '../../web/lib/constants/chains'
 import { depositGas, routeCosts } from '../../web/lib/engine/costs'
 import { quoteRoute } from '../../web/lib/engine/quote'
@@ -18,7 +18,7 @@ import { contractsReady, relayerFunded, sponsorFunded, usdPrices } from './site'
 const FLOOR_MARGIN_BPS = 50n
 const reviewFloor = (minimum: bigint) => (minimum * (10_000n - FLOOR_MARGIN_BPS)) / 10_000n
 
-export const STABLE_IDS = STABLES.map((s) => `${s.symbol}.${s.chain}`)
+export const STABLE_IDS = OUTSIDE_COINS.map((s) => `${s.symbol}.${s.chain}`)
 export const BCH_IDS = Object.keys(BCH_ASSETS) as BchAssetId[]
 
 export interface CardRoute {
@@ -80,8 +80,8 @@ export interface CardQuote {
   quotedAt: number
 }
 
-function findStable(id: string): StableAsset {
-  const stable = STABLES.find((s) => `${s.symbol}.${s.chain}` === id)
+function findStable(id: string): OutsideCoin {
+  const stable = OUTSIDE_COINS.find((s) => `${s.symbol}.${s.chain}` === id)
   if (!stable) throw new Error(`Hashi doesn't take ${id}`)
   return stable
 }
@@ -158,7 +158,7 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
     direction === 'out' ? sponsorFunded() : false,
   ])
   const req = {
-    pair: { direction, stable, bchAsset },
+    pair: { direction, coin: stable, bchAsset },
     amount: toBase(amount, pay.decimals),
     slippageBps: 100,
     swapContract: contracts,

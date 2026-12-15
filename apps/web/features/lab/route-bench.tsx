@@ -6,7 +6,7 @@ import { parseUnits } from 'viem'
 import { Icon } from '@/components/kit/icon'
 import { AssetLogo, AssetOnChain } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
-import { BCH_ASSETS, type BchAssetId, STABLES } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import { rankRoutes } from '@/lib/engine/rank'
@@ -28,27 +28,26 @@ function toBase(text: string, decimals: number): bigint {
 /** Every live route for one pair and amount, priced end to end by the real engine. Prices only; nothing moves. */
 export function RouteBench() {
   const [direction, setDirection] = useState<BridgeDirection>('in')
-  const [stableIndex, setStableIndex] = useState(0)
+  const [coinIndex, setCoinIndex] = useState(0)
   const [bchAsset, setBchAsset] = useState<BchAssetId>('PUSD')
   const [text, setText] = useState('10')
   const debounced = useDebounced(text)
 
-  const stable = STABLES[stableIndex] ?? STABLES[0]
-  const payDecimals = direction === 'in' ? (stable?.decimals ?? 6) : BCH_ASSETS[bchAsset].decimals
+  const coin = OUTSIDE_COINS[coinIndex] ?? OUTSIDE_COINS[0]
+  const payDecimals = direction === 'in' ? (coin?.decimals ?? 6) : BCH_ASSETS[bchAsset].decimals
   const amount = toBase(debounced, payDecimals)
 
   // The bench prices bridged pairs only; swaps that stay on Bitcoin Cash are priced on /swap.
   const req = useMemo<QuoteRequest<BridgePair> | null>(
-    () =>
-      stable ? { pair: { direction, stable, bchAsset }, amount, slippageBps: DEFAULT_SLIPPAGE_BPS } : null,
-    [direction, stable, bchAsset, amount],
+    () => (coin ? { pair: { direction, coin, bchAsset }, amount, slippageBps: DEFAULT_SLIPPAGE_BPS } : null),
+    [direction, coin, bchAsset, amount],
   )
   const near = useRouteQuote('near', req)
   const thor = useRouteQuote('thorchain', req)
   const ranked = rankRoutes([near.data, thor.data].filter((o): o is RouteOutcome => Boolean(o)))
 
-  if (!stable || !req) return null
-  const paySymbol = direction === 'in' ? stable.symbol : bchAsset
+  if (!coin || !req) return null
+  const paySymbol = direction === 'in' ? coin.symbol : bchAsset
 
   return (
     <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
@@ -75,14 +74,14 @@ export function RouteBench() {
         <div>
           <p className="label-mono">{direction === 'in' ? 'Pay with' : 'Receive'}</p>
           <div className="mt-2 grid grid-cols-2 gap-1.5">
-            {STABLES.map((s, i) => (
+            {OUTSIDE_COINS.map((s, i) => (
               <button
                 key={`${s.symbol}-${s.chain}`}
                 type="button"
-                onClick={() => setStableIndex(i)}
+                onClick={() => setCoinIndex(i)}
                 className={cn(
                   'flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-sm transition-colors',
-                  i === stableIndex ? 'border-primary/50 bg-primary/5' : 'border-border hover:bg-muted',
+                  i === coinIndex ? 'border-primary/50 bg-primary/5' : 'border-border hover:bg-muted',
                 )}
               >
                 <AssetOnChain asset={s.symbol} chain={s.chain} size={22} />

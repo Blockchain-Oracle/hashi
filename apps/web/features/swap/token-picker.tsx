@@ -6,24 +6,24 @@ import { Icon } from '@/components/kit/icon'
 import { AssetOnChain, ChainLogo } from '@/components/kit/logos'
 import { Modal, ModalBody, ModalFooter, ModalHeader, ModalPopup } from '@/components/kit/modal'
 import type { AssetKey, Balances } from '@/features/wallets/use-balances'
-import { BCH_ASSETS, type BchAssetId, STABLES, type StableSymbol } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import type { UsdPrices } from '@/lib/engine/costs'
 import { formatAmount, formatUsd } from '@/lib/format'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
-import { type PickedAsset, type Side, stableId } from './state'
+import { coinId, type PickedAsset, type Side } from './state'
 
 interface Item {
   key: AssetKey
   asset: PickedAsset
-  symbol: StableSymbol | BchAssetId
+  symbol: OutsideSymbol | BchAssetId
   chain: ChainId
   name: string
   decimals: number
 }
 
-const STABLE_NAME: Record<StableSymbol, string> = { USDC: 'USD Coin', USDT: 'Tether USD' }
+const STABLE_NAME: Record<OutsideSymbol, string> = { USDC: 'USD Coin', USDT: 'Tether USD' }
 
 const ITEMS: Item[] = [
   ...(['PUSD', 'MUSD', 'BCH'] as const).map((id) => ({
@@ -34,9 +34,9 @@ const ITEMS: Item[] = [
     name: BCH_ASSETS[id].name,
     decimals: BCH_ASSETS[id].decimals,
   })),
-  ...STABLES.map((s) => ({
-    key: stableId(s),
-    asset: { kind: 'stable', stable: s } as const,
+  ...OUTSIDE_COINS.map((s) => ({
+    key: coinId(s),
+    asset: { kind: 'coin', coin: s } as const,
     symbol: s.symbol,
     chain: s.chain,
     name: STABLE_NAME[s.symbol],
@@ -252,9 +252,9 @@ export const TokenPicker = memo(function TokenPicker({
             })}
           </ul>
         </ModalBody>
-        {other.kind === 'stable' || !phone ? (
+        {other.kind === 'coin' || !phone ? (
           <ModalFooter className="px-5 py-3 text-muted-foreground text-xs leading-relaxed sm:px-5">
-            {other.kind === 'stable'
+            {other.kind === 'coin'
               ? `Pick USDC or USDT here and the other side becomes ${fallback}: every Hashi swap has Bitcoin Cash on one side.`
               : 'PUSD, MUSD and BCH swap with each other on Cauldron, and with USDC and USDT on eight chains through a bridge.'}
           </ModalFooter>

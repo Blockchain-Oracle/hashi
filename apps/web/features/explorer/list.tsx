@@ -12,7 +12,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetLogo, AssetOnChain } from '@/components/kit/logos'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import type { PublicCrossing, Side } from '@/lib/explorer/crossings.server'
 import { cn } from '@/lib/utils'
@@ -37,7 +37,7 @@ function amount(value: string) {
 
 /** One side of a crossing: the coin with its chain, the whole amount, and the chain's name under it. */
 function Leg({ side }: { side: Side }) {
-  const asset = side.asset as StableSymbol | BchAssetId
+  const asset = side.asset as OutsideSymbol | BchAssetId
   return (
     <span className="flex items-center gap-2.5">
       {side.chain === 'bch' ? (

@@ -46,7 +46,7 @@ import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { headline, trackerSteps } from '@/features/activity/steps'
 import { useRouteQuote } from '@/features/routes/use-route-quotes'
-import { BCH_ASSETS, type BchAssetId, STABLES } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import { rankRoutes } from '@/lib/engine/rank'
@@ -65,7 +65,7 @@ const PICKER_ITEMS: PickerItem[] = [
     asset: id,
     chain: 'bch' as const,
   })),
-  ...STABLES.map((s) => ({
+  ...OUTSIDE_COINS.map((s) => ({
     id: `${s.symbol}-${s.chain}`,
     label: s.symbol,
     detail: CHAINS[s.chain].name,
@@ -218,7 +218,7 @@ export function ControlsDemo() {
 const LIVE_REQUEST: QuoteRequest = {
   pair: {
     direction: 'in',
-    stable: STABLES.find((s) => s.chain === 'ethereum' && s.symbol === 'USDC') as never,
+    coin: OUTSIDE_COINS.find((s) => s.chain === 'ethereum' && s.symbol === 'USDC') as never,
     bchAsset: 'PUSD',
   },
   amount: 100_000_000n,

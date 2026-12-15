@@ -112,7 +112,7 @@ async function startOut(input: StartInput): Promise<{ record: CardRecord; key: s
   const amount = toBase(input.amount, decimals)
   const reviewed = BigInt(input.minOut)
 
-  const pair = { direction: 'out' as const, stable, bchAsset }
+  const pair = { direction: 'out' as const, coin: stable, bchAsset }
   const outcome = await quoteRoute(input.provider, { pair, amount, slippageBps: SLIPPAGE_BPS, addresses })
   if (!outcome.ok) throw new Error(outcome.message)
   const route = outcome.route
@@ -179,7 +179,7 @@ async function startIn(input: StartInput): Promise<{ record: CardRecord; key: st
     throw new Error(
       `Swaps into ${bchAsset} are paused for a moment (Hashi's swap-contract keeper is not ready). Choose BCH, or try again shortly.`,
     )
-  const pair = { direction: 'in' as const, stable, bchAsset }
+  const pair = { direction: 'in' as const, coin: stable, bchAsset }
   const outcome = await quoteRoute(input.provider, {
     pair,
     amount,

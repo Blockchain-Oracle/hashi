@@ -12,7 +12,7 @@ import { formatUnits } from 'viem'
 import { BrandQr } from '@/components/kit/brand-qr'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain, ChainLogo } from '@/components/kit/logos'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { quoteDeadline } from '@/lib/engine/expiry'
 import type { SwapRecord } from '@/lib/engine/swap'
@@ -65,17 +65,19 @@ export function SendPanel({ record }: { record: SwapRecord }) {
   }, [])
   const { copied, copy } = useCopy()
 
-  const stable = STABLES.find((s) => s.chain === record.stable?.chain && s.symbol === record.stable?.symbol)
+  const coin = OUTSIDE_COINS.find(
+    (s) => s.chain === record.stable?.chain && s.symbol === record.stable?.symbol,
+  )
   const bridge = record.bridgeQuote as
     | { quote?: { amountIn?: string; minAmountIn?: string }; quoteRequest?: { deadline?: string } }
     | undefined
   const quote = bridge?.quote
   const to = record.depositAddress
-  if (!stable || !to || !quote?.amountIn) return null
-  const chain = CHAINS[stable.chain]
+  if (!coin || !to || !quote?.amountIn) return null
+  const chain = CHAINS[coin.chain]
   const amount = BigInt(quote.amountIn)
   const least = quote.minAmountIn ? BigInt(quote.minAmountIn) : amount
-  const exact = formatUnits(amount, stable.decimals)
+  const exact = formatUnits(amount, coin.decimals)
   const shown = Number(exact).toFixed(2)
   // NEAR keeps a flexible quote's address open for days, but the price was set for the hour Hashi asked for: that
   // hour is the time to send. Past it a deposit is still watched for, though it may come back as a refund.
@@ -89,7 +91,7 @@ export function SendPanel({ record }: { record: SwapRecord }) {
     <div className="flex flex-col items-center gap-5 rounded-[1.75rem] bg-card px-5 pt-5 pb-4 shadow-card ring-1 ring-border sm:px-8 sm:pt-6">
       <div className="flex w-full items-center justify-between">
         <span className="flex items-center gap-2 rounded-full bg-muted py-1 pr-3 pl-1 font-medium text-sm">
-          <ChainLogo chain={stable.chain} size={22} />
+          <ChainLogo chain={coin.chain} size={22} />
           {chain.name}
         </span>
         {sendBy ? (
@@ -107,18 +109,18 @@ export function SendPanel({ record }: { record: SwapRecord }) {
       </div>
 
       <div className="flex items-center gap-3">
-        <AssetOnChain asset={stable.symbol} chain={stable.chain} size={36} />
+        <AssetOnChain asset={coin.symbol} chain={coin.chain} size={36} />
         <span className="font-medium font-mono text-[2.5rem] leading-none tracking-[-0.04em] tabular-nums">
           {shown}
         </span>
-        <span className="self-end pb-1 font-medium text-lg text-muted-foreground">{stable.symbol}</span>
+        <span className="self-end pb-1 font-medium text-lg text-muted-foreground">{coin.symbol}</span>
       </div>
 
       <div className="rounded-[1.75rem] bg-white p-3 shadow-card ring-1 ring-black/5">
         <BrandQr
-          value={paymentLink(stable, to, amount)}
+          value={paymentLink(coin, to, amount)}
           size={208}
-          label={`Pay ${shown} ${stable.symbol} on ${chain.name}`}
+          label={`Pay ${shown} ${coin.symbol} on ${chain.name}`}
         />
       </div>
 
@@ -172,7 +174,7 @@ export function SendPanel({ record }: { record: SwapRecord }) {
           {chain.name} only
         </li>
         <li className="rounded-full bg-muted px-2.5 py-1 text-foreground/75">
-          Min <span className="font-mono">{Number(formatUnits(least, stable.decimals)).toFixed(2)}</span>
+          Min <span className="font-mono">{Number(formatUnits(least, coin.decimals)).toFixed(2)}</span>
         </li>
         <li className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-foreground/75">
           <Icon icon={ArrowTurnBackwardIcon} size={14} />
@@ -194,7 +196,7 @@ export function SendPanel({ record }: { record: SwapRecord }) {
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
               <span className="relative inline-flex size-2 rounded-full bg-primary" />
             </span>
-            Watching for your {stable.symbol}
+            Watching for your {coin.symbol}
           </>
         )}
       </div>

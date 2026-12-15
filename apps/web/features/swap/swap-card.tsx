@@ -22,7 +22,7 @@ import { PayBy } from './pay-by'
 import { ReviewDialog } from './review-dialog'
 import { RouteList } from './route-list'
 import { SettingsPopover } from './settings-popover'
-import { type PickedAsset, type Side, sidesOf, stableId } from './state'
+import { coinId, type PickedAsset, type Side, sidesOf } from './state'
 import { StatusPopover } from './status-popover'
 import { TokenPicker } from './token-picker'
 import { type SwapStep, useSwap } from './use-swap'
@@ -32,7 +32,7 @@ const BCH_PRESETS = ['0.01', '0.05', '0.1']
 
 /** How a side reads in its panel: the chain for a stablecoin, the token's name on Bitcoin Cash. */
 function panelAsset(side: SideAsset): PanelAsset {
-  const caption = side.stable
+  const caption = side.coin
     ? `on ${CHAINS[side.chain].name}`
     : side.symbol === 'BCH'
       ? 'on Bitcoin Cash'
@@ -41,7 +41,7 @@ function panelAsset(side: SideAsset): PanelAsset {
 }
 
 function pickedKey(asset: PickedAsset) {
-  return asset.kind === 'stable' ? stableId(asset.stable) : asset.id
+  return asset.kind === 'coin' ? coinId(asset.coin) : asset.id
 }
 
 /**
@@ -166,7 +166,7 @@ export function SwapCard({
           <StepButton
             step={step}
             onUseMinimum={(value) => dispatch({ type: 'amount', value })}
-            onConnectStable={(ns) => evm.connect(ns)}
+            onConnectOutside={(ns) => evm.connect(ns)}
             onConnectBch={bch.openConnect}
             bchWaiting={
               bch.checking
@@ -206,7 +206,7 @@ export function SwapCard({
 
 /** Where the money lands: the connected wallet, a custom address, or a prompt to connect one. */
 function Destination({ swap }: { swap: ReturnType<typeof useSwap> }) {
-  const { pair, recipient, stableAddress, stableKind } = swap
+  const { pair, recipient, outsideAddress, outsideKind } = swap
   const evm = useEvmWallet()
   const bch = useBchWallet()
   const custom = recipient?.ok ? recipient.address : undefined
@@ -235,18 +235,18 @@ function Destination({ swap }: { swap: ReturnType<typeof useSwap> }) {
       </button>
     )
   }
-  return stableAddress ? (
+  return outsideAddress ? (
     <span className={cn(chip, 'text-muted-foreground')}>
       <Icon icon={Wallet01Icon} />
-      {shortAddress(stableAddress)}
+      {shortAddress(outsideAddress)}
     </span>
   ) : (
     <button
       type="button"
-      onClick={() => evm.connect(stableKind === 'solana' ? 'solana' : 'eip155')}
+      onClick={() => evm.connect(outsideKind === 'solana' ? 'solana' : 'eip155')}
       className={cn(chip, 'bg-card font-sans font-medium shadow-card')}
     >
-      Connect {stableKind === 'solana' ? 'Solana' : 'EVM'} wallet
+      Connect {outsideKind === 'solana' ? 'Solana' : 'EVM'} wallet
     </button>
   )
 }
@@ -255,14 +255,14 @@ function Destination({ swap }: { swap: ReturnType<typeof useSwap> }) {
 export function StepButton({
   step,
   onUseMinimum,
-  onConnectStable,
+  onConnectOutside,
   onConnectBch,
   bchWaiting = null,
   onReview,
 }: {
   step: SwapStep
   onUseMinimum: (amount: string) => void
-  onConnectStable: (namespace: 'eip155' | 'solana') => void
+  onConnectOutside: (namespace: 'eip155' | 'solana') => void
   onConnectBch: () => void
   /** Not known yet (first paint), a paired wallet coming back after a refresh, or one whose addresses are being read. */
   bchWaiting?: 'checking' | 'restoring' | 'reading' | null
@@ -275,9 +275,9 @@ export function StepButton({
           Enter an amount
         </Button>
       )
-    case 'connect-stable':
+    case 'connect-outside':
       return (
-        <Button size="xl" variant="secondary" onClick={() => onConnectStable(step.namespace)}>
+        <Button size="xl" variant="secondary" onClick={() => onConnectOutside(step.namespace)}>
           <Icon icon={Wallet01Icon} />
           Connect {step.namespace === 'solana' ? 'a Solana' : 'an EVM'} wallet
         </Button>

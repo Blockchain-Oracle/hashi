@@ -6,7 +6,7 @@ import { completeArrivalTrade } from '@/lib/bch/arrival/trade'
 import { verifyInVm } from '@/lib/bch/arrival/vm'
 import { prepareTokenSell, satsPaidTo } from '@/lib/bch/cauldron-trade'
 import type { WalletUtxo } from '@/lib/bch/wallet'
-import { BCH_ASSETS, STABLES } from '@/lib/constants/assets'
+import { BCH_ASSETS, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
 import { prepareArrival } from '@/lib/engine/arrival-terms'
 import { proceedsFromSell } from '@/lib/engine/cauldron-fees'
@@ -26,7 +26,7 @@ import { getThorInbound, getThorPools, getThorQuote, getThorStatus, isThorHaltEr
  * tracker on 2026-11-18.
  */
 const live = process.env.LIVE === '1'
-const BASE_USDC = STABLES.find((s) => s.chain === 'base' && s.symbol === 'USDC')
+const BASE_USDC = OUTSIDE_COINS.find((s) => s.chain === 'base' && s.symbol === 'USDC')
 const NEAR_BCH = 'nep141:bch.omft.near'
 /** A finished BCH → RUNE swap on THORChain (Midgard, 2026-11-18). */
 const THOR_DONE = '923243ECE3B4784108E9FF2D0074657A032F9EF9BAFE92402D8BD8483197E54C'
@@ -38,7 +38,7 @@ describe.runIf(live)('live provider contracts', { timeout: 60_000 }, () => {
   })
 
   it('NEAR Intents: a deposit address, then its status while it waits', async () => {
-    if (!BASE_USDC) throw new Error('no Base USDC in STABLES')
+    if (!BASE_USDC) throw new Error('no Base USDC in OUTSIDE_COINS')
     const quote = await getNearQuote({
       dry: false,
       swapType: 'EXACT_INPUT',
@@ -113,7 +113,7 @@ describe.runIf(live)('live provider contracts', { timeout: 60_000 }, () => {
   })
 
   it('Cauldron + NEAR Intents: a PUSD sale pays NEAR’s deposit address in the same transaction (built, never signed)', async () => {
-    if (!BASE_USDC) throw new Error('no Base USDC in STABLES')
+    if (!BASE_USDC) throw new Error('no Base USDC in OUTSIDE_COINS')
     const pusd = BCH_ASSETS.PUSD.category as string
     // An imaginary 1 PUSD coin at the all-zero-hash address: the Router prices and builds from the coin it is given.
     const zero = new Uint8Array(20)

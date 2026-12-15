@@ -20,7 +20,7 @@ import {
 } from '@wagmi/core'
 import { type Address, erc20Abi } from 'viem'
 import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon } from 'viem/chains'
-import { STABLES } from '../../../web/lib/constants/assets'
+import { OUTSIDE_COINS } from '../../../web/lib/constants/assets'
 import { REOWN_PROJECT_ID, RESTORE_TIMEOUT_MS, SERVER } from '../config'
 import { errText, report } from '../host'
 import { flow } from '../state'
@@ -119,7 +119,7 @@ export async function walletSnapshot(chainId: number, token: Address, owner: Add
 const GAS_CHAINS = ['base'] as const
 
 /** The stablecoins the card's chains carry (Solana's are sent yourself, so never read here). */
-const EVM_STABLES = STABLES.filter((s) => s.chain in CHAINS)
+const EVM_COINS = OUTSIDE_COINS.filter((s) => s.chain in CHAINS)
 
 /**
  * Every USDC and USDT the wallet holds on the seven EVM chains, by asset key (use-balances.ts reads the same, one
@@ -130,7 +130,7 @@ export async function tokenBalances(owner: Address): Promise<Record<string, stri
   const [results, gas] = await Promise.all([
     readContracts(cfg, {
       allowFailure: true,
-      contracts: EVM_STABLES.map((s) => ({
+      contracts: EVM_COINS.map((s) => ({
         chainId: CHAINS[s.chain as keyof typeof CHAINS].id,
         address: s.address as Address,
         abi: erc20Abi,
@@ -153,7 +153,7 @@ export async function tokenBalances(owner: Address): Promise<Record<string, stri
     if (held !== undefined) values[`gas.${chain}`] = held.toString()
   })
   results.forEach((r, i) => {
-    const s = EVM_STABLES[i]
+    const s = EVM_COINS[i]
     if (s && r.status === 'success') values[`${s.symbol}.${s.chain}`] = (r.result as bigint).toString()
   })
   return values

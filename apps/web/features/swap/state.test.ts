@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import {
   cleanAmount,
   INITIAL_STATE,
@@ -12,8 +12,8 @@ import {
   swapReducer,
 } from './state'
 
-const usdtEth = STABLES.find((s) => s.symbol === 'USDT' && s.chain === 'ethereum')
-const usdcSol = STABLES.find((s) => s.symbol === 'USDC' && s.chain === 'solana')
+const usdtEth = OUTSIDE_COINS.find((s) => s.symbol === 'USDT' && s.chain === 'ethereum')
+const usdcSol = OUTSIDE_COINS.find((s) => s.symbol === 'USDC' && s.chain === 'solana')
 if (!usdtEth || !usdcSol) throw new Error('fixture')
 
 const pick = (state: SwapState, side: Side, asset: PickedAsset) =>
@@ -22,9 +22,9 @@ const pick = (state: SwapState, side: Side, asset: PickedAsset) =>
 /** The default pair is USDC on Base → PUSD. */
 describe('swap state', () => {
   it('keeps a stablecoin picked against a stablecoin, and puts Bitcoin Cash on the other side with a notice', () => {
-    const next = pick({ ...INITIAL_STATE, amount: '25' }, 'receive', { kind: 'stable', stable: usdtEth })
+    const next = pick({ ...INITIAL_STATE, amount: '25' }, 'receive', { kind: 'coin', coin: usdtEth })
     // The pick stays where it was made; the other side becomes PUSD (it was on screen).
-    expect(sidesOf(next).receive).toEqual({ kind: 'stable', stable: usdtEth })
+    expect(sidesOf(next).receive).toEqual({ kind: 'coin', coin: usdtEth })
     expect(sidesOf(next).pay).toEqual({ kind: 'bch', id: 'PUSD' })
     expect(next.direction).toBe('out')
     expect(next.notice).toMatch(/You pay is now PUSD/)
@@ -69,11 +69,11 @@ describe('swap state', () => {
       bchFrom: 'PUSD' as const,
       bchAsset: 'MUSD' as const,
     }
-    const next = pick(local, 'receive', { kind: 'stable', stable: usdcSol })
+    const next = pick(local, 'receive', { kind: 'coin', coin: usdcSol })
     expect(next.direction).toBe('out')
     expect(sidesOf(next)).toEqual({
       pay: { kind: 'bch', id: 'PUSD' },
-      receive: { kind: 'stable', stable: usdcSol },
+      receive: { kind: 'coin', coin: usdcSol },
     })
     expect(next.notice).toBeNull()
   })
@@ -97,7 +97,7 @@ describe('swap state', () => {
   })
 
   it('clears the notice on the next change', () => {
-    const noted = pick(INITIAL_STATE, 'receive', { kind: 'stable', stable: usdtEth })
+    const noted = pick(INITIAL_STATE, 'receive', { kind: 'coin', coin: usdtEth })
     expect(noted.notice).not.toBeNull()
     expect(swapReducer(noted, { type: 'amount', value: '5' }).notice).toBeNull()
   })
@@ -106,12 +106,12 @@ describe('swap state', () => {
     const state = {
       ...INITIAL_STATE,
       direction: 'out' as const,
-      stable: usdtEth,
+      coin: usdtEth,
       bchAsset: 'MUSD' as const,
       amount: '12.5',
     }
     const back = stateFromParams(new URLSearchParams(paramsFromState(state)))
-    expect(back).toMatchObject({ direction: 'out', stable: usdtEth, bchAsset: 'MUSD', amount: '12.5' })
+    expect(back).toMatchObject({ direction: 'out', coin: usdtEth, bchAsset: 'MUSD', amount: '12.5' })
   })
 
   it('round-trips a Bitcoin Cash pair through the address bar', () => {

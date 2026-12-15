@@ -1,7 +1,7 @@
 import { base58ToBin } from '@bitauth/libauth'
 import { getAddress, isAddress } from 'viem'
 import { normalizeBchAddress, parseBchAddress } from '@/lib/bch/address'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import type { ChainKind } from '@/lib/constants/chains'
 
 /**
@@ -11,7 +11,7 @@ import type { ChainKind } from '@/lib/constants/chains'
 
 export type RecipientCheck = { ok: true; address: string } | { ok: false; error: string }
 
-const TOKEN_CONTRACTS = new Set(STABLES.map((s) => s.address.toLowerCase()))
+const TOKEN_CONTRACTS = new Set(OUTSIDE_COINS.map((s) => s.address.toLowerCase()))
 const SOLANA_KEY_BYTES = 32
 
 export function checkRecipient(kind: ChainKind, input: string): RecipientCheck {

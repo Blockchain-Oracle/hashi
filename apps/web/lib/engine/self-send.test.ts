@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { paymentLink } from '@/lib/pay-link'
 import { NEAR_STATUS_PENDING } from '@/lib/providers/near-status.fixture'
 import { checkBridge, nextStep, sendDeposit } from './runner'
@@ -80,7 +80,7 @@ describe('a swap the person sends themselves', () => {
 
 describe('paymentLink', () => {
   it('is an EIP-681 token transfer on EVM chains: token, chain id, recipient, base units', () => {
-    const usdc = STABLES.find((s) => s.chain === 'base' && s.symbol === 'USDC')
+    const usdc = OUTSIDE_COINS.find((s) => s.chain === 'base' && s.symbol === 'USDC')
     if (!usdc) throw new Error('no Base USDC')
     expect(paymentLink(usdc, DEPOSIT, 1_000_000n)).toBe(
       `ethereum:${usdc.address}@8453/transfer?address=${DEPOSIT}&uint256=1000000`,
@@ -88,7 +88,7 @@ describe('paymentLink', () => {
   })
 
   it('is a Solana Pay transfer request on Solana: recipient, decimal amount, mint', () => {
-    const usdc = STABLES.find((s) => s.chain === 'solana' && s.symbol === 'USDC')
+    const usdc = OUTSIDE_COINS.find((s) => s.chain === 'solana' && s.symbol === 'USDC')
     if (!usdc) throw new Error('no Solana USDC')
     const to = 'So11111111111111111111111111111111111111112'
     expect(paymentLink(usdc, to, 2_500_000n)).toBe(`solana:${to}?amount=2.5&spl-token=${usdc.address}`)

@@ -10,7 +10,7 @@ import { type PillTone, StatusPill } from '@/components/kit/status-pill'
 import { Button } from '@/components/ui/button'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
 import { useEvmWallet } from '@/features/wallets/evm-wallet'
-import { BCH_ASSETS, type BchAssetId, STABLES } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { BCH_EXPLORER_TX_URL, CHAINS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS, STATUS_POLL_MS } from '@/lib/constants/limits'
 import { finishArrival } from '@/lib/engine/arrival'
@@ -28,7 +28,7 @@ import { type BridgeDirection, PROVIDERS, type ProviderId } from '@/lib/engine/t
 import { cn } from '@/lib/utils'
 import type { LogEntry } from './bch-panel'
 
-const EVM_STABLES = STABLES.filter((s) => CHAINS[s.chain].kind === 'evm')
+const EVM_COINS = OUTSIDE_COINS.filter((s) => CHAINS[s.chain].kind === 'evm')
 
 const TONE: Record<SwapStatus, PillTone> = {
   quoted: 'ink',
@@ -56,7 +56,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
   const evm = useEvmWallet()
   const [provider, setProvider] = useState<ProviderId>('near')
   const [direction, setDirection] = useState<BridgeDirection>('in')
-  const [stableIndex, setStableIndex] = useState(0)
+  const [coinIndex, setCoinIndex] = useState(0)
   const [bchAsset, setBchAsset] = useState<BchAssetId>('PUSD')
   const [text, setText] = useState('1')
   const [oneApproval, setOneApproval] = useState(true)
@@ -68,16 +68,16 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
   const polling = useRef(false)
 
   const log = (step: string, detail: string) => onLog({ at: stamp(), step, detail })
-  const stables = EVM_STABLES.filter((s) => provider === 'near' || s.thorchainAsset)
-  const stable = stables[Math.min(stableIndex, stables.length - 1)] ?? stables[0]
+  const stables = EVM_COINS.filter((s) => provider === 'near' || s.thorchainAsset)
+  const coin = stables[Math.min(coinIndex, stables.length - 1)] ?? stables[0]
   const receive = scan.data?.addresses.find((a) => a.path === 'receive')
   const bch: BchSide | undefined =
     wc.manager && receive
       ? { manager: wc.manager, receive, coins: async () => (await scan.refetch()).data?.utxos ?? [] }
       : undefined
-  const ready = Boolean(bch && evm.evmAddress && stable)
+  const ready = Boolean(bch && evm.evmAddress && coin)
   const gaslessAllowed =
-    provider === 'near' && direction === 'in' && stable?.chain === 'base' && stable.symbol === 'USDC'
+    provider === 'near' && direction === 'in' && coin?.chain === 'base' && coin.symbol === 'USDC'
 
   async function persist(next: SwapRecord) {
     await saveSwap(next)
@@ -100,14 +100,14 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
   }
 
   function start() {
-    if (!stable || !receive || !evm.evmAddress) return
-    const decimals = direction === 'in' ? stable.decimals : BCH_ASSETS[bchAsset].decimals
+    if (!coin || !receive || !evm.evmAddress) return
+    const decimals = direction === 'in' ? coin.decimals : BCH_ASSETS[bchAsset].decimals
     const amount = parseUnits(text || '0', decimals)
     void run('Getting a real quote', () =>
       startSwap(
         {
           provider,
-          pair: { direction, stable, bchAsset },
+          pair: { direction, coin, bchAsset },
           amount,
           slippageBps: DEFAULT_SLIPPAGE_BPS,
           addresses: {
@@ -145,7 +145,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
   }, [record, onLog])
 
   const step = record ? nextStep(record) : undefined
-  const paySymbol = direction === 'in' ? stable?.symbol : bchAsset
+  const paySymbol = direction === 'in' ? coin?.symbol : bchAsset
 
   return (
     <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-card">
@@ -181,7 +181,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
       </div>
       <div className="flex flex-wrap gap-1.5">
         {stables.map((s, i) => (
-          <Chip key={`${s.symbol}-${s.chain}`} on={stable === s} onClick={() => setStableIndex(i)}>
+          <Chip key={`${s.symbol}-${s.chain}`} on={coin === s} onClick={() => setCoinIndex(i)}>
             <AssetOnChain asset={s.symbol} chain={s.chain} size={18} />
             {s.symbol} {CHAINS[s.chain].name}
           </Chip>

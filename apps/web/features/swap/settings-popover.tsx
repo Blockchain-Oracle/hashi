@@ -22,7 +22,7 @@ export function SettingsPopover({ swap }: { swap: Swap }) {
   const { state, dispatch, pair, recipientAllowed, recipient } = swap
   const custom = !PRESETS.includes(state.slippageBps as (typeof PRESETS)[number])
   const [customText, setCustomText] = useState(custom ? String(state.slippageBps / 100) : '')
-  const destination = pair.direction === 'out' ? CHAINS[pair.stable.chain].name : 'Bitcoin Cash'
+  const destination = pair.direction === 'out' ? CHAINS[pair.coin.chain].name : 'Bitcoin Cash'
   const received = pair.direction === 'local' ? pair.to : pair.bchAsset
 
   return (

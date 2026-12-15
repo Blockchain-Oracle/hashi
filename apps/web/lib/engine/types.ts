@@ -1,4 +1,4 @@
-import type { BchAssetId, StableAsset } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideCoin } from '@/lib/constants/assets'
 
 /** The bridges: they carry value between another chain and Bitcoin Cash. */
 export type ProviderId = 'near' | 'thorchain'
@@ -20,7 +20,7 @@ export type Direction = BridgeDirection | 'local'
 
 export interface BridgePair {
   direction: BridgeDirection
-  stable: StableAsset
+  coin: OutsideCoin
   bchAsset: BchAssetId
 }
 

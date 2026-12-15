@@ -32,13 +32,13 @@ export async function quoteRoute(
   req: QuoteRequest<BridgePair>,
   signal?: AbortSignal,
 ): Promise<RouteOutcome> {
-  if (provider === 'thorchain' && !req.pair.stable.thorchainAsset) {
-    const chain = CHAINS[req.pair.stable.chain].name
+  if (provider === 'thorchain' && !req.pair.coin.thorchainAsset) {
+    const chain = CHAINS[req.pair.coin.chain].name
     return {
       ok: false,
       provider,
       reason: 'unsupported',
-      message: `THORChain has no ${req.pair.stable.symbol} pool on ${chain}`,
+      message: `THORChain has no ${req.pair.coin.symbol} pool on ${chain}`,
     }
   }
   try {
@@ -64,8 +64,8 @@ async function quoteIn(
   req: QuoteRequest<BridgePair>,
   signal?: AbortSignal,
 ): Promise<RouteOutcome> {
-  const { stable, bchAsset } = req.pair
-  const kind = CHAINS[stable.chain].kind
+  const { coin, bchAsset } = req.pair
+  const kind = CHAINS[coin.chain].kind
   const bchRecipient = req.addresses?.bchPlain ?? PLACEHOLDER_ADDRESS.bch
   const now = Date.now()
 
@@ -82,7 +82,7 @@ async function quoteIn(
       {
         dry: true,
         swapType: 'EXACT_INPUT',
-        originAsset: stable.nearAssetId,
+        originAsset: coin.nearAssetId,
         destinationAsset: NEAR_BCH_ASSET_ID,
         amount: req.amount,
         recipient: bchRecipient,
@@ -99,10 +99,10 @@ async function quoteIn(
     usdOut = Number(response.quote.amountOutUsd)
     rawBridge = response
   } else {
-    const amount = toThorUnits(req.amount, stable.decimals)
+    const amount = toThorUnits(req.amount, coin.decimals)
     const quote = await getThorQuote(
       {
-        fromAsset: stable.thorchainAsset as string,
+        fromAsset: coin.thorchainAsset as string,
         toAsset: THORCHAIN_BCH_ASSET,
         amount,
         ...(req.addresses ? { destination: req.addresses.bchPlain } : {}),
@@ -117,7 +117,7 @@ async function quoteIn(
         provider,
         reason: 'below-minimum',
         message: 'Below THORChain’s minimum for this route',
-        minimum: fromThorUnits(minimum, stable.decimals),
+        minimum: fromThorUnits(minimum, coin.decimals),
       }
     }
     bridgeSats = BigInt(quote.expected_amount_out)
@@ -200,8 +200,8 @@ async function quoteOut(
   req: QuoteRequest<BridgePair>,
   signal?: AbortSignal,
 ): Promise<RouteOutcome> {
-  const { stable, bchAsset } = req.pair
-  const kind = CHAINS[stable.chain].kind
+  const { coin, bchAsset } = req.pair
+  const kind = CHAINS[coin.chain].kind
   const now = Date.now()
   /** Selling PUSD or MUSD through NEAR: the sale pays NEAR's deposit address, one approval in all. */
   const saleIsDeposit = bchAsset !== 'BCH' && provider === 'near' && ONE_APPROVAL_SALE
@@ -247,7 +247,7 @@ async function quoteOut(
           dry: true,
           swapType: 'EXACT_INPUT',
           originAsset: NEAR_BCH_ASSET_ID,
-          destinationAsset: stable.nearAssetId,
+          destinationAsset: coin.nearAssetId,
           amount: bridgeSats,
           recipient: req.addresses?.stableSide ?? PLACEHOLDER_ADDRESS[kind],
           refundTo: req.addresses?.bchPlain ?? PLACEHOLDER_ADDRESS.bch,
@@ -267,7 +267,7 @@ async function quoteOut(
       const quote = await getThorQuote(
         {
           fromAsset: THORCHAIN_BCH_ASSET,
-          toAsset: stable.thorchainAsset as string,
+          toAsset: coin.thorchainAsset as string,
           amount: bridgeSats,
           ...(req.addresses ? { destination: req.addresses.stableSide } : {}),
           toleranceBps: req.slippageBps,
@@ -284,7 +284,7 @@ async function quoteOut(
           minimum: toPayingUnits(minimum, req, bridgeSats),
         }
       }
-      amountOut = fromThorUnits(BigInt(quote.expected_amount_out), stable.decimals)
+      amountOut = fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals)
       minAmountOut = (amountOut * (BPS - BigInt(req.slippageBps))) / BPS
       etaSeconds = quote.total_swap_seconds ?? BCH_BLOCK_SECONDS
       expiresAt = quote.expiry * 1000
@@ -357,7 +357,7 @@ function toPayingUnits(minimumSats: bigint, req: QuoteRequest<BridgePair>, bridg
 /** The name of a chain on this route whose THORChain trading is paused, if any. */
 async function pausedThorChain(req: QuoteRequest<BridgePair>): Promise<string | undefined> {
   const halted = await getThorHaltedChains().catch(() => new Set<string>())
-  const onRoute: ChainInfo[] = [CHAINS[req.pair.stable.chain], CHAINS.bch]
+  const onRoute: ChainInfo[] = [CHAINS[req.pair.coin.chain], CHAINS.bch]
   return onRoute.find((c) => c.thorchainChain && halted.has(c.thorchainChain))?.name
 }
 

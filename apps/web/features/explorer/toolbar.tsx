@@ -8,7 +8,7 @@ import { Icon } from '@/components/kit/icon'
 import { AssetLogo, ChainLogo } from '@/components/kit/logos'
 import { Panel } from '@/components/kit/panel'
 import { PopoverTrigger } from '@/components/ui/popover'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import type { Crossing } from '@/lib/explorer/crossings.server'
 import { cn } from '@/lib/utils'
@@ -238,7 +238,7 @@ export function ExplorerToolbar({
             id: c.id,
             name: c.id,
             n: c.n,
-            logo: <AssetLogo asset={c.id as StableSymbol | BchAssetId} size={22} />,
+            logo: <AssetLogo asset={c.id as OutsideSymbol | BchAssetId} size={22} />,
           }))}
         />
         <Picker

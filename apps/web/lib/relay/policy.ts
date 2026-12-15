@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { STABLES, type StableAsset } from '@/lib/constants/assets'
+import { OUTSIDE_COINS, type OutsideCoin } from '@/lib/constants/assets'
 import type { NearStatusResponse } from '@/lib/providers/near'
 
 /**
@@ -32,11 +32,11 @@ export const relayRequestSchema = z.object({
 })
 export type RelayRequest = z.infer<typeof relayRequestSchema>
 
-const CHAIN_OF: Record<number, StableAsset['chain']> = { 8453: 'base' }
+const CHAIN_OF: Record<number, OutsideCoin['chain']> = { 8453: 'base' }
 
-export function usdcOn(chainId: number): StableAsset | undefined {
+export function usdcOn(chainId: number): OutsideCoin | undefined {
   const chain = CHAIN_OF[chainId]
-  return STABLES.find((s) => s.chain === chain && s.symbol === 'USDC')
+  return OUTSIDE_COINS.find((s) => s.chain === chain && s.symbol === 'USDC')
 }
 
 /**

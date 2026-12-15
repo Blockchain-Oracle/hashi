@@ -1,4 +1,4 @@
-import { BCH_ASSETS, type BchAssetId, STABLES, type StableAsset } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideCoin } from '@/lib/constants/assets'
 import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import type { Direction, RouteVia } from '@/lib/engine/types'
 
@@ -12,7 +12,7 @@ import type { Direction, RouteVia } from '@/lib/engine/types'
 export interface SwapState {
   direction: Direction
   /** The stablecoin side of a bridged pair; remembered while the pair stays on Bitcoin Cash. */
-  stable: StableAsset
+  coin: OutsideCoin
   /** Bridged: the Bitcoin Cash side. Local: what the person receives. */
   bchAsset: BchAssetId
   /** Local: what the person pays. Otherwise remembered for the next local pair. */
@@ -37,7 +37,7 @@ export interface SwapState {
   notice: string | null
 }
 
-export type PickedAsset = { kind: 'stable'; stable: StableAsset } | { kind: 'bch'; id: BchAssetId }
+export type PickedAsset = { kind: 'coin'; coin: OutsideCoin } | { kind: 'bch'; id: BchAssetId }
 export type Side = 'pay' | 'receive'
 
 export type SwapAction =
@@ -51,11 +51,11 @@ export type SwapAction =
   | { type: 'refundTo'; value: string }
   | { type: 'receiveBy'; value: 'wallet' | 'address' }
 
-const DEFAULT_STABLE = STABLES[0] as StableAsset
+const DEFAULT_COIN = OUTSIDE_COINS[0] as OutsideCoin
 
 export const INITIAL_STATE: SwapState = {
   direction: 'in',
-  stable: DEFAULT_STABLE,
+  coin: DEFAULT_COIN,
   bchAsset: 'PUSD',
   bchFrom: 'BCH',
   amount: '',
@@ -70,13 +70,13 @@ export const INITIAL_STATE: SwapState = {
 
 /** What is on each side right now. */
 export function sidesOf(state: SwapState): { pay: PickedAsset; receive: PickedAsset } {
-  const stable: PickedAsset = { kind: 'stable', stable: state.stable }
+  const coin: PickedAsset = { kind: 'coin', coin: state.coin }
   const bch: PickedAsset = { kind: 'bch', id: state.bchAsset }
   switch (state.direction) {
     case 'in':
-      return { pay: stable, receive: bch }
+      return { pay: coin, receive: bch }
     case 'out':
-      return { pay: bch, receive: stable }
+      return { pay: bch, receive: coin }
     case 'local':
       return { pay: { kind: 'bch', id: state.bchFrom }, receive: bch }
   }
@@ -84,11 +84,11 @@ export function sidesOf(state: SwapState): { pay: PickedAsset; receive: PickedAs
 
 /** The state for a pay and receive asset (never two stablecoins: the pick resolves that first). */
 function withSides(state: SwapState, pay: PickedAsset, receive: PickedAsset): SwapState {
-  if (pay.kind === 'stable' && receive.kind === 'bch') {
-    return { ...state, direction: 'in', stable: pay.stable, bchAsset: receive.id }
+  if (pay.kind === 'coin' && receive.kind === 'bch') {
+    return { ...state, direction: 'in', coin: pay.coin, bchAsset: receive.id }
   }
-  if (pay.kind === 'bch' && receive.kind === 'stable') {
-    return { ...state, direction: 'out', stable: receive.stable, bchAsset: pay.id }
+  if (pay.kind === 'bch' && receive.kind === 'coin') {
+    return { ...state, direction: 'out', coin: receive.coin, bchAsset: pay.id }
   }
   if (pay.kind === 'bch' && receive.kind === 'bch') {
     return { ...state, direction: 'local', bchFrom: pay.id, bchAsset: receive.id }
@@ -97,14 +97,14 @@ function withSides(state: SwapState, pay: PickedAsset, receive: PickedAsset): Sw
 }
 
 function sameAsset(a: PickedAsset, b: PickedAsset) {
-  if (a.kind === 'stable' && b.kind === 'stable') return a.stable === b.stable
+  if (a.kind === 'coin' && b.kind === 'coin') return a.coin === b.coin
   if (a.kind === 'bch' && b.kind === 'bch') return a.id === b.id
   return false
 }
 
 /** An amount typed in one dollar asset still means the same in another; BCH does not. */
 function dollarLike(asset: PickedAsset) {
-  return asset.kind === 'stable' || asset.id !== 'BCH'
+  return asset.kind === 'coin' || asset.id !== 'BCH'
 }
 
 /** The Bitcoin Cash asset a stablecoin-only pick puts on the other side: the one last on screen. */
@@ -154,7 +154,7 @@ export function swapReducer(state: SwapState, action: SwapAction): SwapState {
       } else {
         if (side === 'pay') nextPay = asset
         else nextReceive = asset
-        if (asset.kind === 'stable' && other.kind === 'stable') {
+        if (asset.kind === 'coin' && other.kind === 'coin') {
           // Stablecoin to stablecoin is not a Hashi route: keep the pick, put Bitcoin Cash on the other side.
           const fallback: PickedAsset = { kind: 'bch', id: fallbackBch(state) }
           if (side === 'pay') nextReceive = fallback
@@ -185,12 +185,12 @@ export function cleanAmount(text: string): string {
   return value.startsWith('.') ? `0${value}` : value
 }
 
-export function stableId(stable: Pick<StableAsset, 'symbol' | 'chain'>) {
-  return `${stable.symbol}.${stable.chain}`
+export function coinId(coin: Pick<OutsideCoin, 'symbol' | 'chain'>) {
+  return `${coin.symbol}.${coin.chain}`
 }
 
-function findStable(id: string | null): StableAsset | undefined {
-  return id ? STABLES.find((s) => stableId(s) === id) : undefined
+function findCoin(id: string | null): OutsideCoin | undefined {
+  return id ? OUTSIDE_COINS.find((s) => coinId(s) === id) : undefined
 }
 
 function isBchAsset(id: string | null): id is BchAssetId {
@@ -205,13 +205,13 @@ export function stateFromParams(params: URLSearchParams): SwapState {
   const from = params.get('from')
   const to = params.get('to')
   const amount = cleanAmount(params.get('amount') ?? '')
-  const fromStable = findStable(from)
-  const toStable = findStable(to)
-  if (fromStable && isBchAsset(to)) {
-    return { ...INITIAL_STATE, direction: 'in', stable: fromStable, bchAsset: to, amount }
+  const fromCoin = findCoin(from)
+  const toCoin = findCoin(to)
+  if (fromCoin && isBchAsset(to)) {
+    return { ...INITIAL_STATE, direction: 'in', coin: fromCoin, bchAsset: to, amount }
   }
-  if (isBchAsset(from) && toStable) {
-    return { ...INITIAL_STATE, direction: 'out', stable: toStable, bchAsset: from, amount }
+  if (isBchAsset(from) && toCoin) {
+    return { ...INITIAL_STATE, direction: 'out', coin: toCoin, bchAsset: from, amount }
   }
   if (isBchAsset(from) && isBchAsset(to) && from !== to) {
     return { ...INITIAL_STATE, direction: 'local', bchFrom: from, bchAsset: to, amount }
@@ -220,12 +220,12 @@ export function stateFromParams(params: URLSearchParams): SwapState {
 }
 
 export function paramsFromState(state: SwapState): string {
-  const stable = stableId(state.stable)
+  const coin = coinId(state.coin)
   const params = new URLSearchParams(
     state.direction === 'in'
-      ? { from: stable, to: state.bchAsset }
+      ? { from: coin, to: state.bchAsset }
       : state.direction === 'out'
-        ? { from: state.bchAsset, to: stable }
+        ? { from: state.bchAsset, to: coin }
         : { from: state.bchFrom, to: state.bchAsset },
   )
   if (state.amount) params.set('amount', state.amount)

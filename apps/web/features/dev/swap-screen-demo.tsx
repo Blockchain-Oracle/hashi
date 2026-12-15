@@ -36,7 +36,7 @@ export function StepButtonDemo() {
           key={step.kind}
           step={step}
           onUseMinimum={setFilled}
-          onConnectStable={() => {}}
+          onConnectOutside={() => {}}
           onConnectBch={() => {}}
           onReview={() => {}}
         />

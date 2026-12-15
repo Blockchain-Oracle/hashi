@@ -76,13 +76,13 @@ function useNow(active: boolean): number {
 
 /** "New swap" with the same pair, so a refund or a repeat is one click away. */
 export function againHref(record: SwapRecord): Route {
-  const stable = record.stable ? `${record.stable.symbol}.${record.stable.chain}` : undefined
+  const coin = record.stable ? `${record.stable.symbol}.${record.stable.chain}` : undefined
   const params = new URLSearchParams(
-    record.direction === 'local' || !stable
+    record.direction === 'local' || !coin
       ? { from: record.bchFrom ?? 'BCH', to: record.bchAsset }
       : record.direction === 'in'
-        ? { from: stable, to: record.bchAsset }
-        : { from: record.bchAsset, to: stable },
+        ? { from: coin, to: record.bchAsset }
+        : { from: record.bchAsset, to: coin },
   )
   return `/swap?${params}` as Route
 }
@@ -419,7 +419,7 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
         : record.direction === 'out' && record.bchAsset !== 'BCH' && !record.cauldronTxid
           ? `the sale of ${record.bchAsset}`
           : 'the deposit'
-    const connected = needsBch ? runner.bchConnected : runner.stableConnected
+    const connected = needsBch ? runner.bchConnected : runner.outsideConnected
     const main =
       needsBch && !connected && (restoring || paired) ? (
         reconnecting

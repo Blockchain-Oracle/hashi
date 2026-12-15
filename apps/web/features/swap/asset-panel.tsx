@@ -6,13 +6,13 @@ import type { ReactNode } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain } from '@/components/kit/logos'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import type { ChainId } from '@/lib/constants/chains'
 import { formatAmount } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export interface PanelAsset {
-  symbol: StableSymbol | BchAssetId
+  symbol: OutsideSymbol | BchAssetId
   chain: ChainId
   /** "on Base", "ParyonUSD on Bitcoin Cash". */
   caption: string

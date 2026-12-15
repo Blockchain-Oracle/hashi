@@ -27,7 +27,7 @@ function approvals(route: Route): { wallet: string; count: number }[] {
   const { pair } = route
   if (pair.direction === 'in') {
     return [
-      { wallet: `${CHAINS[pair.stable.chain].name} wallet`, count: route.provider === 'near' ? 1 : 2 },
+      { wallet: `${CHAINS[pair.coin.chain].name} wallet`, count: route.provider === 'near' ? 1 : 2 },
       // With the swap contract, the trade into PUSD or MUSD needs no approval from the Bitcoin Cash wallet.
       ...(pair.bchAsset === 'BCH' || route.swapContract ? [] : [{ wallet: 'Bitcoin Cash wallet', count: 1 }]),
     ]
@@ -101,7 +101,7 @@ export function ReviewDialog({
   const gasless = gaslessOffered && (gaslessChoice || needsGasless)
   const cost = costs[route.provider]
   const local = pair.direction === 'local'
-  const chainName = pair.direction === 'local' ? 'Bitcoin Cash' : CHAINS[pair.stable.chain].name
+  const chainName = pair.direction === 'local' ? 'Bitcoin Cash' : CHAINS[pair.coin.chain].name
   const fee = route.provider === 'cauldron' ? undefined : depositFees[route.provider]
   const receiveFraction = displayDecimals(receive.symbol)
 
@@ -122,8 +122,8 @@ export function ReviewDialog({
   // Bitcoin Cash tokens live at the wallet's token-aware address; plain BCH at its plain one.
   const bchAddress = (side: SideAsset) => (side.symbol === 'BCH' ? addresses.bchPlain : addresses.bchToken)
   // Sent yourself: it comes from wherever the person sends it, so no "From" address is shown.
-  const from = selfSend ? undefined : pay.stable ? addresses.stableSide : bchAddress(pay)
-  const to = receive.stable ? addresses.stableSide : bchAddress(receive)
+  const from = selfSend ? undefined : pay.coin ? addresses.stableSide : bchAddress(pay)
+  const to = receive.coin ? addresses.stableSide : bchAddress(receive)
   // A bridge refunds to the paying side; a Cauldron trade either happens or leaves everything where it was.
   const refund = local ? undefined : pair.direction === 'in' ? addresses.stableSide : addresses.bchPlain
 

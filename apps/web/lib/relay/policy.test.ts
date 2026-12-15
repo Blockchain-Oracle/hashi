@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { parseNearStatus } from '@/lib/providers/near'
 import { NEAR_STATUS_PENDING } from '@/lib/providers/near-status.fixture'
 import { checkNearDeposit, checkStatic, createLimiter, type RelayRequest } from './policy'
 
 const NOW = 1_800_000_000
-const BASE_USDC = STABLES.find((s) => s.chain === 'base' && s.symbol === 'USDC')?.nearAssetId ?? ''
+const BASE_USDC = OUTSIDE_COINS.find((s) => s.chain === 'base' && s.symbol === 'USDC')?.nearAssetId ?? ''
 
 const request: RelayRequest = {
   chainId: 8453,

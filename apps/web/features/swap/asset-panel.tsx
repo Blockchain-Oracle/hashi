@@ -74,7 +74,7 @@ export function PayPanel({
               <button
                 type="button"
                 onClick={onMax}
-                className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary transition-colors hover:bg-primary/15"
+                className="thumb-area rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary transition-colors hover:bg-primary/15"
               >
                 Max
               </button>
@@ -107,7 +107,7 @@ export function PayPanel({
                 key={value}
                 type="button"
                 onClick={() => onAmount(value)}
-                className="rounded-full bg-card px-2.5 py-0.5 font-mono text-foreground text-xs shadow-card ring-1 ring-border transition-colors hover:bg-background"
+                className="thumb-area rounded-full bg-card px-2.5 py-0.5 font-mono text-foreground text-xs shadow-card ring-1 ring-border transition-colors hover:bg-background"
               >
                 {value}
               </button>

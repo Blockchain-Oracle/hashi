@@ -6,7 +6,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetLogo, ChainLogo } from '@/components/kit/logos'
-import { Popover, PopoverPopup, PopoverTrigger } from '@/components/ui/popover'
+import { Panel } from '@/components/kit/panel'
+import { PopoverTrigger } from '@/components/ui/popover'
 import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import type { Crossing } from '@/lib/explorer/crossings.server'
@@ -55,7 +56,7 @@ function Picker({
           setOpen(false)
         }}
         className={cn(
-          'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-colors',
+          'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-colors max-sm:py-3 max-sm:text-base',
           on ? 'bg-muted' : 'hover:bg-muted/60',
         )}
       >
@@ -69,40 +70,48 @@ function Picker({
     )
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label={label}
-        className={cn(
-          'flex h-10 items-center gap-2 rounded-full py-1 pr-3 pl-1.5 font-medium text-sm transition-colors',
-          chosen ? 'bg-foreground text-background' : 'bg-muted hover:bg-muted/70',
-        )}
-      >
-        {chosen ? (
-          <span className="rounded-full bg-card p-0.5">{chosen.logo}</span>
-        ) : (
-          <span className="flex -space-x-2 pl-0.5">
-            {options.slice(0, 3).map((o) => (
-              <span key={o.id} className="rounded-full bg-card p-0.5 ring-2 ring-muted">
-                {o.logo}
-              </span>
-            ))}
-          </span>
-        )}
-        {chosen ? chosen.name : allLabel}
-        <Icon icon={ArrowDown01Icon} size={14} className="opacity-60" />
-      </PopoverTrigger>
-      <PopoverPopup align="start" sideOffset={8} className="w-64 rounded-2xl p-1.5">
-        <div className="flex flex-col">
-          {row(
-            undefined,
-            <span className="font-mono text-muted-foreground text-xs">ALL</span>,
-            allLabel,
-            total,
+    <Panel
+      title={label}
+      align="start"
+      sideOffset={8}
+      className="w-64 rounded-2xl p-1.5"
+      bodyClassName="px-3"
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <PopoverTrigger
+          aria-label={label}
+          className={cn(
+            'flex h-10 items-center gap-2 rounded-full py-1 pr-3 pl-1.5 font-medium text-sm transition-colors',
+            chosen ? 'bg-foreground text-background' : 'bg-muted hover:bg-muted/70',
           )}
-          {options.map((o) => row(o.id, o.logo, o.name, o.n))}
-        </div>
-      </PopoverPopup>
-    </Popover>
+        >
+          {chosen ? (
+            <span className="rounded-full bg-card p-0.5">{chosen.logo}</span>
+          ) : (
+            <span className="flex -space-x-2 pl-0.5">
+              {options.slice(0, 3).map((o) => (
+                <span key={o.id} className="rounded-full bg-card p-0.5 ring-2 ring-muted">
+                  {o.logo}
+                </span>
+              ))}
+            </span>
+          )}
+          {chosen ? chosen.name : allLabel}
+          <Icon icon={ArrowDown01Icon} size={14} className="opacity-60" />
+        </PopoverTrigger>
+      }
+    >
+      <div className="flex flex-col">
+        {row(
+          undefined,
+          <span className="font-mono text-muted-foreground text-xs">ALL</span>,
+          allLabel,
+          total,
+        )}
+        {options.map((o) => row(o.id, o.logo, o.name, o.n))}
+      </div>
+    </Panel>
   )
 }
 
@@ -161,7 +170,7 @@ export function ExplorerToolbar({
           }}
           placeholder="Search a transaction, an address or an amount"
           aria-label="Search swaps"
-          className="min-w-0 flex-1 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground pointer-coarse:text-base"
         />
         {q ? (
           <button

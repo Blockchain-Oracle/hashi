@@ -1,16 +1,16 @@
 'use client'
 
 import { Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain, ChainLogo } from '@/components/kit/logos'
-import { Dialog, DialogPopup, DialogTitle } from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { Modal, ModalBody, ModalFooter, ModalHeader, ModalPopup } from '@/components/kit/modal'
 import type { AssetKey, Balances } from '@/features/wallets/use-balances'
 import { BCH_ASSETS, type BchAssetId, STABLES, type StableSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import type { UsdPrices } from '@/lib/engine/costs'
 import { formatAmount, formatUsd } from '@/lib/format'
+import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import { type PickedAsset, type Side, stableId } from './state'
 
@@ -85,6 +85,8 @@ export const TokenPicker = memo(function TokenPicker({
   balances: Balances
   prices: UsdPrices | undefined
 }) {
+  const phone = useIsPhone()
+  const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [chain, setChain] = useState<ChainId | null>(null)
   const currentKind = ITEMS.find((i) => i.key === currentKey)?.asset.kind ?? 'stable'
@@ -118,19 +120,19 @@ export const TokenPicker = memo(function TokenPicker({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup
-        className="max-h-[min(42rem,88dvh)] max-sm:rounded-t-[1.75rem] sm:max-w-[28rem] sm:rounded-[1.75rem]"
-        bottomStickOnMobile
+    <Modal open={open} onOpenChange={onOpenChange}>
+      {/* One height on a phone, so the drawer stays put while a search shortens the list. */}
+      <ModalPopup
+        // Ready to type on a computer. A phone opens on the list: its keyboard would cover half of it.
+        initialFocus={phone ? undefined : search}
+        className="max-sm:h-[88dvh] sm:max-h-[min(42rem,88dvh)] sm:max-w-[28rem] sm:rounded-[1.75rem]"
       >
-        <div className="flex flex-col gap-4 px-5 pt-6 pb-3">
-          <DialogTitle className="font-medium text-xl tracking-[-0.03em]">
-            {side === 'pay' ? 'Pay with' : 'Receive'}
-          </DialogTitle>
+        <ModalHeader title={side === 'pay' ? 'Pay with' : 'Receive'} className="px-5" />
+        <div className="flex shrink-0 flex-col gap-4 px-5 pb-3">
           <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-muted px-4 focus-within:shadow-[inset_0_0_0_1.5px_var(--ring)]">
             <Icon icon={Search01Icon} className="text-muted-foreground" />
             <input
-              autoFocus
+              ref={search}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -139,7 +141,7 @@ export const TokenPicker = memo(function TokenPicker({
               }}
               placeholder="Search a token or chain"
               aria-label="Search a token or chain"
-              className="w-full bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground"
+              className="w-full bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground pointer-coarse:text-base"
             />
           </label>
 
@@ -173,9 +175,13 @@ export const TokenPicker = memo(function TokenPicker({
               </button>
             ))}
           </div>
+        </div>
 
+        <div className="h-px shrink-0 bg-border" />
+        <ModalBody className="p-2">
+          {/* The quick picks scroll with the list: on a small phone, pinned, they left it no room. */}
           {!query && !chain ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex gap-1.5 px-3 pt-2 pb-3 [scrollbar-width:none] max-sm:-mx-2 max-sm:overflow-x-auto max-sm:px-5 sm:flex-wrap">
               {QUICK_PICKS.map((key) => {
                 const item = ITEMS.find((i) => i.key === key)
                 if (!item) return null
@@ -185,7 +191,7 @@ export const TokenPicker = memo(function TokenPicker({
                     type="button"
                     onClick={() => pick(item)}
                     className={cn(
-                      'flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm ring-1 ring-border transition-colors hover:bg-muted',
+                      'flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm ring-1 ring-border transition-colors hover:bg-muted',
                       key === currentKey && 'bg-muted',
                     )}
                   >
@@ -197,10 +203,7 @@ export const TokenPicker = memo(function TokenPicker({
               })}
             </div>
           ) : null}
-        </div>
-
-        <ScrollArea className="min-h-0 flex-1 border-border border-t">
-          <ul className="flex flex-col p-2">
+          <ul className="flex flex-col">
             {results.length === 0 ? (
               <li className="px-3 py-10 text-center text-muted-foreground text-sm">
                 No token by that name. Hashi moves USDC and USDT, PUSD, MUSD and BCH.
@@ -248,13 +251,15 @@ export const TokenPicker = memo(function TokenPicker({
               )
             })}
           </ul>
-        </ScrollArea>
-        <p className="border-border border-t px-5 py-3 text-muted-foreground text-xs leading-relaxed">
-          {other.kind === 'stable'
-            ? `The other side is a stablecoin too, and stablecoin to stablecoin is not a Hashi route: pick one here and the other side becomes ${fallback}.`
-            : 'PUSD, MUSD and BCH swap with each other on Cauldron, and with USDC and USDT on eight chains through a bridge.'}
-        </p>
-      </DialogPopup>
-    </Dialog>
+        </ModalBody>
+        {other.kind === 'stable' || !phone ? (
+          <ModalFooter className="px-5 py-3 text-muted-foreground text-xs leading-relaxed sm:px-5">
+            {other.kind === 'stable'
+              ? `Pick USDC or USDT here and the other side becomes ${fallback}: every Hashi swap has Bitcoin Cash on one side.`
+              : 'PUSD, MUSD and BCH swap with each other on Cauldron, and with USDC and USDT on eight chains through a bridge.'}
+          </ModalFooter>
+        ) : null}
+      </ModalPopup>
+    </Modal>
   )
 })

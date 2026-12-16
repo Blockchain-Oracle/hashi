@@ -19,6 +19,12 @@ function max(a: bigint, b: bigint) {
   return a > b ? a : b
 }
 
+/** `a / b` rounded up, whatever their signs: a fraction of the smallest unit is still owed. */
+function ceilDiv(a: bigint, b: bigint) {
+  const whole = a / b
+  return a % b !== 0n && a < 0n === b < 0n ? whole + 1n : whole
+}
+
 /** Up to the next amount the asset is shown in, so the wallet asks for exactly the number on the card. */
 export function roundUpToShown(amount: bigint, decimals: number, symbol: string): bigint {
   const dropped = decimals - displayDecimals(symbol)
@@ -58,16 +64,16 @@ export async function quoteForReceive(
       enough = outcome
       if (out <= wanted + slack) return outcome
     }
-    if (out <= 0n) return outcome
+    if (out <= 0n) return enough ?? outcome
     // Two quotes give the route's real slope (its fixed fees fall out of it); one gives the plain ratio.
     const aim = wanted + slack / 4n
     const next =
       last && out !== last.out && amount !== last.amount
-        ? amount + ((aim - out) * (amount - last.amount)) / (out - last.out)
-        : (amount * aim + out - 1n) / out
+        ? amount + ceilDiv((aim - out) * (amount - last.amount), out - last.out)
+        : ceilDiv(amount * aim, out)
     last = { amount, out }
     const rounded = roundUpToShown(max(next, 1n), pay.decimals, pay.symbol)
-    if (rounded === amount) return outcome
+    if (rounded === amount) return enough ?? outcome
     amount = rounded
   }
   return enough ?? quote({ ...request, exact: 'pay', amount })

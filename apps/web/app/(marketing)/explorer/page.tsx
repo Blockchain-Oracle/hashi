@@ -5,10 +5,10 @@ import { Button } from '@/components/ui/button'
 import { CrossingList } from '@/features/explorer/list'
 import { ExplorerToolbar } from '@/features/explorer/toolbar'
 import type { ChainId } from '@/lib/constants/chains'
-import { getLedger, queryLedger, STATUSES } from '@/lib/explorer/crossings.server'
+import { getLedger, queryLedger, STATUSES, withTimes } from '@/lib/explorer/crossings.server'
 
 const DESCRIPTION =
-  'Every swap made through Hashi, live: dollars crossing between eight chains and Bitcoin Cash, each with its transactions on both chains.'
+  'Every swap made through Hashi, live: coins crossing between other networks and Bitcoin Cash, each with its transactions on both sides.'
 
 export const metadata: Metadata = {
   title: 'Explorer',
@@ -48,6 +48,7 @@ export default async function ExplorerPage({
     status,
     page: Number(one(asked.page)) || 1,
   })
+  const rows = await withTimes(result.rows)
   const { crossings } = ledger
   const into = crossings.filter((c) => c.direction === 'in')
   const out = crossings.filter((c) => c.direction === 'out')
@@ -85,7 +86,7 @@ export default async function ExplorerPage({
             term: 'Completed',
             value: ended ? `${Math.round((done / ended) * 100)}%` : '—',
           },
-          { term: 'Chains in use', value: String(chains.size) },
+          { term: 'Networks used', value: String(chains.size) },
         ].map((stat) => (
           <div key={stat.term} className="rounded-3xl bg-card p-5 shadow-card ring-1 ring-border">
             <dt className="label-mono">{stat.term}</dt>
@@ -104,7 +105,7 @@ export default async function ExplorerPage({
         />
         <div className="grid grid-cols-2 items-center gap-x-4 gap-y-5 sm:grid-cols-[1fr_minmax(0,1.4fr)_1fr] sm:gap-6">
           <div className="order-1 flex flex-col gap-3">
-            <span className="label-mono text-foreground/50">Other chains</span>
+            <span className="label-mono text-foreground/50">Other networks</span>
             <div className="flex flex-wrap gap-2">
               {[...chains].map(([chain, n]) => (
                 <span
@@ -218,7 +219,7 @@ export default async function ExplorerPage({
               counts={{ all: crossings.length, in: into.length, out: out.length }}
             />
             <CrossingList
-              rows={result.rows}
+              rows={rows}
               total={result.total}
               page={result.page}
               pages={result.pages}

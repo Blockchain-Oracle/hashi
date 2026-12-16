@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowRight01Icon, ArrowRight02Icon } from '@hugeicons/core-free-icons'
+import type { Route } from 'next'
 import Link from 'next/link'
 import { useState } from 'react'
 import { HashiMark } from '@/components/kit/hashi-mark'
@@ -9,52 +10,49 @@ import { AssetOnChain } from '@/components/kit/logos'
 import { StatusPill } from '@/components/kit/status-pill'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { isTerminal, type SwapRecord } from '@/lib/engine/swap'
-import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { paySide, receiveSide } from './steps'
+import type { Entry, EntrySide } from './entry'
 import { useSwapRecords } from './store'
-import { standing } from './swap-line'
-import { statusPill } from './tracker'
+import { useHistory } from './use-history'
 import { ago, useRecheck } from './use-recheck'
 
 type Filter = 'all' | 'active' | 'completed' | 'problem'
 
-const FILTERS: { id: Filter; label: string; test: (r: SwapRecord) => boolean }[] = [
+const FILTERS: { id: Filter; label: string; test: (e: Entry) => boolean }[] = [
   { id: 'all', label: 'All', test: () => true },
-  { id: 'active', label: 'In progress', test: (r) => !isTerminal(r) },
-  { id: 'completed', label: 'Completed', test: (r) => r.status === 'completed' },
+  { id: 'active', label: 'In progress', test: (e) => e.state === 'active' },
+  { id: 'completed', label: 'Completed', test: (e) => e.state === 'completed' },
   {
     id: 'problem',
     label: 'Refunded, failed or expired',
-    test: (r) => isTerminal(r) && r.status !== 'completed',
+    test: (e) => e.state === 'problem',
   },
 ]
 
 /**
- * Every swap started in this browser. Swaps still with a bridge are re-checked live in the
- * background, so the list is current without opening each one; any row reopens its tracker.
+ * Every swap of the person here: started in this browser, or made by the connected wallets on another device. Swaps
+ * still with a bridge are re-checked live in the background, so the list is current without opening each one. A row
+ * started here reopens its tracker; one from elsewhere opens its record in the explorer.
  */
 export function ActivityList() {
   const records = useSwapRecords()
   const [filter, setFilter] = useState<Filter>('all')
   const now = useRecheck(records.data)
-  const shown = records.data?.filter(FILTERS.find((f) => f.id === filter)?.test ?? (() => true)) ?? []
+  const { entries, loading } = useHistory(now)
+  const shown = entries.filter(FILTERS.find((f) => f.id === filter)?.test ?? (() => true))
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 pt-10 sm:pt-14">
       <div className="flex flex-col gap-2">
         <p className="label-mono">/ Activity</p>
         <h1 className="text-title">Your swaps</h1>
-        <p className="text-muted-foreground">
-          Saved in this browser. Swaps still on their way are checked live.
-        </p>
+        <p className="text-muted-foreground">From this browser and your connected wallets, checked live.</p>
       </div>
 
       <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
         {FILTERS.map((f) => {
-          const count = records.data?.filter(f.test).length ?? 0
+          const count = entries.filter(f.test).length
           return (
             <button
               key={f.id}
@@ -77,7 +75,7 @@ export function ActivityList() {
         })}
       </div>
 
-      {records.isLoading ? (
+      {loading ? (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-20 rounded-3xl" />
           <Skeleton className="h-20 rounded-3xl" />
@@ -88,7 +86,9 @@ export function ActivityList() {
           <div className="flex flex-col gap-1">
             <p className="font-medium text-lg">{filter === 'all' ? 'No swaps yet' : 'Nothing here'}</p>
             <p className="max-w-sm text-muted-foreground text-sm">
-              {filter === 'all' ? 'Every swap you start shows up here.' : 'No swaps match this filter.'}
+              {filter === 'all'
+                ? 'Start one, or connect a wallet that has swapped here before.'
+                : 'No swaps match this filter.'}
             </p>
           </div>
           {filter === 'all' ? (
@@ -99,9 +99,9 @@ export function ActivityList() {
         </div>
       ) : (
         <ul className="flex flex-col gap-2">
-          {shown.map((record) => (
-            <li key={record.id}>
-              <Row record={record} now={now} />
+          {shown.map((entry) => (
+            <li key={entry.key}>
+              <Row entry={entry} now={now} />
             </li>
           ))}
         </ul>
@@ -110,15 +110,17 @@ export function ActivityList() {
   )
 }
 
-function Row({ record, now }: { record: SwapRecord; now: number }) {
-  const pay = paySide(record)
-  const receive = receiveSide(record)
-  const pill = statusPill(record)
-  const stands = standing(record, now)
-  const out = record.receivedAmount ?? record.quoted?.amountOut
+function text({ base, decimals, symbol }: EntrySide, prefix = '') {
+  return base === undefined
+    ? symbol
+    : `${prefix}${formatShort(base, decimals, displayDecimals(symbol))} ${symbol}`
+}
+
+function Row({ entry, now }: { entry: Entry; now: number }) {
+  const { pay, receive, stands, pill } = entry
   return (
     <Link
-      href={`/activity/${record.id}`}
+      href={entry.href as Route}
       className="group flex items-center gap-4 rounded-3xl border border-border bg-card p-4 shadow-card transition-colors hover:bg-muted/60"
     >
       <span className="relative flex shrink-0">
@@ -132,18 +134,15 @@ function Row({ record, now }: { record: SwapRecord; now: number }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-1.5 font-medium">
-          {formatShort(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))} {pay.symbol}
+          {text(pay)}
           <Icon icon={ArrowRight02Icon} className="text-muted-foreground" />
-          {out
-            ? `${record.receivedAmount ? '' : '≈ '}${formatShort(BigInt(out), receive.decimals, displayDecimals(receive.symbol))} `
-            : ''}
-          {receive.symbol}
+          {text(receive, entry.estimated ? '≈ ' : '')}
         </span>
         <span className="block truncate text-muted-foreground text-sm">
           {/* The badges on the coins already name the networks; a phone has room for how it stands and when. */}
           <span className={cn('sm:hidden', stands.tone)}>{stands.text}</span>
           <span className="max-sm:hidden">
-            {PROVIDERS[record.provider].name} · {ago(record.createdAt, now)}
+            {entry.carrier} · {ago(entry.at, now)}
           </span>
         </span>
       </span>

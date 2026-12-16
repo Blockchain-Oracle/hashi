@@ -56,13 +56,6 @@ export function SiteFooter() {
           </a>
         ))}
       </nav>
-      <a
-        href={LINKS.bounty}
-        className="label-mono thumb-area py-1 text-balance text-center transition-colors hover:text-foreground focus-visible:text-foreground"
-      >
-        Built for BCH BLAZE 2026 <span className="max-[24rem]:hidden">·</span>{' '}
-        <span className="inline-block">Stablecoin Bridge</span>
-      </a>
       <ThemeToggle className="size-11 bg-muted text-foreground hover:bg-accent sm:hidden" />
     </footer>
   )

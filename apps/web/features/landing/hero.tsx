@@ -10,7 +10,7 @@ import { AssetOnChain } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
 import { Iphone } from '@/components/ui/iphone'
 import { type BchAssetId, OUTSIDE_COINS, type OutsideSymbol } from '@/lib/constants/assets'
-import { CHAINS, type ChainId, type ExternalChainId } from '@/lib/constants/chains'
+import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS, type ExternalChainId } from '@/lib/constants/chains'
 import { PROVIDERS } from '@/lib/engine/types'
 import type { LandingStats } from '@/lib/landing/stats'
 import { cn } from '@/lib/utils'
@@ -45,7 +45,7 @@ interface FanCard {
 }
 
 /**
- * How many routes start from a stablecoin right now: NEAR Intents always, THORChain when it has a pool for the asset
+ * How many routes start from a coin right now: NEAR Intents always, THORChain when it has a pool for the asset
  * and has not paused that chain (read live with the page).
  */
 function routesFrom(data: LandingStats, symbol: OutsideSymbol, chain: ExternalChainId) {
@@ -60,7 +60,7 @@ function routesFrom(data: LandingStats, symbol: OutsideSymbol, chain: ExternalCh
 }
 
 /**
- * Transaction cards, in mono, fanned out behind the phone: where dollars come from on the left (with the
+ * Transaction cards, in mono, fanned out behind the phone: where money comes from on the left (with the
  * routes open right now), what they become on the right (priced live on Cauldron and NEAR).
  */
 function cards(data: LandingStats): FanCard[] {
@@ -81,24 +81,24 @@ function cards(data: LandingStats): FanCard[] {
       side: 'left',
     },
     {
-      key: 'usdt-eth',
-      asset: 'USDT',
+      key: 'eth-eth',
+      asset: 'ETH',
       chain: 'ethereum',
-      title: 'USDT',
+      title: 'ETH',
       sub: 'Ethereum',
-      ...routesFrom(data, 'USDT', 'ethereum'),
+      ...routesFrom(data, 'ETH', 'ethereum'),
       x: -392,
       rot: -6,
       top: 236,
       side: 'left',
     },
     {
-      key: 'usdc-sol',
-      asset: 'USDC',
-      chain: 'solana',
-      title: 'USDC',
-      sub: 'Solana',
-      ...routesFrom(data, 'USDC', 'solana'),
+      key: 'usdt-tron',
+      asset: 'USDT',
+      chain: 'tron',
+      title: 'USDT',
+      sub: 'Tron',
+      ...routesFrom(data, 'USDT', 'tron'),
       x: -318,
       rot: 1,
       top: 384,
@@ -275,7 +275,7 @@ export function Hero({ data }: { data: LandingStats }) {
                 <>
                   <Image
                     src="/landing/swap-screen.webp"
-                    alt="Hashi's swap screen: 100 USDC on Base to PUSD, with live routes"
+                    alt="Hashi's swap card: 0.02 ETH on Base to PUSD, with live routes"
                     fill
                     loading="eager"
                     fetchPriority="high"
@@ -299,8 +299,9 @@ export function Hero({ data }: { data: LandingStats }) {
 
       <div className="relative mx-auto -mt-6 flex max-w-2xl flex-col items-center gap-7 px-4 text-center sm:-mt-10">
         <p className="text-balance font-medium text-[1.125rem] text-foreground/70 leading-relaxed tracking-[-0.01em] sm:text-[1.25rem]">
-          Bring USDC or USDT from eight chains to Bitcoin Cash as PUSD or MUSD, and back. Every route priced,
-          every fee shown, and nothing moves until you approve it in your own wallet.
+          Bring USDC, ETH, SOL, BTC and more from {EXTERNAL_CHAIN_IDS.length} networks to Bitcoin Cash as
+          PUSD, MUSD or BCH, and back. Every route priced, every fee shown, and nothing moves until you
+          approve it in your own wallet.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Button

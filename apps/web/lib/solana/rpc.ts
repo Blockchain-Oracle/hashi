@@ -60,3 +60,14 @@ export async function getLamports(owner: string, signal?: AbortSignal): Promise<
 export async function getRentExemption(bytes: number, signal?: AbortSignal): Promise<bigint> {
   return BigInt(await rpc('getMinimumBalanceForRentExemption', [bytes], z.number(), signal))
 }
+
+/** When a transaction's block was made, in seconds. */
+export async function getTransactionTime(signature: string): Promise<number | undefined> {
+  const options = { encoding: 'json', maxSupportedTransactionVersion: 0 }
+  const result = await rpc(
+    'getTransaction',
+    [signature, options],
+    z.object({ blockTime: z.number().nullable() }).nullable(),
+  )
+  return result?.blockTime ?? undefined
+}

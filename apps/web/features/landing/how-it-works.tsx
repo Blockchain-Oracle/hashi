@@ -1,5 +1,4 @@
 import {
-  CheckmarkCircle02Icon,
   Coins01Icon,
   FlashIcon,
   NotificationSquareIcon,
@@ -14,6 +13,7 @@ import { AssetLogo, BrandLogo } from '@/components/kit/logos'
 import { StatusPill } from '@/components/kit/status-pill'
 import { StepTimeline } from '@/components/kit/step-timeline'
 import { Button } from '@/components/ui/button'
+import { Crossing } from '@/features/swap/crossing'
 import { PROVIDERS } from '@/lib/engine/types'
 import type { LandingStats } from '@/lib/landing/stats'
 import { cn } from '@/lib/utils'
@@ -141,32 +141,36 @@ function CoinsVisual({ data }: { data: LandingStats }) {
   )
 }
 
-/** Hashi's tracker as lock-screen notifications: a tilted dark device with the steps and the toast. */
-function TrackerVisual() {
+/** The swap window on its way across, tilted on a dark device: the coin on the arch, the clock, and each step. */
+function TrackerVisual({ data }: { data: LandingStats }) {
+  const out = data.sample?.amountOut.toFixed(2) ?? '—'
   return (
-    <>
-      <div className="absolute top-20 left-1/2 w-[17rem] -translate-x-1/2 rotate-[-6deg] sm:w-[19rem] sm:-translate-x-[62%] rounded-[2.25rem] bg-[#0b0a0a] p-6 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9)] ring-1 ring-white/10">
-        <p className="mb-5 font-mono text-[0.625rem] text-foreground/50 uppercase tracking-[0.08em]">
-          USDC (Base) → PUSD
-        </p>
+    <div className="absolute top-5 left-1/2 w-[19rem] max-w-[92%] origin-top -translate-x-1/2 rotate-[-5deg] scale-90 rounded-[2.25rem] bg-[#1c1a19] p-5 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9)] ring-1 ring-white/10 sm:top-8 sm:w-[21rem] sm:scale-100">
+      <p className="mb-3 font-medium text-lg tracking-[-0.02em]">On its way</p>
+      <div className="rounded-3xl bg-white/[0.05] p-3.5">
+        <Crossing
+          pay={{ symbol: 'USDC', chain: 'base', amount: '100' }}
+          receive={{ symbol: 'PUSD', chain: 'bch', amount: out }}
+          state="moving"
+          crossed={0.62}
+        >
+          <span className="text-center">
+            <span className="block font-medium font-mono text-xl leading-none tracking-[-0.03em]">1:12</span>
+            <span className="text-foreground/50 text-xs">left</span>
+          </span>
+        </Crossing>
+      </div>
+      <div className="mt-4">
         <StepTimeline
+          compact
           steps={[
-            { id: 'deposit', title: 'Deposit on Base', chain: 'base', state: 'done' },
-            { id: 'bridge', title: 'NEAR Intents → BCH', chain: 'bch', state: 'done' },
-            { id: 'swap', title: 'Swap into PUSD', chain: 'bch', state: 'done' },
+            { id: 'deposit', title: 'Deposit 100 USDC', chain: 'base', state: 'done' },
+            { id: 'bridge', title: 'NEAR Intents turns it into BCH', chain: 'bch', state: 'active' },
+            { id: 'swap', title: 'Cauldron turns it into PUSD', chain: 'bch', state: 'pending' },
           ]}
         />
       </div>
-      <div className="absolute top-5 right-4 flex w-[15.5rem] rotate-[3deg] sm:right-auto sm:left-1/2 sm:w-[17rem] sm:translate-x-[-4%] items-center gap-3 rounded-2xl bg-[#fffaf5] p-3.5 text-[#121111] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.8)]">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl candy-green text-white shadow-gloss">
-          <Icon icon={CheckmarkCircle02Icon} />
-        </span>
-        <span className="min-w-0">
-          <span className="block font-medium text-sm">Swap complete</span>
-          <span className="block truncate text-[#121111]/60 text-xs">PUSD arrived in your wallet</span>
-        </span>
-      </div>
-    </>
+    </div>
   )
 }
 
@@ -206,7 +210,7 @@ export function HowItWorks({ data }: { data: LandingStats }) {
           </h2>
           <div className="flex max-w-sm flex-col items-start gap-6">
             <p className="font-medium text-[1.0625rem] text-foreground/60 leading-relaxed">
-              Hashi does the routing. NEAR Intents or THORChain carries the dollars to Bitcoin Cash, and
+              Hashi does the routing. NEAR Intents or THORChain carries your coin to Bitcoin Cash, and
               Cauldron turns the BCH into PUSD or MUSD. Coming back works the same way in reverse.
             </p>
             <Button
@@ -231,7 +235,7 @@ export function HowItWorks({ data }: { data: LandingStats }) {
           <Card
             icon={Coins01Icon}
             title="Bitcoin Cash’s own dollars"
-            body="PUSD and MUSD are stablecoins native to Bitcoin Cash. Hashi lands your dollars in either, or in plain BCH, in your own wallet."
+            body="PUSD and MUSD are stablecoins native to Bitcoin Cash. Hashi lands your money in either, or in plain BCH, in your own wallet."
           >
             <CoinsVisual data={data} />
           </Card>
@@ -241,7 +245,7 @@ export function HowItWorks({ data }: { data: LandingStats }) {
             title="Both chains, to the last block"
             body="Every step with its explorer link and the time left. Close the tab when you like: the swap picks up where it stopped."
           >
-            <TrackerVisual />
+            <TrackerVisual data={data} />
           </Card>
         </div>
         <p className="mx-auto mt-6 flex max-w-6xl items-center justify-center gap-2 px-2 pb-2 text-center text-foreground/45 text-sm">

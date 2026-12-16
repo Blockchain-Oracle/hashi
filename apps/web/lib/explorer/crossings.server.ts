@@ -7,6 +7,7 @@ import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import { nearIntentsUrl, txUrl } from '@/lib/constants/explorers'
 import { serverEnv } from '@/lib/env.server'
 import { type PoolTrade, purchaseAfterDelivery, saleBehindDeposit } from './bch-trades'
+import { tookSeconds } from './took.server'
 
 /**
  * Every swap made through Hashi, for /explorer: NEAR Intents' own records of the swaps carrying Hashi's referral
@@ -38,6 +39,7 @@ const nearRow = z.object({
   depositAddress: z.string(),
   recipient: z.string().nullable(),
   senders: z.array(z.string()).nullable().optional(),
+  refundTo: z.string().nullable().optional(),
   status: z.string(),
   createdAtTimestamp: z.number(),
   amountInFormatted: z.string(),
@@ -71,6 +73,10 @@ export interface Crossing {
   links: { label: string; href: string }[]
   /** Server only, for search: every hash, address, amount and name on the swap, lower case. Never sent to a page. */
   match: string
+  /** Server only: the addresses that paid, were paid, or would be refunded, lower case: whose swap it is. */
+  who: string[]
+  /** Server only: the transaction that delivered the money, and its chain. */
+  delivery?: { chain: ChainId; txid: string }
 }
 
 export interface Ledger {
@@ -215,6 +221,8 @@ async function toCrossing(row: NearRow): Promise<Crossing | undefined> {
     route: direction === 'in' ? 'NEAR Intents' : 'Bitcoin Cash → NEAR Intents',
     links,
     match: '',
+    who: [row.recipient, row.refundTo, ...(row.senders ?? [])].flatMap((a) => (a ? [a.toLowerCase()] : [])),
+    ...(delivery ? { delivery: { chain: get.chain, txid: delivery } } : {}),
   }
   // Into a swap contract (a P2SH address): the person's PUSD or MUSD comes from the contract's own trade.
   if (direction === 'in' && row.recipient?.startsWith('bitcoincash:p') && crossing.status === 'done') {
@@ -369,7 +377,39 @@ export interface LedgerQuery {
 
 export const STATUSES: Crossing['status'][] = ['pending', 'done', 'refunded', 'failed']
 
-export type PublicCrossing = Omit<Crossing, 'match'>
+/** A swap as a page gets it, with how long it took when the chain it was delivered on says so. */
+export type PublicCrossing = Omit<Crossing, 'match' | 'who' | 'delivery'> & {
+  tookSeconds?: number
+  /** Never on a page: a whole `Crossing` does not pass for a public one. */
+  match?: never
+  who?: never
+}
+
+function publicOf({ match: _match, who: _who, delivery: _delivery, ...rest }: Crossing): PublicCrossing {
+  return rest
+}
+
+/** Rows ready for a page, each with the time it took. A chain slow to answer is left for the next refresh. */
+export async function withTimes(crossings: Crossing[]): Promise<PublicCrossing[]> {
+  return Promise.all(
+    crossings.map(async (c) => {
+      const seconds =
+        c.status === 'done' && c.delivery ? await tookSeconds(c.id, c.at, c.delivery) : undefined
+      return { ...publicOf(c), ...(seconds === undefined ? {} : { tookSeconds: seconds }) }
+    }),
+  )
+}
+
+const MAX_HISTORY = 50
+
+/** The latest swaps any of these addresses paid for, received or would be refunded: one person's own history. */
+export function swapsOf(crossings: Crossing[], addresses: string[]): PublicCrossing[] {
+  const mine = new Set(addresses.map((a) => a.toLowerCase()))
+  return crossings
+    .filter((c) => c.who.some((a) => mine.has(a)))
+    .slice(0, MAX_HISTORY)
+    .map(publicOf)
+}
 
 /** One page of the ledger after search and filters, and what the filters can offer. */
 export function queryLedger(crossings: Crossing[], query: LedgerQuery) {
@@ -385,9 +425,7 @@ export function queryLedger(crossings: Crossing[], query: LedgerQuery) {
   )
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(Math.max(1, Math.floor(query.page ?? 1)), pages)
-  const rows: PublicCrossing[] = filtered
-    .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-    .map(({ match: _match, ...rest }) => rest)
+  const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
   const tally = (values: string[]) => {
     const counts = new Map<string, number>()
     for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)

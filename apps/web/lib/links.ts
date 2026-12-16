@@ -1,6 +1,6 @@
 import { env } from '@/lib/env'
 
-/** Hashi's pages outside the app (the docs, the source, the bounty), shared by every nav, footer and banner. */
+/** Hashi's pages outside the app (the docs, the source), shared by every nav and footer. */
 export const LINKS = {
   docs: env.NEXT_PUBLIC_DOCS_URL,
   /** "What Hashi is", the docs' first page. */
@@ -8,9 +8,6 @@ export const LINKS = {
   /** How the routes are built and ranked. */
   routes: `${env.NEXT_PUBLIC_DOCS_URL}/docs/routes`,
   source: env.NEXT_PUBLIC_REPO_URL,
-  bounty: 'https://bchblaze.cash/bounties/stablecoin-bridge/',
-  /** The demo page: the videos (played from YouTube) and every transaction they made on mainnet. */
-  demo: '/demo',
 } as const
 
 /** Hashi's logo as a full URL (public/icon-512.png), for wallets that show the app on their own screens. */

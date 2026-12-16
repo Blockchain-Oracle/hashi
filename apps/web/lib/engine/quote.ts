@@ -8,6 +8,7 @@ import {
   NEAR_BCH_CONFIRMATIONS,
   NEAR_DEADLINE_MS,
   NEAR_UTXO_DEADLINE_MS,
+  THORCHAIN_PAYOUT_SECONDS,
 } from '@/lib/constants/limits'
 import { ProviderError } from '@/lib/http'
 import { getRouter, RouterError, routerAsset } from '@/lib/providers/cauldron'
@@ -139,7 +140,7 @@ async function quoteIn(
     }
     bridgeSats = BigInt(quote.expected_amount_out)
     minBridgeSats = (bridgeSats * (BPS - BigInt(req.slippageBps))) / BPS
-    etaSeconds = quote.total_swap_seconds ?? 0
+    etaSeconds = (quote.total_swap_seconds ?? 0) + THORCHAIN_PAYOUT_SECONDS
     expiresAt = quote.expiry * 1000
     rawBridge = quote
   }
@@ -303,7 +304,7 @@ async function quoteOut(
       }
       amountOut = fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals)
       minAmountOut = (amountOut * (BPS - BigInt(req.slippageBps))) / BPS
-      etaSeconds = quote.total_swap_seconds ?? BCH_BLOCK_SECONDS
+      etaSeconds = (quote.total_swap_seconds ?? BCH_BLOCK_SECONDS) + THORCHAIN_PAYOUT_SECONDS
       expiresAt = quote.expiry * 1000
       rawBridge = quote
     }

@@ -11,16 +11,15 @@ import { ChainLogo } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
-import { againQuery } from '@/features/activity/steps'
 import { inProgress, useSwapRecords } from '@/features/activity/store'
 import { SwapLine } from '@/features/activity/swap-line'
+import { useHistory } from '@/features/activity/use-history'
 import { useRecheck } from '@/features/activity/use-recheck'
 import { useHeldPrices } from '@/features/market/use-market'
 import { type Coin, heldCoins } from '@/features/swap/coin-list'
 import { HeldRow, SmallBalances } from '@/features/swap/coin-rows'
 import { useFillCard } from '@/features/swap/fill'
 import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS, type WalletKind } from '@/lib/constants/chains'
-import { isTerminal } from '@/lib/engine/swap'
 import { shortAddress } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useBchWallet } from './bch-wallet'
@@ -338,8 +337,8 @@ const LIST =
   'max-sm:min-h-[46dvh] sm:-mr-2 outline-none sm:max-h-[min(23rem,42dvh)] sm:overflow-y-auto sm:overscroll-contain sm:pr-2 sm:[scrollbar-width:thin]'
 
 function Holdings({ onLeave }: { onLeave: () => void }) {
-  const records = useSwapRecords()
-  const running = inProgress(records.data)
+  const [openedAt] = useState(() => Date.now())
+  const running = useHistory(openedAt).entries.filter((e) => e.state === 'active')
   return (
     <Tabs.Root defaultValue={running.length ? 'activity' : 'coins'}>
       <Tabs.List className="relative z-0 grid grid-cols-2 rounded-full bg-muted p-1">
@@ -407,24 +406,24 @@ function Swaps({ onLeave }: { onLeave: () => void }) {
   const records = useSwapRecords()
   useRecheck(records.data)
   const fill = useFillCard()
-  const running = inProgress(records.data)
-  const done = records.data?.filter(isTerminal).slice(0, RECENT) ?? []
-  const now = useSecond(running.length > 0)
-  if (records.isLoading) return <Skeleton className="mx-3 my-2 h-12 rounded-xl" />
+  const now = useSecond(inProgress(records.data).length > 0)
+  const { entries, loading } = useHistory(now)
+  const running = entries.filter((e) => e.state === 'active')
+  const done = entries.filter((e) => e.state !== 'active').slice(0, RECENT)
+  if (loading) return <Skeleton className="mx-3 my-2 h-12 rounded-xl" />
   if (!running.length && !done.length)
     return <p className="px-3 py-8 text-center text-muted-foreground text-sm">Your swaps show up here.</p>
   return (
     <>
       <ul>
-        {[...running, ...done].map((record) => (
+        {[...running, ...done].map((entry) => (
           <SwapLine
-            key={record.id}
-            record={record}
-            now={now}
+            key={entry.key}
+            entry={entry}
             onOpen={onLeave}
-            onAgain={(r) => {
+            onAgain={(query) => {
               onLeave()
-              fill({ query: againQuery(r) })
+              fill({ query })
             }}
           />
         ))}

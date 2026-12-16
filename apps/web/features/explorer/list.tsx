@@ -15,6 +15,7 @@ import { AssetLogo, AssetOnChain } from '@/components/kit/logos'
 import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import type { PublicCrossing, Side } from '@/lib/explorer/crossings.server'
+import { formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { STATUS } from './status'
 
@@ -28,6 +29,9 @@ function ago(at: number, now: number) {
   if (hours < 24) return `${hours} h ago`
   return `${Math.round(hours / 24)} d ago`
 }
+
+/** A time that was measured, so without the "~" of an estimate. */
+const took = (seconds: number) => formatDuration(seconds).replace('~', '')
 
 function amount(value: string) {
   const n = Number(value)
@@ -183,6 +187,11 @@ export function CrossingList({
                   aria-hidden
                 />
                 <span className="font-medium">{STATUS[c.status].label}</span>
+                {c.tookSeconds ? (
+                  <span title="From the quote to the block that holds the delivery">
+                    in {took(c.tookSeconds)}
+                  </span>
+                ) : null}
                 <span className="text-muted-foreground">· {ago(c.at, now)}</span>
               </span>
               <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3.5 lg:justify-end">

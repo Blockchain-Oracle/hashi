@@ -195,10 +195,10 @@ export function ControlsDemo() {
           </TabsTab>
         </TabsList>
         <TabsPanel value="in" className="pt-3 text-muted-foreground text-sm">
-          USDC or USDT from 8 chains, into PUSD, MUSD or BCH.
+          Any coin from another network, into PUSD, MUSD or BCH.
         </TabsPanel>
         <TabsPanel value="out" className="pt-3 text-muted-foreground text-sm">
-          PUSD, MUSD or BCH, out to USDC or USDT on 8 chains.
+          PUSD, MUSD or BCH, out to any coin on another network.
         </TabsPanel>
       </Tabs>
       <div className="space-y-2">

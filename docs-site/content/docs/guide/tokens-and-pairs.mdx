@@ -1,58 +1,60 @@
 ---
-title: Tokens and pairs
-description: "Seventeen tokens on nine chains, and three kinds of pair: into Bitcoin Cash, out of it, or staying on it. Your pick always stays where you put it."
+title: Coins and pairs
+description: "Eleven coins on twelve networks, plus PUSD, MUSD and BCH: into Bitcoin Cash, out of it, or staying on it."
 icon: Coins
 ---
 
-<Shot src="/shots/wide/picker.webp" alt="The token picker over the swap screen: Pay with, search a token or chain, chain filters, quick picks and the list of tokens" caption="The picker: search, chain filters and quick picks (balances appear once a wallet is connected)." />
+<Shot src="/shots/wide/picker.webp" alt="The coin window: Pay with, every network down the left side, a search field, and the coins, with ETH open to show Base, Ethereum, Arbitrum, Optimism and Robinhood" caption="Each coin once. Open it to choose the network." />
 
-## The tokens
+## The coins
 
-| Side | Tokens |
+| Coin | Networks |
 |---|---|
-| Bitcoin Cash | **PUSD** (ParyonUSD), **MUSD** (MoriaUSD), **BCH** |
-| Other chains | **USDC** and **USDT** on Ethereum, Avalanche, BNB Chain, Optimism, Polygon and Solana; **USDC** only on Base and Arbitrum |
+| **USDC** | Base, Ethereum, Solana, BNB Chain, Arbitrum, Polygon, Optimism, Avalanche |
+| **USDT** | Ethereum, Solana, Tron, BNB Chain, TON, Polygon, Optimism, Avalanche |
+| **ETH** | Base, Ethereum, Arbitrum, Optimism, Robinhood |
+| **SOL** · **BTC** · **BNB** · **TRX** | Solana · Bitcoin · BNB Chain · Tron |
+| **GRAM** (formerly Toncoin) · **USDG** · **POL** · **AVAX** | TON · Robinhood · Polygon · Avalanche |
+| **PUSD** (ParyonUSD) · **MUSD** (MoriaUSD) · **BCH** | Bitcoin Cash |
 
-That is 14 stablecoins and 3 Bitcoin Cash tokens. [Every chain and who carries it →](/docs/routes/chains-and-assets)
+[Which bridge carries each one →](/docs/routes/chains-and-assets)
 
 ## Three kinds of pair
 
 | Pair | Example | Carried by |
 |---|---|---|
-| Into Bitcoin Cash | USDC on Base → PUSD | NEAR Intents or THORChain, then Cauldron for PUSD and MUSD |
-| Out of Bitcoin Cash | PUSD → USDC on Ethereum | Cauldron for PUSD and MUSD, then NEAR Intents or THORChain |
-| On Bitcoin Cash | PUSD → MUSD, BCH → PUSD | Cauldron alone, [no bridge](/docs/guide/on-bitcoin-cash) |
+| Into Bitcoin Cash | ETH on Base → PUSD | NEAR Intents or THORChain, then Cauldron for PUSD and MUSD |
+| Out of Bitcoin Cash | BCH → BTC | Cauldron for PUSD and MUSD, then NEAR Intents or THORChain |
+| On Bitcoin Cash | PUSD → MUSD | Cauldron alone, [no bridge](/docs/guide/on-bitcoin-cash) |
 
-A stablecoin for another stablecoin (USDC on Solana → USDC on Base) is not a Hashi route: one side of every swap is on Bitcoin Cash.
+<Phones>
+  <Phone src="/shots/phone/swap-bch-btc.webp" alt="The swap card on a phone: 1 BCH paying, 0.00394723 BTC receiving through NEAR Intents, and THORChain marked Paused" caption="BCH → BTC, to a Bitcoin address you give." />
+  <Phone src="/shots/phone/picker.webp" alt="The coin window on a phone: a search field, a row of networks with More, and the coins" caption="The same coins, from the bottom of a phone." />
+</Phones>
 
-## How a pick works
+## One side is always Bitcoin Cash
 
-| You pick | What happens |
-|---|---|
-| the token already on the other side | the two sides swap places |
-| a Bitcoin Cash token against a Bitcoin Cash token | a swap on Bitcoin Cash, e.g. PUSD → BCH |
-| a stablecoin against a Bitcoin Cash token | a bridged swap, in or out |
-| a stablecoin against a stablecoin | your pick stays; the other side becomes the Bitcoin Cash token last on screen, and the card says so |
+Pick a coin from another network while the other side is on another network too, and your pick stays: the other side becomes the Bitcoin Cash coin you had last, and the card says so. Pick the coin that is already on the other side, and the two swap places.
 
-<Shot src="/shots/wide/notice.webp" alt="The swap card after picking USDT on Ethereum to receive while paying USDC on Base: the pay side is now PUSD, with the note 'You pay is now PUSD: one side of a Hashi swap is always on Bitcoin Cash.'" caption="A stablecoin picked against a stablecoin: the other side changes, and the card says why." />
+<Shot src="/shots/wide/notice.webp" alt="The swap card after picking USDC on Solana to receive: the pay side is now PUSD, with the note 'You pay is now PUSD: one side of a Hashi swap is always on Bitcoin Cash.'" caption="The other side changed, and the card says why." />
 
-The amount you typed stays when both the old and the new paying token are dollar tokens (USDC, USDT, PUSD, MUSD); it clears when BCH comes in or goes out of the paying side.
+Your amount stays when it still means the same: 50 USDC becomes 50 PUSD. Between coins of different worth, such as USDC and ETH, it clears.
 
-## The picker
+## Finding a coin
 
-- **Pay with** / **Receive**, with **Search a token or chain** (Enter picks the first result).
-- **All** plus a filter for each of the nine chains.
-- Quick picks: USDC Base, USDC Ethereum, USDT Ethereum, USDC Solana, PUSD, MUSD.
-- With wallets connected, your balances, largest first, in dollars for USDC, USDT and BCH.
+- **Search** takes a coin or a network: "sol", "base", "usdt tron". Enter picks the first one.
+- **Networks** stand at the left on a computer, and in a row at the top on a phone.
+- With wallets connected, the **Pay with** list opens on **Yours**: what you hold, largest first, in dollars, with balances under a dollar folded away.
 
 ## Links you can share
 
 The address bar follows the card, so any swap can be shared or bookmarked:
 
 ```txt
-/swap?from=USDC.base&to=PUSD&amount=25
+/swap?from=ETH.base&to=PUSD&amount=0.05
 /swap?from=PUSD&to=USDC.ethereum&amount=20
+/swap?from=BCH&to=BTC.bitcoin&amount=1
 /swap?from=PUSD&to=MUSD&amount=10
 ```
 
-Stablecoins are written `SYMBOL.chain` (`USDC.base`, `USDT.bsc`, `USDC.solana` …); Bitcoin Cash tokens by name (`PUSD`, `MUSD`, `BCH`).
+Coins on other networks are written `COIN.network`, such as `USDT.tron` or `BNB.bsc`; the Bitcoin Cash ones by name: `PUSD`, `MUSD`, `BCH`.

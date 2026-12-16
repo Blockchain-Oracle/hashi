@@ -9,7 +9,7 @@ import { icons } from "lucide-react"
 import type { MDXComponents } from "mdx/types"
 import type { ComponentProps } from "react"
 import { BRANDS, WALLETS } from "@/lib/brands"
-import { CashTokensCard } from "./blaze"
+import { CashTokensCard } from "./cashtokens"
 import { CardStep, CardSteps } from "./card-steps"
 import { IntoFigure } from "./figures/into-figure"
 import { OnFigure } from "./figures/on-figure"
@@ -27,7 +27,7 @@ function Brands() {
 
 /** Hashi's CashTokens address as a card with its QR code, for a docs page. */
 function CashTokens() {
-  return <CashTokensCard framed />
+  return <CashTokensCard />
 }
 
 /** The wallets people already have, on both sides. */

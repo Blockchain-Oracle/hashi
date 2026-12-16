@@ -3,13 +3,13 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png" />
       <source media="(prefers-color-scheme: light)" srcset=".github/assets/banner-light.png" />
-      <img src=".github/assets/banner-light.png" width="960" alt="Hashi 橋. Dollars in, dollars out. USDC and USDT from eight chains to PUSD, MUSD or BCH on Bitcoin Cash, and back. The swap card shows 50 USDC on Ethereum to 48.94 MUSD through NEAR Intents and Cauldron, in one approval." />
+      <img src=".github/assets/banner-light.png" width="960" alt="Hashi 橋. Dollars in, dollars out. USDC, ETH, SOL, BTC and more from twelve networks to PUSD, MUSD or BCH on Bitcoin Cash, and back. The swap card shows 0.05 ETH on Base to 66.95 PUSD through NEAR Intents and Cauldron, in one approval." />
     </picture>
   </a>
 </p>
 
 <h1 align="center">Hashi · 橋</h1>
-<p align="center"><b>Dollars in, dollars out.</b><br/>Bring USDC or USDT from eight chains to Bitcoin Cash as PUSD, MUSD or BCH, and back, from one screen.</p>
+<p align="center"><b>Dollars in, dollars out.</b><br/>Bring USDC, USDT, ETH, SOL, BTC and more from twelve networks to Bitcoin Cash as PUSD, MUSD or BCH, and back, from one screen.</p>
 
 <p align="center">
   <a href="https://hashi.cash"><b>Open the app</b></a>
@@ -27,7 +27,7 @@
   <a href="#cashtokens-address"><b>CashTokens address</b></a>
 </p>
 
-Hashi is a bridge between the stablecoins of the big chains and Bitcoin Cash's own dollars. You pick what you pay (USDC or USDT on Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain or Solana) and what you receive (**PUSD**, **MUSD** or **BCH**). Hashi prices every route that can carry the swap, with **NEAR Intents** or **THORChain** crossing the chains and **Cauldron** trading on Bitcoin Cash. It shows every fee and ranks the routes by what you keep. Then it walks your two wallets through the approvals: **WalletConnect** (Reown AppKit) on the other chain and **WizardConnect** on Bitcoin Cash. Through NEAR Intents that is **one approval either way**: the deposit going in, the sale coming out. The same screen also swaps PUSD, MUSD and BCH on Bitcoin Cash alone.
+Hashi is a bridge between the big networks and Bitcoin Cash's own dollars. You pick what you pay (USDC, USDT, ETH, SOL, BTC, BNB and five more coins, on Base, Ethereum, Solana, Tron, BNB Chain, Arbitrum, TON, Bitcoin, Polygon, Optimism, Avalanche or Robinhood) and what you receive (**PUSD**, **MUSD** or **BCH**). Hashi prices every route that can carry the swap, with **NEAR Intents** or **THORChain** crossing the chains and **Cauldron** trading on Bitcoin Cash. It shows every fee and ranks the routes by what you keep. Then it walks your wallets through the approvals: **WalletConnect** (Reown AppKit) on the other network and **WizardConnect** on Bitcoin Cash. No wallet there? Send the coins yourself, from an exchange or any wallet. Through NEAR Intents that is **one approval either way**: the deposit going in, the sale coming out. The same screen also swaps PUSD, MUSD and BCH on Bitcoin Cash alone.
 
 Hashi also works inside AI agents. Add `https://mcp.hashi.cash/mcp` to Claude, ChatGPT, Cursor or any MCP client, ask for a swap, and the same swap card opens in the chat: your wallets approve every step there ([guide](https://mcp.hashi.cash), [docs](https://docs.hashi.cash/docs/guide/agents)).
 
@@ -52,21 +52,21 @@ The cross-chain services (NEAR Intents, THORChain and the apps built on them) st
 
 Hashi joins the two ends. You pick an amount, see every route priced end to end with its fees, and approve in your own wallet. Going into PUSD or MUSD that is **one approval**: the bridge pays a Bitcoin Cash contract made for your swap, and Hashi turns the BCH into PUSD or MUSD on Cauldron without asking again. The contract pays you at least what the review promised, or sends the BCH back to you. Coming back is **one approval** too: the Cauldron sale pays NEAR Intents in the same transaction. Hashi never holds the money and adds no fee of its own.
 
-**A real quote.** Asking for 50 USDC on Ethereum → MUSD on 18 November 2026 at 19:13 UTC gave two routes:
+**A real quote.** Asking for 0.05 ETH on Base → PUSD on 16 December 2026 at 22:52 UTC gave two routes:
 
-| Route                                     | You receive    | Time        | Fees  | Approvals                                                 |
-| ----------------------------------------- | -------------- | ----------- | ----- | --------------------------------------------------------- |
-| NEAR Intents → Cauldron · **Best return** | **48.94 MUSD** | about 3 min | $0.53 | 1: the USDC transfer; the Cauldron trade runs by itself   |
-| THORChain → Cauldron · **Fastest**        | 48.79 MUSD     | about 45 s  | $0.70 | 2: allow, then deposit; the Cauldron trade runs by itself |
+| Route                                     | You receive    | Time        | Fees  | Approvals                                              |
+| ----------------------------------------- | -------------- | ----------- | ----- | ------------------------------------------------------ |
+| NEAR Intents → Cauldron · **Best return** | **66.95 PUSD** | about 3 min | $0.69 | 1: the ETH transfer; the Cauldron trade runs by itself |
+| THORChain → Cauldron · **Fastest**        | 66.88 PUSD     | about 59 s  | $0.75 | 1: the deposit; the Cauldron trade runs by itself      |
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/captures/swap-card-dark.png" />
-    <img src=".github/assets/captures/swap-card-light.png" width="380" alt="Hashi's swap card: 50 USDC on Ethereum paying, 48.94 MUSD receiving; NEAR Intents → Cauldron marked Best return at 48.94 MUSD with 1 approval, THORChain → Cauldron marked Fastest at 48.79 MUSD with 2 approvals" />
+    <img src=".github/assets/captures/swap-card-light.png" width="380" alt="Hashi's swap card: 0.05 ETH on Base paying, 66.95 PUSD receiving; NEAR Intents → Cauldron marked Best return at 66.95 PUSD, THORChain → Cauldron marked Fastest at 66.88 PUSD, both with 1 approval; Connect wallet or Send it yourself" />
   </picture>
 </p>
 
-With the NEAR Intents route, you approve one USDC transfer. NEAR Intents pays the BCH to [a contract made for your swap](https://docs.hashi.cash/docs/bitcoin-cash/swap-contract), and while the tracker is open (now, or when you come back), Hashi trades it for MUSD on Cauldron with that swap's own key. The contract pays you at least the review's **You get at least**, or sends the BCH back to you. If prices stay under that floor until the refund time, or the tracker isn't opened again, nothing stays stuck: Hashi's server keeps the contract's public terms and returns the BCH to your wallet about two hours after the start.
+With the NEAR Intents route, you approve one transfer. NEAR Intents pays the BCH to [a contract made for your swap](https://docs.hashi.cash/docs/bitcoin-cash/swap-contract), and while Hashi is open (now, or when you come back), it trades the BCH for PUSD on Cauldron with that swap's own key. The contract pays you at least the review's **You get at least**, or sends the BCH back to you. If prices stay under that floor until the refund time, or Hashi isn't opened again, nothing stays stuck: Hashi's server keeps the contract's public terms and returns the BCH to your wallet about two hours after the start.
 
 ## Demo video
 
@@ -83,15 +83,15 @@ With the NEAR Intents route, you approve one USDC transfer. NEAR Intents pays th
 3. **1:23 · The way back in one approval.** The Cauldron sale pays NEAR Intents in the same transaction ([`6bd4afb7…`](https://explorer.selene.cash/tx/6bd4afb7c67530a910a0e787b83a64d02083d09462d872a8dc90a043b327a3ef)); the USDC lands on Base at 1:50 ([`0xfaff342d…`](https://basescan.org/tx/0xfaff342df7ddaa5046b061c6a17737584b254e1bb62961952549222a2f2056ed)).
 4. **1:56 · On Bitcoin Cash alone.** PUSD → MUSD in one Cauldron transaction ([`d65dc335…`](https://explorer.selene.cash/tx/d65dc33549303afff71ef299b9bfcfdc1b3a4ee1f90633e171b396a2a8ee8ecf)).
 5. **Live, signed on camera: https://youtu.be/ZGtYV9u5jW8** (3:10). Abu swaps 1 USDC on Base ([`0x9dbc929d…`](https://basescan.org/tx/0x9dbc929d478c4474d891f3e86955c45daa2aa45dff9553115826d51303f378dd)) for 0.98 PUSD in Cashonize in one approval, explaining each step as he signs: NEAR Intents pays the swap's contract ([`8c2663a4…`](https://explorer.selene.cash/tx/8c2663a4e5adbafcea4169659aa23f77a45820ffca960797ef8785b69fdfec1f)) and the contract buys PUSD and pays his wallet ([`9797a277…`](https://explorer.selene.cash/tx/9797a2773881518131b13732d35faca5f70325ea1cc7523025d91b1a98a830c0)), both in block 978,016. Both videos play with chapters at [hashi.cash/demo](https://hashi.cash/demo).
-6. **Try it yourself:** [the app on a 50 USDC → MUSD swap](https://hashi.cash/swap?from=USDC.ethereum&to=MUSD&amount=50), or the [docs home](https://docs.hashi.cash), where the bridge lights the real route for any pair.
+6. **Try it yourself:** [the app on a 0.05 ETH → PUSD swap](https://hashi.cash/swap?from=ETH.base&to=PUSD&amount=0.05), or the [docs home](https://docs.hashi.cash), where the bridge lights the real route for any pair.
 
 ## How it works
 
 1. **Price.** For each route, Hashi asks the bridge for a quote (NEAR Intents' 1Click API, or THORChain's node API) and Cauldron's Router for the Bitcoin Cash leg. It then adds every fee: the bridge's, Cauldron's 0.1%, the Bitcoin Cash network fee, and the gas on the paying chain, measured on each chain. Routes are ranked by what you keep.
 2. **Start.** The bridge issues a real deposit address (NEAR Intents) or names its vault and memo (THORChain). The swap is saved in your browser before anything moves.
-3. **Deposit.** One transfer from your EVM or Solana wallet. THORChain also needs an "allow" first. USDC on Base can go gasless: you sign, and Hashi's relayer pays the gas. Or connect nothing: send it from an exchange or any wallet to the address Hashi shows, and Hashi watches for it.
-4. **Bridge.** Hashi checks the bridge every 5 seconds and reads Bitcoin Cash blocks live, so the tracker says who has your money and what they wait for ("waiting for block 2 of 2"), with a countdown only where the bridge gives one. You can close the tab: the bridge carries on, and the tracker picks up where it stopped when you return.
-5. **Finish on Bitcoin Cash, with no approval.** For PUSD or MUSD the bridge paid this swap's contract (P2SH, CashScript). Hashi builds the Cauldron trade from its BCH, signs it with the swap's own key, checks the whole transaction in the Bitcoin Cash VM and broadcasts it through Electrum servers. This runs while the tracker is open. The contract makes that trade pay you at least the floor; if it can't happen in time, the BCH goes back to your wallet, and you finish with one WizardConnect approval.
+3. **Deposit.** One transfer from your EVM or Solana wallet. For a token, THORChain also needs an "allow" first. USDC on Base can go gasless: you sign, and Hashi's relayer pays the gas. Or connect nothing: send it from an exchange or any wallet to the address Hashi shows, and Hashi watches for it.
+4. **Bridge.** Hashi checks the bridge every 5 seconds and reads Bitcoin Cash blocks live, so Hashi says who has your money and what they wait for ("waiting for block 2 of 2"), with a countdown only where the bridge gives one. You can close the tab: the bridge carries on, and Hashi picks up where it stopped when you return.
+5. **Finish on Bitcoin Cash, with no approval.** For PUSD or MUSD the bridge paid this swap's contract (P2SH, CashScript). Hashi builds the Cauldron trade from its BCH, signs it with the swap's own key, checks the whole transaction in the Bitcoin Cash VM and broadcasts it through Electrum servers. This runs while Hashi is open. The contract makes that trade pay you at least the floor; if it can't happen in time, the BCH goes back to your wallet, and you finish with one WizardConnect approval.
 6. **The way back, in one approval.** NEAR Intents quotes a range of deposit amounts, and Hashi builds the Cauldron sale of your PUSD or MUSD with its BCH paid straight to NEAR's deposit address. Before you sign, it checks the sale pays at least NEAR's minimum and that NEAR still pays the review's **You get at least**. Through THORChain the sale comes first and is saved, then the BCH goes with THORChain's memo (two approvals).
 
 <p align="center">
@@ -130,7 +130,7 @@ With the NEAR Intents route, you approve one USDC transfer. NEAR Intents pays th
 
 | Piece                                                               | What it does in Hashi                                                                              | Where in the code                                                                                                                    |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| [NEAR Intents](https://near-intents.org) (1Click API)               | Quotes, deposit addresses and status on all eight chains                                           | [`lib/providers/near.ts`](apps/web/lib/providers/near.ts)                                                                            |
+| [NEAR Intents](https://near-intents.org) (1Click API)               | Quotes, deposit addresses, status and swap history on all twelve networks                          | [`lib/providers/near.ts`](apps/web/lib/providers/near.ts)                                                                            |
 | [THORChain](https://thorchain.org)                                  | Quotes, vaults and memos, halts, status; the Bitcoin Cash deposit is built to its rules            | [`lib/providers/thorchain.ts`](apps/web/lib/providers/thorchain.ts), [`lib/bch/tx.ts`](apps/web/lib/bch/tx.ts)                       |
 | [Cauldron](https://cauldron.quest) Router and indexer               | PUSD, MUSD and BCH trades built from your own coins; live liquidity on the landing page            | [`lib/providers/cauldron.ts`](apps/web/lib/providers/cauldron.ts), [`lib/bch/cauldron-trade.ts`](apps/web/lib/bch/cauldron-trade.ts) |
 | [WizardConnect](https://docs.riftenlabs.com/wizardconnect)          | Connects Selene, Paytaca, Cashonize or Electron Cash, and signs every transaction from your wallet | [`features/wallets/bch-wallet.tsx`](apps/web/features/wallets/bch-wallet.tsx), [`lib/bch/sign.ts`](apps/web/lib/bch/sign.ts)         |
@@ -144,10 +144,10 @@ The bounty, in the organiser's words: _"Build a project that allows users to bri
 
 | Requirement (verbatim)                                                                                                     | How Hashi meets it                                                                                                                                                                                         | Check it                                                                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| "convert stablecoins on other chains to BCH stablecoins (eg USDC on ETH into PUSD on BCH)"                                 | USDC or USDT on eight chains → PUSD, MUSD or BCH, through NEAR Intents or THORChain, then Cauldron                                                                                                         | [the app](https://hashi.cash/swap?from=USDC.ethereum&to=PUSD&amount=50), [`lib/engine/quote.ts`](apps/web/lib/engine/quote.ts)   |
-| "And vice-versa, BCH stables to other-chain stables (eg PUSD on BCH into USDC on ETH)"                                     | PUSD, MUSD or BCH → USDC or USDT on any of the eight chains                                                                                                                                                | [the app](https://hashi.cash/swap?from=PUSD&to=USDC.ethereum&amount=20), [`lib/engine/runner.ts`](apps/web/lib/engine/runner.ts) |
-| "from BCH stables to multiple/any other ecosystems would be even better"                                                   | Eight chains: seven EVM chains and Solana, 14 stablecoins                                                                                                                                                  | [Chains and assets](https://docs.hashi.cash/docs/routes/chains-and-assets)                                                       |
-| "The faster, cheaper, and easier to use the bridge is - the better."                                                       | Routes ranked by what you keep after every fee, with the fastest marked; one approval each way through NEAR Intents; a live tracker that counts Bitcoin Cash blocks; a closed tab resumes where it stopped | [How a route is priced](https://docs.hashi.cash/docs/routes/pricing)                                                             |
+| "convert stablecoins on other chains to BCH stablecoins (eg USDC on ETH into PUSD on BCH)"                                 | USDC, USDT and nine more coins on twelve networks → PUSD, MUSD or BCH, through NEAR Intents or THORChain, then Cauldron                                                                                    | [the app](https://hashi.cash/swap?from=USDC.ethereum&to=PUSD&amount=50), [`lib/engine/quote.ts`](apps/web/lib/engine/quote.ts)   |
+| "And vice-versa, BCH stables to other-chain stables (eg PUSD on BCH into USDC on ETH)"                                     | PUSD, MUSD or BCH → the same coins on the same twelve networks                                                                                                                                             | [the app](https://hashi.cash/swap?from=PUSD&to=USDC.ethereum&amount=20), [`lib/engine/runner.ts`](apps/web/lib/engine/runner.ts) |
+| "from BCH stables to multiple/any other ecosystems would be even better"                                                   | Twelve networks: eight EVM networks, Solana, Tron, TON and Bitcoin; 29 coins on them                                                                                                                       | [Networks and coins](https://docs.hashi.cash/docs/routes/chains-and-assets)                                                      |
+| "The faster, cheaper, and easier to use the bridge is - the better."                                                       | Routes ranked by what you keep after every fee, with the fastest marked; one approval each way through NEAR Intents; live progress that counts Bitcoin Cash blocks; a closed tab resumes where it stopped  | [How a route is priced](https://docs.hashi.cash/docs/routes/pricing)                                                             |
 | "On the BCH side, WizardConnect is highly recommended."                                                                    | Every transaction from your Bitcoin Cash wallet is signed over WizardConnect; a swap contract's trade is signed by that swap's own key, in your browser                                                    | [`features/wallets/bch-wallet.tsx`](apps/web/features/wallets/bch-wallet.tsx)                                                    |
 | "On the other chain side, WalletConnect is probably essential"                                                             | Reown AppKit (WalletConnect and browser wallets) for EVM chains and Solana                                                                                                                                 | [`features/wallets/evm-wallet.tsx`](apps/web/features/wallets/evm-wallet.tsx)                                                    |
 | Stretch: "supporting multiple would be better"                                                                             | PUSD and MUSD, plus BCH itself                                                                                                                                                                             | [PUSD and MUSD](https://docs.hashi.cash/docs/bitcoin-cash/pusd-and-musd)                                                         |
@@ -155,7 +155,7 @@ The bounty, in the organiser's words: _"Build a project that allows users to bri
 | "ParyonUSD is sponsoring BLAZE this year, so they are an excellent choice for first priority integration & demo purposes." | PUSD is the default destination                                                                                                                                                                            | [the app](https://hashi.cash/swap)                                                                                               |
 | "Must have WizardConnect or XO Template integration"                                                                       | WizardConnect                                                                                                                                                                                              | above                                                                                                                            |
 | "Must be able to make BCH mainnet transactions"                                                                            | Every sale and every swap on Bitcoin Cash is a mainnet transaction you sign; swaps in end in the swap contract's own mainnet trade                                                                         | [the transactions below](#proof-on-mainnet)                                                                                      |
-| "Must have a banner with" the Widget Factory deck, the repository and a CashTokens address                                 | The top of the [home page](https://hashi.cash): the [Widget Factory deck](https://hashi.cash/slides), the source and the address; the address and its QR code are also [below](#cashtokens-address)        | [`components/shell/blaze-banner.tsx`](apps/web/components/shell/blaze-banner.tsx)                                                |
+| "Must have a banner with" the Widget Factory deck, the repository and a CashTokens address                                 | The home page carried it through the judging. The [Widget Factory deck](https://hashi.cash/slides) is still served by the app, the source is this repository, and the address with its QR code is [below](#cashtokens-address) | [the deck](https://hashi.cash/slides)                                                                                            |
 
 The docs walk through [the bounty line by line](https://docs.hashi.cash/docs/build/bounty).
 
@@ -166,7 +166,7 @@ The docs walk through [the bounty line by line](https://docs.hashi.cash/docs/bui
 </p>
 <p align="center"><code>bitcoincash:zrrac20n7tmqwysz2l6aqxyw5w6npqv9pssndrqjnh</code></p>
 
-Hashi's token-aware Bitcoin Cash address, the one the banner shows. BCH BLAZE sends prizes here, and EMBER2026 holders vote for Hashi in Community Choice by sending their tokens here. Scan it with Paytaca, Selene or Cashonize.
+Hashi's token-aware Bitcoin Cash address: it receives BCH and CashTokens. Scan it with Paytaca, Selene or Cashonize.
 
 ## Proof on mainnet
 
@@ -188,17 +188,18 @@ Also checked:
 - **The swap contract in the Bitcoin Cash VM**, on a real 11-pool Cauldron build: the honest trade passes; paying anyone else, one unit under the floor, another key, a second coin riding on the first coin's payout and an early refund all fail. The encoding matches the CashScript SDK byte for byte.
 - **The one-transaction sale, unsigned, against a real NEAR quote**: the sale paid NEAR's deposit address 482,148 sats against a 480,597 quote, and nothing anywhere else.
 - **THORChain memos checked live** (17 Nov 2026): a refund address fits the memo from an EVM chain, not from Bitcoin Cash, and the `bitcoincash:` prefix breaks THORChain's parser. Hashi handles both.
-- **139 tests** on the parts where a mistake costs money: the swap contract, the automatic trade and its keeper, fee maths, route ranking, cashaddr conversion, the THORChain deposit builder, server failover, the tracker's live progress. Run `pnpm test`.
+- **195 tests** on the parts where a mistake costs money: the swap contract, the automatic trade and its keeper, fee maths, route ranking, cashaddr conversion, the THORChain deposit builder, server failover, the swap's live progress. Run `pnpm test`.
 
 ### The rest of Hashi
 
 - **Swaps that stay on Bitcoin Cash**: PUSD ⇄ MUSD ⇄ BCH on Cauldron, one approval, about 15 seconds ([guide](https://docs.hashi.cash/docs/guide/on-bitcoin-cash)).
-- **Tracker and Activity**: every swap step by step across both chains, with explorer links, saved in your browser. While a bridge works, a live panel counts Bitcoin Cash blocks and shows the bridge's own countdown. A closed tab resumes where it stopped ([guide](https://docs.hashi.cash/docs/guide/tracking)).
-- **Send from an exchange or wallet**: pay without connecting one. Hashi shows NEAR Intents' deposit address, the amount and a payment QR that fills in the coin, network and amount, then watches for the deposit. Coming out, the dollars can land at any address, an exchange's included ([guide](https://docs.hashi.cash/docs/guide/send-it-yourself)).
+- **One window from review to receipt**: the review, your wallet's approval, the trip and the receipt in the same place, and each swap's own page with every step and transaction across both chains. While a bridge works, it counts Bitcoin Cash blocks and shows the bridge's own countdown. A closed tab resumes where it stopped ([guide](https://docs.hashi.cash/docs/guide/tracking)).
+- **Your history on any device**: connect a wallet and the swaps it made through NEAR Intents are there ([guide](https://docs.hashi.cash/docs/guide/activity)).
+- **Send it yourself, or receive at an address**: pay from an exchange or any wallet without connecting one. Hashi shows NEAR Intents' deposit address, the amount and a payment QR that fills in the coin, network and amount, then watches for the deposit. Coming out, the coins can land at any address, checked before it is used ([guide](https://docs.hashi.cash/docs/guide/send-it-yourself)).
 - **Gasless USDC on Base**: sign an authorisation and Hashi's relayer pays the gas ([guide](https://docs.hashi.cash/docs/guide/gasless)).
 - **Services checked live**: NEAR Intents, THORChain's pauses per chain, the Cauldron Router and the Bitcoin Cash network, in the swap card's status ([guide](https://docs.hashi.cash/docs/guide/swap-screen)).
-- **Settings**: slippage, and a different recipient with guards against token contracts and the wrong chain ([guide](https://docs.hashi.cash/docs/guide/settings)).
-- **The docs**: 33 pages in four parts, with real captures, animated figures drawn on Hashi's own bridge, `llms.txt` and every page as Markdown.
+- **An explorer**: every swap anyone has made through Hashi, live, linked on both chains ([hashi.cash/explorer](https://hashi.cash/explorer)).
+- **The docs**: 37 pages in four parts, with real captures, animated figures drawn on Hashi's own bridge, `llms.txt` and every page as Markdown.
 
 ## Run it locally
 
@@ -214,13 +215,13 @@ pnpm test                                       # the tests
 Without a keeper (`ARRIVAL_SWEEP_TOKEN` set and the sweep run), swaps into PUSD or MUSD fall back to two approvals. The docs are their own project: `cd docs-site && pnpm install && pnpm dev` (port 3032). Both have Dockerfiles: `apps/web/Dockerfile` (built from the repository root) and `docs-site/Dockerfile`.
 
 ```
-apps/web/            the app: landing page, swap, activity, tracker, gas relayer, keeper (Next.js)
+apps/web/            the app: landing page, swap, activity, explorer, gas relayer, keeper (Next.js)
   contracts/         the swap contract (CashScript)
   app/api/arrivals/  the keeper: swap contracts' public terms and the sweep that returns unfinished BCH
   lib/engine/        quotes, fees, ranking, the swap runner, the automatic trade and its saved record
   lib/providers/     NEAR Intents, THORChain, Cauldron
   lib/bch/           addresses, coins, Electrum, Cauldron trades, the swap contract, the THORChain deposit, signing
-  features/          swap screen, wallets, activity and tracker, landing page
+  features/          swap screen, wallets, activity, explorer, landing page
 docs-site/           the docs (Fumadocs, static export)
 .github/             figures (GIF and still), captures, banner
 ```
@@ -232,10 +233,10 @@ Third-party components, fonts and logos are listed with their licences in [THIRD
 ## How the trip runs
 
 - **One approval each way through NEAR Intents.** THORChain is priced beside it; its way out takes two (the sale, then the BCH with THORChain's memo), and Hashi shows that on the route before you choose.
-- **Selling waits for two Bitcoin Cash blocks**, about 20 minutes: that is when NEAR Intents takes the deposit. The tracker counts the blocks live, then shows NEAR's own countdown.
+- **Selling waits for two Bitcoin Cash blocks**, about 20 minutes: that is when NEAR Intents takes the deposit. Hashi counts the blocks live, then shows NEAR's own countdown.
 - **Gasless USDC on Base**: the relayer pays the gas whenever it holds a little Base ETH; otherwise the swap screen offers the normal deposit.
 - **Hashi never holds the money.** NEAR Intents or THORChain carries it across for minutes ([trust](https://docs.hashi.cash/docs/routes/trust)); your wallets sign everything else.
-- **Your swap's key stays in your browser.** The automatic trade runs while the tracker is open; if you never come back, the contract returns the BCH to your wallet about two hours after the start.
+- **Your swap's key stays in your browser.** The automatic trade runs while Hashi is open; if you never come back, the contract returns the BCH to your wallet about two hours after the start.
 - **No account.** Swaps are saved in your browser; the server keeps only each swap contract's public terms, so it can send unfinished BCH back to its owner.
 
 ## Licence

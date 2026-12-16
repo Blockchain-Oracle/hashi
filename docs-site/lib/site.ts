@@ -15,7 +15,7 @@ export const SITE = {
   meaning: "bridge",
   tagline: "Dollars in, dollars out.",
   description:
-    "Hashi brings USDC and USDT from eight chains to Bitcoin Cash as PUSD, MUSD or BCH, and back, through NEAR Intents, THORChain and Cauldron, with every route priced and every fee shown before you approve in your own wallet.",
+    "Hashi brings USDC, USDT, ETH, SOL, BTC and more from twelve networks to Bitcoin Cash as PUSD, MUSD or BCH, and back, through NEAR Intents, THORChain and Cauldron, with every route priced and every fee shown before you approve in your own wallet.",
   url: DOCS_URL,
   app: APP_URL,
   swap: `${APP_URL}/swap`,
@@ -23,18 +23,11 @@ export const SITE = {
 } as const
 
 /**
- * What every BCH BLAZE entry shows in its banner: the bounty, the Widget Factory deck, the source and the team's
- * CashTokens address (BLAZE sends prizes there; EMBER2026 holders vote by sending their tokens there). The QR image
- * is drawn from this address by `.github/assets/qr/qr.mts`, the same drawing as the app's and the README's: run it
- * again if the address changes.
+ * Hashi's CashTokens address, shown on the bounty page. The QR image is drawn from this address by
+ * `.github/assets/qr/qr.mts`, the same drawing as the README's: run it again if the address changes.
  */
-export const BLAZE = {
-  event: "BCH BLAZE 2026",
-  bounty: "Stablecoin Bridge",
-  bountyUrl: "https://bchblaze.cash/bounties/stablecoin-bridge/",
-  deck: "https://hashi.cash/slides",
-  demo: "https://youtu.be/bbLQ44UAdBU",
-  cashtokens: "bitcoincash:zrrac20n7tmqwysz2l6aqxyw5w6npqv9pssndrqjnh",
+export const CASHTOKENS = {
+  address: "bitcoincash:zrrac20n7tmqwysz2l6aqxyw5w6npqv9pssndrqjnh",
   qr: "/cashtokens-qr.svg",
 } as const
 

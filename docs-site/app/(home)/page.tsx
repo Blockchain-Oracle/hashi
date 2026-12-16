@@ -28,8 +28,8 @@ export default function HomePage() {
         </h1>
         <div className="mt-6 flex flex-col gap-3 md:flex-row md:items-baseline md:justify-between md:gap-10">
           <p className="max-w-xl text-[1.0625rem] leading-relaxed text-fd-muted-foreground">
-            Pick where your dollars are and where they should land. The bridge shows who carries them, in what order,
-            and every approval you’ll give.
+            Pick what you have and what you want. The bridge shows who carries it, in what order, and every approval
+            you’ll give.
           </p>
           <Link
             href="/docs/guide/quickstart"
@@ -87,7 +87,7 @@ export default function HomePage() {
             Everything happens on one card. Every part of it has a page.
           </h2>
         </div>
-        <Anatomy caption="50 USDC on Ethereum → MUSD, a live quote read 18 Nov 2026, 19:13 UTC" />
+        <Anatomy caption="Priced live, 16 Dec 2026, 22:52 UTC" />
       </section>
 
       {/* How it's built */}
@@ -96,7 +96,7 @@ export default function HomePage() {
           <div className="flex flex-col gap-3">
             <p className="label-mono">/ How it’s built</p>
             <h2 className="text-[2.25rem] leading-[1.05] font-medium tracking-[-0.04em] sm:text-[2.75rem]">
-              Your dollars never pass through Hashi.
+              Your money never passes through Hashi.
             </h2>
           </div>
           <Link href={DOCS.build} className="inline-flex shrink-0 items-center gap-1.5 text-[15px] font-medium md:pb-1.5">

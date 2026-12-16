@@ -13,10 +13,10 @@ Your Base wallet signs a USDC authorisation (EIP-3009) instead of a transaction,
 | | |
 |---|---|
 | Offered for | USDC on Base, into Bitcoin Cash, on the NEAR Intents route |
-| In the review | **Pay no gas**, off until you switch it on: "Sign instead of sending; Hashi pays the Base gas for you." |
-| No ETH on Base | the switch is on and locked: "You have no ETH on Base; you sign, and Hashi pays the gas." |
+| In the review | **Pay no gas**, off until you switch it on: "You sign, Hashi pays the gas." |
+| No ETH on Base | the switch is on and locked: "No ETH on Base: you sign, Hashi pays." |
 | Wallet warnings | MetaMask (Blockaid) may call the signature a **High-risk approval**: the deposit address is new for every swap, as a drainer's would be. A plain send shows no warning. |
-| Approvals | "1 signature in your Base wallet" |
+| Approvals | one signature in your Base wallet |
 | Valid for | 30 minutes |
 
 ## Bitcoin Cash: every transaction your wallet signs
@@ -25,11 +25,11 @@ Nothing to switch on. Every Bitcoin Cash transaction Hashi asks your wallet to a
 
 | Swap | What you no longer pay |
 |---|---|
-| BCH → USDC or USDT | the send to the bridge: **Max** sends every sat |
-| PUSD or MUSD → a stablecoin | the Cauldron sale's miner fee: the whole sale goes to the bridge |
+| BCH → a coin on another network | the send to the bridge: **Max** sends every sat |
+| PUSD or MUSD → a coin on another network | the Cauldron sale's miner fee: the whole sale goes to the bridge |
 | BCH ⇄ PUSD or MUSD | the trade's miner fee: more of your BCH goes into the pools, or comes back as change |
 | PUSD ⇄ MUSD | the miner fee, so a wallet holding **only** PUSD or MUSD can trade, with no BCH at all |
-| A stablecoin → PUSD or MUSD, two approvals | the Cauldron trade's miner fee |
+| Into PUSD or MUSD, finished in your wallet | the Cauldron trade's miner fee |
 
 Your wallet shows one extra input, already signed by Hashi, and one extra output that returns what the fee leaves of Hashi's coin. It signs only your own coins, as it does next to a Cauldron pool's.
 

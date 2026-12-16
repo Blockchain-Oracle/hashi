@@ -1,24 +1,39 @@
 ---
 title: The swap screen
-description: "One card: what you pay, what you receive, the live routes and one button that walks you through whatever is missing."
+description: "One card: what you pay, what you receive, the live routes, and one button that asks for whatever is missing."
 icon: ArrowLeftRight
 ---
 
-<Shot src="/shots/wide/swap-usdc-eth-musd.webp" alt="The swap screen at full width: 50 USDC on Ethereum paying, 48.94 MUSD receiving, two routes listed: NEAR Intents → Cauldron (Best return) and THORChain → Cauldron (Fastest)" caption="50 USDC on Ethereum → MUSD: both bridges priced side by side." />
+<Shot src="/shots/wide/swap-usdc-eth-musd.webp" alt="The swap card: 50 USDC on Ethereum paying, 49.46 MUSD receiving, NEAR Intents → Cauldron marked Best return, and THORChain below it marked Paused: THORChain has paused Ethereum trading" caption="50 USDC on Ethereum → MUSD. One bridge is paused, and its row says so." />
 
-## You pay
+## The two sides
 
-A big amount field (digits and one decimal point; a comma becomes a point), the token button with its chain badge, the amount in dollars, and once a wallet is connected your **balance** with **Max**. While the field is empty, presets fill it: **10 · 50 · 100** for dollar tokens, **0.01 · 0.05 · 0.1** for BCH.
+**You pay** on top, **You receive** below. Type on either one and Hashi works out the other: the most you get for what you pay, or the least you pay for what you want to arrive.
 
-**Max** is the whole balance, with two exceptions: BCH sent to a bridge keeps back 300 sats for the network fee, and PUSD ⇄ MUSD keeps back Cauldron's 0.1%, which is paid in the sold token on top.
+| On each side | What it does |
+|---|---|
+| The amount | The dollars it is worth stand under it. For ETH, BCH and other coins that aren't dollars, tap them to type in dollars instead. |
+| The coin | Opens [the list of coins](/docs/guide/tokens-and-pairs). |
+| The wallet line | Whose money it is: your wallet, **Sent by you**, or **to** an address. Tap it to change wallet, paste an address or pick one you used before. |
+| Quick amounts | **$10 · $50 · $100**, at the live price. With a wallet connected, your balance with **20% · 50% · Max**. |
+| **at least** | The least that can arrive at your slippage. |
 
-## The flip
+**Max** keeps back the network's fee when you pay with its own coin, such as ETH or BNB. Between PUSD and MUSD it keeps back Cauldron's 0.1%, which is paid on top in the coin you sell. In December a Bitcoin Cash send keeps back nothing: [the fee is Hashi's](/docs/guide/gasless).
 
-The round button between the panels turns the swap around and carries the selected route's received amount into **You pay**. It also clears a custom recipient and your route choice.
+## The turn
 
-## You receive
+The round button between the sides turns the swap around, and what you were to receive becomes what you pay. It clears an address you pasted and your choice of route.
 
-The selected route's amount after every fee, which rolls when a fresh quote lands every 15 seconds and dims while it updates. Beside it, the dollar value and where it lands: your wallet's short address, a custom address, or a **Connect BCH wallet** chip.
+## Who pays, where it lands
+
+Above the big button, until that side has a wallet:
+
+| Direction | Choose |
+|---|---|
+| Into Bitcoin Cash | **Connect wallet** or **Send it yourself** |
+| Out of Bitcoin Cash | **Connect wallet** or **Paste address** |
+
+[Sending it yourself, and receiving at an address →](/docs/guide/send-it-yourself)
 
 ## The big button
 
@@ -26,27 +41,27 @@ It always shows the first thing that is missing:
 
 | Label | When |
 |---|---|
-| **Enter an amount** | the amount is empty |
-| **Connect an EVM wallet** / **Connect a Solana wallet** | paying USDC or USDT, or receiving it with no custom address |
-| **Connect a Bitcoin Cash wallet** | anything on the Bitcoin Cash side, unless plain BCH goes to a custom address |
-| **Check the recipient address** | the custom address is not valid |
+| **Enter an amount** | both amounts are empty |
+| **Connect an EVM wallet** / **a Solana wallet** | that network's side has no wallet, and no address instead |
+| **Connect a Bitcoin Cash wallet** | anything on the Bitcoin Cash side, unless plain BCH goes to an address |
+| **Add the address it goes to** | receiving on Tron, TON or Bitcoin, or after **Paste address** |
+| **Add your refund address** | sending it yourself |
 | **Not enough USDC** | the amount is above your balance |
-| **Finding routes…** | quotes are on their way |
-| **Too small. Use 0.15 USDC** | the amount is under every route's minimum; one tap fills in the smallest one |
+| **Not enough ETH for gas on Base** | the paying network's gas coin is short |
+| **Finding routes…** | prices are on their way |
+| **Too small. Use 0.15 USDC** | under every route's minimum; a tap fills in the smallest one |
 | the reason, e.g. **No route for this pair right now** | no route can run |
-| **Needs 0.00005 BCH for the network fee** | PUSD ⇄ MUSD with too little plain BCH |
-| **Not enough ETH for gas on Base** | the paying chain's gas coin is short |
 | **Review swap** | everything is ready |
 
 ## The header
 
-**Swap**, the service status dot (**Live**, **Partly paused**, **Down**) and the settings gear, which turns vermilion when your slippage is not the default 1%. The moon or sun in the top bar switches light and dark; until you pick, Hashi follows your device.
+**Swap**, the status dot (**Live**, **Partly paused**, **Down**) and the [slippage](/docs/guide/settings) gear, which turns vermilion when yours is not the default 1%. The moon or sun in the top bar switches light and dark; until you pick, Hashi follows your device.
 
-<Shot src="/shots/wide/status.webp" alt="The status popover open over the swap screen, listing NEAR Intents, THORChain, the Cauldron Router and the Bitcoin Cash network, each checked live" caption="The status dot: every service Hashi relies on, checked live." />
+<Shot src="/shots/wide/status.webp" alt="The status window open over the swap card: NEAR Intents with the BCH price, THORChain paused on BTC and ETH, the Cauldron Router with the PUSD price, and the Bitcoin Cash network with its latest block" caption="The status dot: every service Hashi relies on, checked live." />
 
 | Row | What it checks | Refresh |
 |---|---|---|
-| NEAR Intents | the token list (shows the BCH price) | 60 s |
-| THORChain | trading halts on BCH, ETH, BASE, BSC, AVAX | 30 s |
-| Cauldron Router | a live PUSD quote and its response time | 30 s |
+| NEAR Intents | the coin list (shows the BCH price) | 60 s |
+| THORChain | trading halts on every network Hashi reaches through it | 30 s |
+| Cauldron Router | a live PUSD price | 30 s |
 | Bitcoin Cash network | the latest block, read through Electrum | 30 s |

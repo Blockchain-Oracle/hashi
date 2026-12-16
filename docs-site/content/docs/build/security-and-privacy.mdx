@@ -17,15 +17,15 @@ icon: Lock
 
 | To | What |
 |---|---|
-| NEAR Intents | tokens, amount, slippage, deadline; your addresses once wallets are connected (placeholder addresses before); your deposit transaction |
-| THORChain | tokens, amount, slippage, your destination once connected; your deposit transaction |
+| NEAR Intents | coins, amount, slippage, deadline; your addresses once wallets are connected or an address is given (placeholder addresses before); your deposit transaction |
+| THORChain | coins, amount, slippage, your destination once it is known; your deposit transaction |
 | Cauldron Router | the trade, and for a build your own coins and addresses |
 | Electrum servers | your wallet's addresses, and the transactions Hashi broadcasts |
 | WizardConnect relays | the connection and sign requests between Hashi and your wallet |
 | Reown | wallet sessions; Solana balance reads |
-| Chain RPCs (AppKit's default transports) | your EVM address, for balances on 7 chains every 30 s; gas prices |
+| Chain RPCs (AppKit's default transports) | your EVM address, for balances on 8 networks every 30 s; gas prices; a name such as `name.eth`, to find its address |
 | Hashi's relayer | a gasless USDC authorisation, only when you use it |
-| Hashi's server | a swap contract's public terms (never the swap's key), when a swap into PUSD or MUSD starts |
+| Hashi's server | a swap contract's public terms (never the swap's key), when a swap into PUSD or MUSD starts; your connected wallets' addresses, to find the swaps they made on any device. They go in the request's body, never in a link, and are not kept |
 
 AppKit's analytics are off. The landing page asks the providers from the server with placeholder addresses: no visitor data.
 
@@ -34,7 +34,7 @@ AppKit's analytics are off. The landing page asks the providers from the server 
 | Where | What |
 |---|---|
 | your browser's IndexedDB | your swaps (`hashi-swap:…`), with their addresses, the bridge's signed quote and, for a swap into PUSD or MUSD, its contract's terms and the swap's own key (it can only pay you) |
-| your browser's localStorage | your slippage, your theme, the WizardConnect session, and Reown AppKit's and wagmi's own connection keys |
+| your browser's localStorage | your slippage, your theme, the addresses you used and the names you gave them, the WizardConnect session, and Reown AppKit's and wagmi's own connection keys |
 | the server | rate-limit counters, in memory; and each swap contract's public terms (your Bitcoin Cash address, the token, the floor, the refund time, the swap key's public half), so its keeper can send unfinished BCH back to you |
 
 No accounts, no database, no analytics of Hashi's own.

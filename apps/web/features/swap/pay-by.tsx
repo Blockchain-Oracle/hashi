@@ -72,7 +72,11 @@ export function PayBy({
       <Switch
         label={`Where the ${pair.coin.symbol} goes`}
         value={toAddress ? 'address' : 'wallet'}
-        onChange={(id) => dispatch({ type: 'receiveBy', value: id === 'address' ? 'address' : 'wallet' })}
+        onChange={(id) => {
+          dispatch({ type: 'receiveBy', value: id === 'address' ? 'address' : 'wallet' })
+          // Asked for right away: the card's button may still want the paying wallet first.
+          if (id === 'address') onAddress('receive')
+        }}
         options={[
           { id: 'wallet', icon: Wallet01Icon, text: 'Connect wallet' },
           { id: 'address', icon: PencilEdit02Icon, text: 'Paste address' },

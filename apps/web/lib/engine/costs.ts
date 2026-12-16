@@ -23,6 +23,14 @@ export function depositGas(provider: ProviderId, coin: OutsideCoin): bigint | un
   return coin.address === null ? THORCHAIN_NATIVE_DEPOSIT_GAS : coin.gas.approve + THORCHAIN_DEPOSIT_GAS
 }
 
+/**
+ * How often the paying wallet is asked for the deposit. THORChain's router has to be allowed to take a token first;
+ * a network's own coin goes in with the deposit itself, so there is nothing to allow.
+ */
+export function depositApprovals(provider: ProviderId, coin: OutsideCoin): 1 | 2 {
+  return provider === 'thorchain' && coin.address !== null ? 2 : 1
+}
+
 function satUsd(prices: UsdPrices): number | undefined {
   return prices.BCH === undefined ? undefined : prices.BCH / SATS_PER_BCH
 }

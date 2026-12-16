@@ -37,6 +37,7 @@ import {
   getNearStatus,
   type NearQuoteResponse,
   type NearStatusResponse,
+  refundWords,
   submitNearDeposit,
 } from '@/lib/providers/near'
 import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from '@/lib/providers/thorchain'
@@ -129,6 +130,15 @@ function stableSideOf(record: Pick<SwapRecord, 'addresses'>): Address {
   const address = record.addresses.stableSide
   if (!address) throw new Error('This swap has no address on the other chain')
   return address as Address
+}
+
+const TX_HASH = { bch: /^[0-9a-f]{64}$/i, evm: /^0x[0-9a-f]{64}$/i, solana: /^[1-9A-HJ-NP-Za-km-z]{80,90}$/ }
+
+/** The refund's own transaction, only when the hash reads as one of the chain the deposit was paid on. */
+function refundTxOf(record: SwapRecord, hash: string | undefined): { payoutTx?: string } {
+  const kind = record.direction === 'in' && record.stable ? CHAINS[record.stable.chain].kind : 'bch'
+  const reads = kind in TX_HASH ? TX_HASH[kind as keyof typeof TX_HASH].test(hash ?? '') : false
+  return hash && reads ? { payoutTx: hash } : {}
 }
 
 function evmChainId(record: Pick<SwapRecord, 'stable'>) {
@@ -1092,7 +1102,10 @@ export async function checkBridge(
       }
       case 'REFUNDED':
         log('bridge', `NEAR REFUNDED: ${details.refundReason ?? 'no reason given'}`)
-        return advance(current, 'refunded', details.refundReason ?? 'Refunded by NEAR Intents')
+        return advance(current, 'refunded', refundWords(details.refundReason), {
+          ...refundTxOf(current, details.destinationChainTxHashes[0]?.hash),
+          ...(details.refundedAmount ? { refundedAmount: details.refundedAmount } : {}),
+        })
       case 'FAILED':
         log('bridge', 'NEAR FAILED')
         return advance(current, 'failed', 'NEAR Intents reported a failure')

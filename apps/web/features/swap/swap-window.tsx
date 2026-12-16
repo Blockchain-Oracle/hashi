@@ -336,7 +336,7 @@ function wordsFor({
       title: `Approve in ${signer.name}`,
       line: last.startsWith('allow')
         ? 'First of two: let THORChain take the coins.'
-        : last.startsWith('depositWithExpiry') && record.stable
+        : last.startsWith('depositWithExpiry') && runner.log.some((l) => l.step === 'approved')
           ? 'This one sends them.'
           : 'Nothing leaves your wallet until you do.',
     }
@@ -345,6 +345,8 @@ function wordsFor({
     return { title: 'Not sent', line: 'Your coins have not moved.' }
   if (travelling) return { title: 'On its way', line: own.close }
   if (record.status === 'completed') return { title: 'Done', line: own.close }
+  // Why it came back; that it did is the last step below.
+  if (record.status === 'refunded') return { title: own.title, line: record.events.at(-1)?.note ?? own.close }
   return { title: own.title, line: own.close }
 }
 

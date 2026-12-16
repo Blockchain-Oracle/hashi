@@ -241,6 +241,21 @@ export function getNearStatus(depositAddress: string, signal?: AbortSignal) {
   return fetchJson(PROVIDER, url, statusSchema, signal ? { signal } : {})
 }
 
+/**
+ * NEAR's refund reasons in plain words. Its docs list none; these are the ones behind 1,000 real refunds read from its
+ * Explorer on 2026-12-16 (the first three are 99% of them). One it adds later reads as the last line.
+ */
+const REFUND_WORDS: Record<string, string> = {
+  QUOTE_EXPIRED: 'It could not be filled before the quote ran out.',
+  NO_LIQUIDITY: 'Nobody could fill it at this price.',
+  AMOUNT_LESS_THAN_MIN_AMOUNT_OUT: 'The price moved past your limit.',
+  PARTIAL_DEPOSIT: 'Less arrived than the quote needed.',
+}
+
+export function refundWords(reason: string | undefined): string {
+  return REFUND_WORDS[reason ?? ''] ?? 'NEAR Intents could not finish it.'
+}
+
 /** Optional: telling NEAR the deposit's transaction hash can speed the swap up. */
 export function submitNearDeposit(txHash: string, depositAddress: string) {
   return fetchJson(PROVIDER, `${NEAR_ONE_CLICK_URL}/v0/deposit/submit`, z.unknown(), {

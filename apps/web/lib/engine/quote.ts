@@ -20,6 +20,7 @@ import {
   THORCHAIN_DECIMALS,
 } from '@/lib/providers/thorchain'
 import { minerFeeSats, proceedsFromSell, routerFeeSats, spendableForBuy } from './cauldron-fees'
+import { depositApprovals } from './costs'
 import { PLACEHOLDER_ADDRESS } from './placeholders'
 import {
   type BridgePair,
@@ -158,8 +159,7 @@ async function quoteIn(
     ...(usdOut === undefined ? {} : { usdOut }),
     quotedAt: now,
     ...(expiresAt === undefined ? {} : { expiresAt }),
-    // NEAR: one transfer. THORChain: approve, then depositWithExpiry.
-    signatures: (provider === 'near' ? 1 : 2) + tokenSigs,
+    signatures: depositApprovals(provider, coin) + tokenSigs,
     ...(contract ? { swapContract: true } : {}),
   }
 

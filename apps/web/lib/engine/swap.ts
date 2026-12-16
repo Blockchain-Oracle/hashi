@@ -111,6 +111,8 @@ export interface SwapRecord {
   sending?: PendingSend
   /** The stablecoin payout (reverse). */
   payoutTx?: string
+  /** Refunded: what came back, base units of the asset the bridge was paid in (BCH, for a sale). */
+  refundedAmount?: string
   /** What actually arrived, base units of the receiving asset, once known. */
   receivedAmount?: string
   /** What the review showed when the person started: base units of the receiving asset, and the timing. */

@@ -266,19 +266,32 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
   }
 
   if (STOPPED.includes(record.status)) {
-    const firstOpen = steps.find((s) => s.state !== 'done')
-    if (firstOpen) firstOpen.state = 'failed'
+    // The step it stopped at, then how it ended: what never happened after it is not listed.
+    const stoppedAt = steps.findIndex((s) => s.state !== 'done')
+    const stopped = steps[stoppedAt]
+    if (stopped) {
+      stopped.state = 'failed'
+      delete stopped.detail
+      steps.splice(stoppedAt + 1)
+    }
     const note = record.events.at(-1)?.note
+    const refunded = record.status === 'refunded'
+    // A bridge gives back what it was paid: the coin going in, and BCH coming out (a sale's proceeds).
+    const back = record.direction === 'in' ? pay : bchSide('BCH')
+    const amount = record.refundedAmount
+      ? `${formatAmount(BigInt(record.refundedAmount), back.decimals, displayDecimals(back.symbol))} ${back.symbol}`
+      : undefined
     steps.push({
       id: 'end',
-      title:
-        record.status === 'refunded'
-          ? 'Refunded to your wallet'
-          : record.status === 'expired'
-            ? 'The quote expired'
-            : 'The swap failed',
+      title: refunded
+        ? amount
+          ? `${amount} back with you`
+          : 'Back with you'
+        : record.status === 'expired'
+          ? 'The quote expired'
+          : 'The swap failed',
       ...(note ? { detail: note } : {}),
-      state: 'failed',
+      state: refunded ? 'done' : 'failed',
       ...(timeOf(record, record.status) ? { at: timeOf(record, record.status) as string } : {}),
       ...(record.payoutTx
         ? { href: txUrl(record.direction === 'in' && coin ? coin.chain : 'bch', record.payoutTx) }

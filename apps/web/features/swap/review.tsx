@@ -13,7 +13,7 @@ import { useBchWallet } from '@/features/wallets/bch-wallet'
 import { useEvmWallet, type WalletIdentity } from '@/features/wallets/evm-wallet'
 import { WalletMark } from '@/features/wallets/wallet-mark'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
-import type { FeeLineId } from '@/lib/engine/costs'
+import { depositApprovals, type FeeLineId } from '@/lib/engine/costs'
 import type { SideAsset } from '@/lib/engine/pair'
 import { PROVIDERS, type Route } from '@/lib/engine/types'
 import {
@@ -64,7 +64,7 @@ function approvals(route: Route, selfSend: boolean, signer: (chain: ChainId) => 
     pair.direction === 'in'
       ? selfSend
         ? undefined
-        : `${TIMES[route.provider === 'near' ? 1 : 2]} in ${signer(pair.coin.chain).name}`
+        : `${TIMES[route.provider === 'cauldron' ? 1 : depositApprovals(route.provider, pair.coin)]} in ${signer(pair.coin.chain).name}`
       : `${TIMES[route.signatures] ?? `${route.signatures} times`} in ${signer('bch').name}`
   const text = [paying, trade].filter(Boolean).join(', then ')
   return text ? text[0]?.toUpperCase() + text.slice(1) : 'None'

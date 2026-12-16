@@ -105,8 +105,14 @@ function AmountField({
         : typed && (Number(typed) * price).toFixed(2)
   const value = own ?? held ?? plain
   const rolling = typed === undefined && held === null && shown !== undefined
+  // The size is worked out from the very figures shown: rounded instead, 19.80096 counts as "19.801" and shows "19.8009".
+  const format = {
+    maximumFractionDigits: places,
+    minimumFractionDigits: Math.min(2, places),
+    roundingMode: 'trunc',
+  } as const
   const size = fit(
-    (rolling ? shown.toLocaleString('en-US', { maximumFractionDigits: places }).length : value.length) +
+    (rolling ? new Intl.NumberFormat('en-US', format).format(shown).length : value.length) +
       (price === undefined ? 0 : 1),
   )
   return (
@@ -156,11 +162,7 @@ function AmountField({
             locales="en-US"
             value={shown}
             prefix={price === undefined ? '' : '$'}
-            format={{
-              maximumFractionDigits: places,
-              minimumFractionDigits: Math.min(2, places),
-              roundingMode: 'trunc',
-            }}
+            format={format}
             className="text-amount leading-[1.2] transition-[font-size] duration-200"
             style={size}
           />

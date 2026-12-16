@@ -80,13 +80,14 @@ export default async function ExplorerPage({
 
       <dl className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { term: 'Swaps', value: String(crossings.length) },
-          { term: 'Moved', value: usd(moved) },
+          // Records that did not answer are a dash, never a zero.
+          { term: 'Swaps', value: ledger.live ? String(crossings.length) : '—' },
+          { term: 'Moved', value: ledger.live ? usd(moved) : '—' },
           {
             term: 'Completed',
             value: ended ? `${Math.round((done / ended) * 100)}%` : '—',
           },
-          { term: 'Networks used', value: String(chains.size) },
+          { term: 'Networks used', value: ledger.live ? String(chains.size) : '—' },
         ].map((stat) => (
           <div key={stat.term} className="rounded-3xl bg-card p-5 shadow-card ring-1 ring-border">
             <dt className="label-mono">{stat.term}</dt>
@@ -179,15 +180,15 @@ export default async function ExplorerPage({
             </svg>
             <div className="flex flex-nowrap justify-center gap-2 font-mono text-xs">
               <span className="inline-flex items-center gap-2 rounded-full bg-[#ff2f00] px-3 py-1.5 text-[#fffaf5]">
-                <b className="font-semibold text-sm">{into.length}</b>
+                {ledger.live ? <b className="font-semibold text-sm">{into.length}</b> : null}
                 <span>
-                  IN<span className="max-sm:hidden">TO BITCOIN CASH</span> →
+                  IN<span className="max-sm:hidden">TO BCH</span> →
                 </span>
               </span>
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5">
-                ←<b className="font-semibold text-sm">{out.length}</b>
+                ←{ledger.live ? <b className="font-semibold text-sm">{out.length}</b> : null}
                 <span>
-                  OUT<span className="max-sm:hidden"> TO OTHER CHAINS</span>
+                  OUT<span className="max-sm:hidden"> OF BCH</span>
                 </span>
               </span>
             </div>

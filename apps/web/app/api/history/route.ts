@@ -11,6 +11,8 @@ const asked = z.object({ addresses: z.array(z.string().min(20).max(120)).min(1).
 export async function POST(request: Request) {
   const body = asked.safeParse(await request.json().catch(() => undefined))
   if (!body.success) return Response.json({ error: 'Send the addresses to look for' }, { status: 400 })
-  const { crossings } = await getLedger()
+  const { crossings, live } = await getLedger()
+  // Not read is not the same as no swaps: the list keeps what it already shows and asks again.
+  if (!live) return Response.json({ error: 'The records did not answer' }, { status: 503 })
   return Response.json({ swaps: swapsOf(crossings, body.data.addresses) })
 }

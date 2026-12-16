@@ -344,10 +344,10 @@ async function load(): Promise<Ledger> {
 /**
  * The ledger, about a minute old at most. A visitor never waits on a refresh (two NEAR requests 5 s apart): the last
  * copy answers at once while the next one loads, and only the very first load is waited for. A failed refresh keeps
- * the last good copy and is tried again a minute later.
+ * the last good copy and is tried again a minute later; with no copy yet, the next visitor tries again at once.
  */
 export async function getLedger(): Promise<Ledger> {
-  if (!pending && Date.now() - attemptedAt >= CACHE_MS) {
+  if (!pending && Date.now() - attemptedAt >= (cached ? CACHE_MS : REQUEST_GAP_MS)) {
     attemptedAt = Date.now()
     pending = load()
       .then((ledger) => {

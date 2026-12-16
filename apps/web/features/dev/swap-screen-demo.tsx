@@ -128,7 +128,13 @@ function ReviewSpecimen({
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalPopup initialFocus={top} className="sm:max-w-[27rem] sm:rounded-[1.75rem]">
-        <Review swap={swap} top={top} confirming onCancel={() => onOpenChange(false)} onConfirm={() => {}} />
+        <Review
+          swap={swap}
+          top={top}
+          confirming={false}
+          onCancel={() => onOpenChange(false)}
+          onConfirm={() => {}}
+        />
       </ModalPopup>
     </Modal>
   )

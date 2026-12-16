@@ -76,7 +76,7 @@ export function Crossing({
               'absolute inset-0 size-full overflow-visible transition-[clip-path] duration-1000 ease-linear motion-reduce:transition-none',
               t === 0 && 'opacity-0',
             )}
-            style={{ clipPath: `inset(-0.5rem ${(1 - t) * 100}% -0.5rem -0.5rem)` }}
+            style={{ clipPath: `inset(-0.5rem ${t < 1 ? `${(1 - t) * 100}%` : '-0.5rem'} -0.5rem -0.5rem)` }}
           >
             <path
               d={ARCH}

@@ -43,7 +43,7 @@ import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from 
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
 import { bridgeDeadline, quoteDeadline } from './expiry'
-import { coinKey, findPayout, payoutArrived, watchesPayout } from './payout'
+import { coinKey, findPayout, payoutArrived, payoutCoins, watchesPayout } from './payout'
 import { advance, type PendingSend, type SwapRecord } from './swap'
 import { isLocal, type Pair, PROVIDERS, type RouteVia, type SwapAddresses } from './types'
 
@@ -1022,9 +1022,7 @@ export async function checkBridge(
     if (!record.depositAddress) return record
     // Plain BCH to the person's own address: the chain is read alongside NEAR, whose status only names the payout
     // once it is in a block (lib/engine/payout.ts). The first read is the snapshot of the coins already there.
-    const coins = watchesPayout(record)
-      ? await listUnspent(record.addresses.bchPlain).catch(() => undefined)
-      : undefined
+    const coins = watchesPayout(record) ? await payoutCoins(record.addresses.bchPlain) : undefined
     const current = coins && !record.bchBefore ? { ...record, bchBefore: coins.map(coinKey) } : record
     const payoutIfLanded = (deposited?: string) => {
       const coin = coins && findPayout(current, coins, deposited)

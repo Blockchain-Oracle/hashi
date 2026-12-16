@@ -1,4 +1,4 @@
-import type { Utxo } from '@/lib/bch/electrum'
+import { listUnspent, type Utxo } from '@/lib/bch/electrum'
 import { advance, type SwapRecord } from './swap'
 
 /**
@@ -24,6 +24,40 @@ export function watchesPayout(record: SwapRecord): boolean {
     !record.arrival &&
     Boolean(record.quoted)
   )
+}
+
+/** More coins than this is an exchange or a public address: its payments are many people's, and take long to read. */
+const ONE_PERSONS_COINS = 200
+/** Longer than this and NEAR's answer goes ahead without the chain's; a later check picks the same read up. */
+const COINS_WAIT_MS = 4_000
+
+const reading = new Map<string, Promise<Utxo[] | undefined>>()
+const crowded = new Set<string>()
+
+/**
+ * The coins at the address the BCH goes to, or undefined when they cannot help: out of reach, slow, or too many to be
+ * one person's (a pasted exchange address; the well-known burn address holds 55,000, 25 seconds to read). There, a
+ * payment of about the right size could be anyone's, so NEAR's status alone says when the swap is done.
+ */
+export function payoutCoins(address: string): Promise<Utxo[] | undefined> {
+  if (crowded.has(address)) return Promise.resolve(undefined)
+  let read = reading.get(address)
+  if (!read) {
+    read = listUnspent(address)
+      .then((coins) => {
+        if (coins.length <= ONE_PERSONS_COINS) return coins
+        crowded.add(address)
+        return undefined
+      })
+      .catch(() => undefined)
+      .finally(() => reading.delete(address))
+    reading.set(address, read)
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), COINS_WAIT_MS)
+  })
+  return Promise.race([read, late]).finally(() => clearTimeout(timer))
 }
 
 /** The new coin on the person's address that is this swap's payout, if it has landed (mempool included). */

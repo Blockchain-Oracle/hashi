@@ -32,7 +32,7 @@ function stepRow(step: Step, i: number, last: boolean) {
         : `<span class="mono">${i + 1}</span>`
   const time = stepTime(step)
   return `<li class="tl" data-state="${step.state}">${last ? '' : '<span class="line" aria-hidden="true"><i></i></span>'}
-    <span class="node"><b>${mark}</b>${step.chain ? `<img class="tchain" src="${chainLogo(step.chain)}" alt="">` : ''}</span>
+    <span class="node"><b>${mark}</b>${step.chain ? `<span class="tchain">${chainLogo(step.chain, 16)}</span>` : ''}</span>
     <div class="tt"><div class="t1row"><p class="t1">${esc(step.title)}</p>${time ? `<span class="at">${esc(time)}</span>` : ''}</div>
     ${step.detail ? `<p class="t2">${esc(step.detail)}</p>` : ''}${step.href && step.state !== 'pending' ? `<button class="tx" data-href="${esc(step.href)}">View transaction${ICONS.arrowUpRight}</button>` : ''}</div></li>`
 }

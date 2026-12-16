@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { PickedAsset } from '@/lib/coins'
 import { OUTSIDE_COINS } from '@/lib/constants/assets'
+import { cleanAmount } from '@/lib/format'
 import {
-  cleanAmount,
   INITIAL_STATE,
-  type PickedAsset,
   paramsFromState,
   type Side,
   type SwapState,

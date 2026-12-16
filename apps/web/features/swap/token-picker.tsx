@@ -5,16 +5,25 @@ import { memo, type ReactNode, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetLogo, ChainLogo } from '@/components/kit/logos'
 import { Modal, ModalBody, ModalFooter, ModalHeader, ModalPopup } from '@/components/kit/modal'
-import type { AssetKey, Balances } from '@/features/wallets/use-balances'
+import type { Balances } from '@/features/wallets/use-balances'
+import {
+  ALL_COINS,
+  type AssetKey,
+  BCH_COINS,
+  COIN_GROUPS,
+  type Coin,
+  heldCoins,
+  type PickedAsset,
+  searchCoins,
+} from '@/lib/coins'
 import type { BchAssetId } from '@/lib/constants/assets'
 import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import type { UsdPrices } from '@/lib/engine/costs'
 import { displayDecimals, formatShort } from '@/lib/format'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
-import { ALL_COINS, BCH_COINS, COIN_GROUPS, type Coin, heldCoins, searchCoins } from './coin-list'
 import { CoinRow, Fold, HeldRow, ROW, SmallBalances } from './coin-rows'
-import type { PickedAsset, Side } from './state'
+import type { Side } from './state'
 
 const NETWORKS: ChainId[] = ['bch', ...EXTERNAL_CHAIN_IDS]
 /** A phone's row shows these, then "More": nothing hides off the edge of the screen. */

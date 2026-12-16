@@ -5,11 +5,10 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain } from '@/components/kit/logos'
-import type { AssetKey } from '@/features/wallets/use-balances'
+import type { AssetKey, Coin, HeldCoin } from '@/lib/coins'
 import { CHAINS } from '@/lib/constants/chains'
 import { displayDecimals, formatShort, formatUsd } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Coin, HeldCoin } from './coin-list'
 
 /** A coin as one row: the same in the coin window and in the wallet panel. */
 

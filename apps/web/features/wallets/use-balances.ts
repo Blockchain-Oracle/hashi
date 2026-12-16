@@ -5,6 +5,7 @@ import { type Config, getBalance, readContracts } from '@wagmi/core'
 import { useMemo } from 'react'
 import { type Address, erc20Abi } from 'viem'
 import { totals } from '@/lib/bch/funding'
+import { type AssetKey, coinId } from '@/lib/coins'
 import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideCoin } from '@/lib/constants/assets'
 import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import { BALANCE_REFETCH_MS } from '@/lib/constants/limits'
@@ -12,13 +13,6 @@ import { wagmiAdapter } from '@/lib/evm/appkit'
 import { getLamports, getSplBalance } from '@/lib/solana/rpc'
 import { useBchWallet } from './bch-wallet'
 import { useEvmWallet } from './evm-wallet'
-
-/** `USDC.base`, `ETH.ethereum`, … for a coin elsewhere; `PUSD`, `MUSD`, `BCH` on Bitcoin Cash. */
-export type AssetKey = string
-
-export function coinKey(coin: Pick<OutsideCoin, 'symbol' | 'chain'>): AssetKey {
-  return `${coin.symbol}.${coin.chain}`
-}
 
 export interface Balances {
   /** What each connected wallet holds, in base units. Missing = not connected or not read yet. */
@@ -73,7 +67,7 @@ export function useBalances(): Balances {
       const assets = new Map<AssetKey, bigint>()
       tokens.forEach((r, i) => {
         const token = EVM_TOKENS[i]
-        if (token && r.status === 'success') assets.set(coinKey(token.coin), r.result as bigint)
+        if (token && r.status === 'success') assets.set(coinId(token.coin), r.result as bigint)
       })
       const native = new Map<ChainId, bigint>()
       natives.forEach((r, i) => {
@@ -97,7 +91,7 @@ export function useBalances(): Balances {
       const assets = new Map<AssetKey, bigint>()
       tokens.forEach((r, i) => {
         const token = SOLANA_TOKENS[i]
-        if (token && r.status === 'fulfilled') assets.set(coinKey(token.coin), r.value)
+        if (token && r.status === 'fulfilled') assets.set(coinId(token.coin), r.value)
       })
       return { assets, native: new Map<ChainId, bigint>([['solana', lamports]]) }
     },
@@ -109,7 +103,7 @@ export function useBalances(): Balances {
     const native = new Map<ChainId, bigint>([...(evm.data?.native ?? []), ...(solana.data?.native ?? [])])
     for (const coin of OWN_COINS) {
       const held = native.get(coin.chain)
-      if (held !== undefined) assets.set(coinKey(coin), held)
+      if (held !== undefined) assets.set(coinId(coin), held)
     }
     if (scan.data) {
       const sum = totals(scan.data.utxos)

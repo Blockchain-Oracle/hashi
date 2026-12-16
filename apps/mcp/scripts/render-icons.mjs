@@ -3,9 +3,9 @@
 import { realpathSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
-const web = process.argv[2]
+const web = resolve(process.argv[2] ?? '../web')
 const reactPkg = realpathSync(join(web, 'node_modules/@hugeicons/react'))
 const req = createRequire(join(reactPkg, 'package.json'))
 const React = req('react')
@@ -33,7 +33,7 @@ const names = {
   done: 'CheckmarkCircle02Icon',
   arrowDown: 'ArrowDown02Icon',
   info: 'InformationCircleIcon',
-  bank: 'BankIcon',
+  edit: 'PencilEdit02Icon',
   alert: 'Alert02Icon',
   refundArrow: 'ArrowTurnBackwardIcon',
   link2: 'LinkSquare01Icon',

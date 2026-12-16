@@ -1,17 +1,28 @@
-import type { AssetKey, Balances } from '@/features/wallets/use-balances'
 import {
   BCH_ASSETS,
   type BchAssetId,
   COIN_NAME,
   isDollarCoin,
   OUTSIDE_COINS,
+  type OutsideCoin,
   type OutsideSymbol,
-} from '@/lib/constants/assets'
-import { CHAINS, type ChainId } from '@/lib/constants/chains'
-import type { UsdPrices } from '@/lib/engine/costs'
-import { coinId, type PickedAsset } from './state'
+} from './constants/assets'
+import { CHAINS, type ChainId } from './constants/chains'
+import type { UsdPrices } from './engine/costs'
 
-/** The coin window's data: every coin on every network, what the wallets hold of each, and how the list is cut up. */
+/**
+ * Every coin on every network, what the wallets hold of each, and how a list of them is cut up and searched. The coin
+ * window, the wallet panel and the chat card (apps/mcp) all list from here.
+ */
+
+/** `USDC.base`, `ETH.ethereum`, … for a coin elsewhere; `PUSD`, `MUSD`, `BCH` on Bitcoin Cash. */
+export type AssetKey = string
+
+export type PickedAsset = { kind: 'coin'; coin: OutsideCoin } | { kind: 'bch'; id: BchAssetId }
+
+export function coinId(coin: Pick<OutsideCoin, 'symbol' | 'chain'>): AssetKey {
+  return `${coin.symbol}.${coin.chain}`
+}
 
 export interface Coin {
   key: AssetKey
@@ -79,7 +90,10 @@ export const COIN_GROUPS = (
 const SMALL_USD = 1
 
 /** What the connected wallets hold, dearest first, and the crumbs apart. */
-export function heldCoins(balances: Balances, prices: UsdPrices | undefined) {
+export function heldCoins(
+  balances: { assets: ReadonlyMap<AssetKey, bigint> },
+  prices: UsdPrices | undefined,
+) {
   const held = ALL_COINS.flatMap((coin): (HeldCoin & { worth: number | undefined })[] => {
     const balance = balances.assets.get(coin.key)
     if (!balance) return []

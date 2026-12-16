@@ -25,6 +25,11 @@ export function shortPlaces(value: number, max: number): number {
   return Math.min(max, Math.max(2, FIGURES - whole))
 }
 
+/** A number written out in full, as an amount is typed: 0.0000005, never 5e-7. */
+export function plainNumber(value: number): string {
+  return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 18 })
+}
+
 /** "~45 s", "~3 min", "~1 h 10 min". */
 export function formatDuration(seconds: number): string {
   if (seconds < 60) return `~${Math.max(1, Math.round(seconds))} s`
@@ -75,4 +80,12 @@ export function minimumToShow(minimum: bigint, decimals: number, symbol: string)
   if (dropped <= 0) return minimum
   const unit = 10n ** BigInt(dropped)
   return ((minimum + unit - 1n) / unit) * unit
+}
+
+/** Digits and one decimal point; a leading "." becomes "0.". */
+export function cleanAmount(text: string): string {
+  const normalized = text.replace(',', '.').replace(/[^0-9.]/g, '')
+  const [whole = '', ...rest] = normalized.split('.')
+  const value = rest.length ? `${whole}.${rest.join('')}` : whole
+  return value.startsWith('.') ? `0${value}` : value
 }

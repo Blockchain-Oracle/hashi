@@ -3,7 +3,7 @@
 // deposit was checked against the swap, and a signed payment on its way out.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { CARD_COINS, type OutsideCoin } from '../../../web/lib/constants/assets'
+import { OUTSIDE_COINS, type OutsideCoin } from '../../../web/lib/constants/assets'
 import { isTerminal, type SwapRecord } from '../../../web/lib/engine/swap'
 
 export type CardRecord = SwapRecord & {
@@ -45,10 +45,10 @@ export function publicMessage(error: unknown) {
   return messageOf(error)
 }
 
-export function findStable(id: string): OutsideCoin {
-  const stable = CARD_COINS.find((s) => `${s.symbol}.${s.chain}` === id)
-  if (!stable) throw new Error(`Hashi doesn't take ${id}`)
-  return stable
+export function findCoin(id: string): OutsideCoin {
+  const coin = OUTSIDE_COINS.find((s) => `${s.symbol}.${s.chain}` === id)
+  if (!coin) throw new Error(`Hashi doesn't take ${id}`)
+  return coin
 }
 
 export function toBase(amount: string, decimals: number): bigint {

@@ -32,19 +32,27 @@ export interface CardQuote {
   from: string
   to: string
   amount: string
-  /** Into Bitcoin Cash (a stablecoin pays), or out of it (BCH, PUSD or MUSD pays). */
+  /** Into Bitcoin Cash (a coin on another network pays), or out of it (BCH, PUSD or MUSD pays). */
   direction: 'in' | 'out'
   pay: { symbol: string; chain: string; chainName: string; caption: string }
   receive: { symbol: string; chain: string; chainName: string; caption: string }
   routes: CardRoute[]
-  unavailable: { provider: ProviderId; name: string; reason: string; label: string; message: string }[]
+  unavailable: {
+    provider: ProviderId
+    name: string
+    reason: string
+    label: string
+    message: string
+    /** Too small for it: the least it takes, as typed into the amount. */
+    minimum?: string
+  }[]
   /** One-approval PUSD and MUSD are open (hashi.cash's swap-contract keeper is running). */
   contracts: boolean
   /** Pay no gas is offered (USDC on Base through NEAR Intents, while the relayer is funded). */
   gasless: boolean
   /** Gas on us: Hashi pays the Bitcoin Cash network fee of what the paired wallet signs (out of Bitcoin Cash). */
   bchGasPaid?: boolean
-  /** Live dollar prices of BCH, USDC and USDT (the token picker values what the wallets hold). */
+  /** Live dollar prices of every coin (the coin list values what the wallets hold). */
   prices?: Record<string, number>
 }
 
@@ -88,7 +96,8 @@ export interface SwapView {
     chain: string
     chainName: string
     evmChainId?: number
-    token: string
+    /** The coin's contract; null for the network's own coin. */
+    token: string | null
     decimals: number
     amountBase: string
     amount: string

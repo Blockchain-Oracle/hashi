@@ -1,7 +1,7 @@
 // Quotes from Hashi's server (hashi_swap): a fresh one when the pair or amount changes, and a live refresh every
 // 15 seconds while the routes or the review show, as hashi.cash refreshes its own.
 
-import { CHAIN_NAMES } from './assets'
+import { chainName } from './assets'
 import { refreshBalances } from './balances'
 import { REFRESH_MS } from './config'
 import { app, errText, isConnected, report, tell } from './host'
@@ -23,7 +23,9 @@ export function takeQuote(result: ToolResult) {
   }
   const q = result.structuredContent as CardQuote
   state.quote = q
-  Object.assign(state, { from: q.from, to: q.to, amount: q.amount })
+  Object.assign(state, { from: q.from, to: q.to, dollars: null })
+  // As typed when it's the same number: "0.10" never turns into "0.1" under the cursor.
+  if (Number(q.amount) !== Number(state.amount)) state.amount = q.amount
   if (!q.routes.some((r) => r.provider === state.selected))
     state.selected = q.routes.find((r) => r.best)?.provider ?? null
   if (state.view === 'main' || state.view === 'review') render()
@@ -34,28 +36,40 @@ let sequence = 0
 /** Whether any quote has arrived yet (the chat's own call included). */
 let answered = false
 
+/** Nothing to price: what is on its way is dropped. */
+export function stopQuotes() {
+  clearTimeout(timer)
+  sequence++
+  state.loading = false
+  state.updating = false
+}
+
 /**
  * A new quote. A changed pair or amount shows the loading rows; a live refresh only dims the routes. The request
  * is numbered at once, so an answer to an older one (for an amount since retyped) is dropped, never shown.
  */
 export function requote(delay = 400, fresh = true) {
-  clearTimeout(timer)
-  const seq = ++sequence
+  stopQuotes()
+  if (state.dollars === null && !(Number(state.amount) > 0)) {
+    if (state.view === 'main') render()
+    return
+  }
+  const seq = sequence
   timer = setTimeout(async () => {
     if (fresh) state.loading = true
     else state.updating = true
     if (state.view === 'main' && fresh) render()
     const started = performance.now()
     try {
-      const asked = { from: state.from, to: state.to, amount: state.amount }
+      const { from, to, dollars } = state
+      const asked = { from, to, ...(dollars === null ? { amount: Number(state.amount) } : { dollars }) }
       const result = await app.callServerTool({
         name: 'hashi_swap',
-        arguments: { from: asked.from, to: asked.to, amount: Number(asked.amount) },
+        arguments: asked,
       })
       if (seq !== sequence) return
-      const q = result.structuredContent as { from?: string; to?: string; amount?: string } | undefined
-      if (q && (q.from !== asked.from || q.to !== asked.to || Number(q.amount) !== Number(asked.amount)))
-        return
+      const q = result.structuredContent as Pair | undefined
+      if (q && differs(q, asked)) return
       takeQuote(result)
       report(
         fresh ? 'requote through Hashi' : 'live refresh',
@@ -77,9 +91,8 @@ function tellQuote() {
   const best = state.quote?.routes.find((r) => r.best)
   const pay = assetOf(state.from)
   const receive = assetOf(state.to)
-  const chain = (c: string) => (c === 'bch' ? 'Bitcoin Cash' : (CHAIN_NAMES[c] ?? c))
   tell(
-    `The Hashi card now shows ${state.amount} ${pay.symbol} on ${chain(pay.chain)} → ${best ? `${best.amountOut} ${receive.symbol}` : receive.symbol} on ${chain(receive.chain)}.`,
+    `The Hashi card now shows ${state.amount} ${pay.symbol} on ${chainName(pay.chain)} → ${best ? `${best.amountOut} ${receive.symbol}` : receive.symbol} on ${chainName(receive.chain)}.`,
   )
 }
 

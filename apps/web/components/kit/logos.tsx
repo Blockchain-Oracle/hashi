@@ -2,6 +2,7 @@ import { NetworkNearProtocol } from '@web3icons/react'
 import Image from 'next/image'
 import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import type { ChainId } from '@/lib/constants/chains'
+import { COIN_FILE, SAME_MARK } from '@/lib/constants/marks'
 import { cn } from '@/lib/utils'
 
 /**
@@ -13,23 +14,6 @@ import { cn } from '@/lib/utils'
  * Files, never inline SVG: web3icons defines its clips and gradients by fixed ids, so every copy on a page points at
  * the first one, and when that copy sits inside something hidden (`display: none`) Chrome paints the others blank.
  */
-const ASSET_FILE: Record<OutsideSymbol | BchAssetId, string> = {
-  USDC: 'usdc.svg',
-  USDT: 'usdt.svg',
-  USDG: 'usdg.png',
-  ETH: 'eth.svg',
-  BNB: 'bnb.svg',
-  POL: 'pol.svg',
-  AVAX: 'avax.svg',
-  SOL: 'sol.svg',
-  TRX: 'trx.svg',
-  GRAM: 'gram.svg',
-  BTC: 'btc.svg',
-  PUSD: 'pusd.svg',
-  MUSD: 'musd.png',
-  BCH: 'bch.svg',
-}
-
 export function ChainLogo({
   chain,
   size = 24,
@@ -61,25 +45,13 @@ export function AssetLogo({
 }) {
   return (
     <Image
-      src={`/tokens/${ASSET_FILE[asset]}`}
+      src={`/tokens/${COIN_FILE[asset]}`}
       alt=""
       width={size}
       height={size}
       className={cn('shrink-0 rounded-full', className)}
     />
   )
-}
-
-/** Coins that wear their network's own mark: a badge would only repeat it. */
-const SAME_MARK: Partial<Record<ChainId, OutsideSymbol | BchAssetId>> = {
-  bch: 'BCH',
-  ethereum: 'ETH',
-  bsc: 'BNB',
-  polygon: 'POL',
-  avalanche: 'AVAX',
-  solana: 'SOL',
-  tron: 'TRX',
-  bitcoin: 'BTC',
 }
 
 /** The asset's logo with its chain's logo badged at the lower right. */

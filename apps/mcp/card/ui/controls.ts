@@ -8,9 +8,15 @@ export function stepHead(back: string, title: string, sub = '') {
   return `<div class="shead">${backTo(back)}<div class="grow"><h2 class="title">${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div></div>`
 }
 
-/** pay-by.tsx Field: a plain label over a mono input. */
-export const field = (id: string, label: string, value: string, placeholder: string) =>
-  `<label class="field"><span>${esc(label)}</span><input id="${id}" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off" spellcheck="false"></label>`
+/** pay-by.tsx Field: a plain label over a mono input, and a line under it when there is something to say. */
+export const field = (
+  id: string,
+  label: string,
+  value: string,
+  placeholder: string,
+  note?: { text: string; bad?: boolean } | undefined,
+) =>
+  `<label class="field"><span>${esc(label)}</span><input id="${id}" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>${note ? `<p class="note${note.bad ? ' bad' : ''}">${esc(note.text)}</p>` : ''}`
 
 /** review-dialog.tsx Leg: the asset on its chain, the label, the amount, its dollars and where it is. */
 export function leg(

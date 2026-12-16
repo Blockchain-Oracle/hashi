@@ -12,6 +12,7 @@
 
 import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps'
 import { applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps'
+import { plainNumber } from '../../web/lib/format'
 import { wireEvents } from './events'
 import { app, errText, markConnected, report, watchPageErrors } from './host'
 import { awaitHostQuote, noteHostInput, startLiveRefresh, takeHostQuote } from './quotes'
@@ -37,7 +38,7 @@ function applyContext(ctx: McpUiHostContext | undefined) {
 
 // hashi_swap opens the card on a quote; hashi_swap_status opens it on a swap (its input is the swap's id).
 app.ontoolinput = ({ arguments: args }) => {
-  const a = (args ?? {}) as { from?: string; to?: string; amount?: number; id?: string }
+  const a = (args ?? {}) as { from?: string; to?: string; amount?: number; dollars?: number; id?: string }
   if (a.id) {
     state.view = 'track'
     session.swap = null
@@ -46,7 +47,9 @@ app.ontoolinput = ({ arguments: args }) => {
   }
   if (a.from) state.from = a.from
   if (a.to) state.to = a.to
-  if (a.amount) state.amount = String(a.amount)
+  // Asked for in dollars, the first quote says how much of the coin that is.
+  if (a.dollars) Object.assign(state, { amount: '', dollars: a.dollars })
+  else if (a.amount) Object.assign(state, { amount: plainNumber(a.amount), dollars: null })
   noteHostInput(a)
   state.loading = true
   awaitHostQuote(UNANSWERED_MS)

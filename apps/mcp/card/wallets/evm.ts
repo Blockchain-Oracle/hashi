@@ -19,8 +19,10 @@ import {
   watchAccount,
 } from '@wagmi/core'
 import { type Address, erc20Abi } from 'viem'
-import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon } from 'viem/chains'
-import { CARD_COINS } from '../../../web/lib/constants/assets'
+import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon, robinhood } from 'viem/chains'
+import { coinId } from '../../../web/lib/coins'
+import { OUTSIDE_COINS } from '../../../web/lib/constants/assets'
+import type { ChainId } from '../../../web/lib/constants/chains'
 import { REOWN_PROJECT_ID, RESTORE_TIMEOUT_MS, SERVER } from '../config'
 import { errText, report } from '../host'
 import { flow } from '../state'
@@ -34,7 +36,17 @@ export {
   transferCoin,
 } from '../../../web/lib/evm/actions'
 
-const CHAINS = { base, ethereum: mainnet, arbitrum, optimism, polygon, avalanche, bsc } as const
+/** Every EVM network Hashi carries, by hashi.cash's name for it. */
+const CHAINS = {
+  base,
+  ethereum: mainnet,
+  arbitrum,
+  optimism,
+  polygon,
+  avalanche,
+  bsc,
+  robinhood,
+} as const satisfies Partial<Record<ChainId, unknown>>
 const reownRpc = (chainId: number) =>
   `https://rpc.walletconnect.org/v1/?chainId=eip155:${chainId}&projectId=${REOWN_PROJECT_ID}`
 
@@ -42,7 +54,7 @@ let config: Config | undefined
 /** Runs once after a fresh connection (the tracker pays the swap that was waiting for the wallet). */
 let afterConnect: (() => void) | undefined
 
-/** The card's wagmi config: every chain Hashi takes stablecoins from, one WalletConnect connector. */
+/** The card's wagmi config: every EVM network Hashi carries, one WalletConnect connector. */
 export function wagmiConfig(): Config {
   if (config) return config
   const chains = Object.values(CHAINS)
@@ -54,7 +66,7 @@ export function wagmiConfig(): Config {
         showQrModal: false,
         metadata: {
           name: 'Hashi',
-          description: 'Stablecoins from any chain to Bitcoin Cash',
+          description: 'Swaps between Bitcoin Cash and other networks',
           url: 'https://hashi.cash',
           icons: [`${SERVER}/icon.png`],
         },
@@ -100,61 +112,63 @@ function onAccount(account: ReturnType<typeof getAccount>) {
 
 /**
  * What a sent deposit changes, read before and after an ask whose answer never came: the wallet's transaction count
- * (pending ones included, so one still waiting for a block counts) and its balance of the token (which also moves
- * for a smart-contract wallet, whose own count doesn't).
+ * (pending ones included, so one still waiting for a block counts) and its balance of the coin (which also moves for a
+ * smart-contract wallet, whose own count doesn't).
  */
-export async function walletSnapshot(chainId: number, token: Address, owner: Address) {
+export async function walletSnapshot(chainId: number, token: Address | null, owner: Address) {
   const cfg = wagmiConfig()
   const [nonce, balance] = await Promise.all([
     getTransactionCount(cfg, { chainId, address: owner, blockTag: 'pending' }),
-    readContract(cfg, { chainId, address: token, abi: erc20Abi, functionName: 'balanceOf', args: [owner] }),
+    token === null
+      ? getBalance(cfg, { chainId, address: owner }).then((b) => b.value)
+      : readContract(cfg, {
+          chainId,
+          address: token,
+          abi: erc20Abi,
+          functionName: 'balanceOf',
+          args: [owner],
+        }),
   ])
   return { nonce, balance }
 }
 
-/**
- * Where Pay no gas runs (Hashi's relayer, lib/relay/policy.ts): the wallet's coin there is read as `gas.<chain>`, so a
- * wallet that can't pay its own gas gets the switch on and locked, as on hashi.cash.
- */
-const GAS_CHAINS = ['base'] as const
+/** The coins on the card's networks: tokens by their contract, each network's own coin by the wallet's balance itself. */
+const EVM_COINS = OUTSIDE_COINS.filter((c) => c.chain in CHAINS)
+const TOKENS = EVM_COINS.flatMap((c) =>
+  c.address === null ? [] : [{ id: coinId(c), coin: c, address: c.address }],
+)
+const OWN_COINS = EVM_COINS.filter((c) => c.address === null)
+const chainIdOf = (chain: string) => CHAINS[chain as keyof typeof CHAINS].id
 
-/** The stablecoins the card's chains carry (Solana's are sent yourself, so never read here). */
-const EVM_COINS = CARD_COINS.filter((s) => s.chain in CHAINS)
-
 /**
- * Every USDC and USDT the wallet holds on the seven EVM chains, by asset key (use-balances.ts reads the same, one
- * batched read per chain). A chain that doesn't answer is left out, never read as zero.
+ * What the wallet holds of every coin, by asset key (use-balances.ts reads the same, one batched read per network). A
+ * network that doesn't answer is left out, never read as zero.
  */
-export async function tokenBalances(owner: Address): Promise<Record<string, string>> {
+export async function coinBalances(owner: Address): Promise<Record<string, string>> {
   const cfg = wagmiConfig()
-  const [results, gas] = await Promise.all([
+  const [tokens, own] = await Promise.all([
     readContracts(cfg, {
       allowFailure: true,
-      contracts: EVM_COINS.map((s) => ({
-        chainId: CHAINS[s.chain as keyof typeof CHAINS].id,
-        address: s.address as Address,
+      contracts: TOKENS.map(({ coin, address }) => ({
+        chainId: chainIdOf(coin.chain),
+        address: address as Address,
         abi: erc20Abi,
         functionName: 'balanceOf' as const,
         args: [owner] as const,
       })),
     }),
-    Promise.all(
-      GAS_CHAINS.map((chain) =>
-        getBalance(cfg, { chainId: CHAINS[chain].id, address: owner }).then(
-          (b) => b.value,
-          () => undefined,
-        ),
-      ),
+    Promise.allSettled(
+      OWN_COINS.map((coin) => getBalance(cfg, { chainId: chainIdOf(coin.chain), address: owner })),
     ),
   ])
   const values: Record<string, string> = {}
-  GAS_CHAINS.forEach((chain, i) => {
-    const held = gas[i]
-    if (held !== undefined) values[`gas.${chain}`] = held.toString()
+  own.forEach((r, i) => {
+    const coin = OWN_COINS[i]
+    if (coin && r.status === 'fulfilled') values[coinId(coin)] = r.value.value.toString()
   })
-  results.forEach((r, i) => {
-    const s = EVM_COINS[i]
-    if (s && r.status === 'success') values[`${s.symbol}.${s.chain}`] = (r.result as bigint).toString()
+  tokens.forEach((r, i) => {
+    const token = TOKENS[i]
+    if (token && r.status === 'success') values[token.id] = (r.result as bigint).toString()
   })
   return values
 }
@@ -199,7 +213,7 @@ export async function pairWallet(chain: string, then?: () => void) {
   if (!REOWN_PROJECT_ID || !chainId) {
     flow.evmPairing = false
     flow.error = REOWN_PROJECT_ID
-      ? 'This chain is paid by sending it yourself.'
+      ? 'On this network you send it yourself.'
       : 'Wallet connections aren’t set up on this server.'
     return render()
   }

@@ -1,4 +1,5 @@
 import type { OutsideCoin } from './assets'
+import { CHAINS } from './chains'
 
 /**
  * How a coin reaches an address on its network, which decides whether an exchange sees it arrive.
@@ -17,4 +18,28 @@ export function payoutOf(coin: Pick<OutsideCoin, 'chain' | 'address'>): Payout {
   if (coin.chain === 'ton') return 'memo'
   if (coin.chain === 'solana') return 'contract'
   return coin.address === null && !OWN_COIN_PLAIN.has(coin.chain) ? 'contract' : 'plain'
+}
+
+/** Whether an exchange's deposit address is safe to receive this coin at, in one or two lines. */
+export function payoutNote(coin: OutsideCoin, refund: boolean): { warn: boolean; text: string } {
+  const network = CHAINS[coin.chain].name
+  switch (payoutOf(coin)) {
+    case 'memo':
+      return {
+        warn: true,
+        text: 'Use a wallet you own. Exchanges on TON need a memo, and a swap can’t carry one.',
+      }
+    case 'contract':
+      return {
+        warn: true,
+        text: `Use a wallet you own. Here ${coin.symbol} is paid out by a contract, and some exchanges don’t credit that.`,
+      }
+    case 'plain':
+      return {
+        warn: false,
+        text: refund
+          ? `Your exchange’s ${coin.symbol} deposit address on ${network} works, or any wallet. Exchanges skip amounts under their minimum deposit.`
+          : `Any wallet, or your exchange’s ${coin.symbol} deposit address on ${network}.`,
+      }
+  }
 }

@@ -1,6 +1,6 @@
 // Starting a swap from the card: a fresh quote, held to the least the review showed, then hashi.cash's own
 // startSwap (the bridge's real quote and deposit address, the swap contract for PUSD or MUSD, a Cauldron sale ready
-// for a swap out), checked once more against that least before anything is saved. Into Bitcoin Cash a stablecoin
+// for a swap out), checked once more against that least before anything is saved. Into Bitcoin Cash a coin
 // pays; out of it, the Bitcoin Cash wallet paired on this server pays (see ./bch-wallet.ts).
 
 import { normalizeBchAddress, toTokenAddress } from '../../../web/lib/bch/address'
@@ -15,13 +15,13 @@ import { checkRecipient } from '../../../web/lib/recipient'
 import { pairedWallet } from '../bch-pair'
 import { contractsReady, usdPrices } from '../site'
 import { walletSide } from './bch-wallet'
-import { type CardRecord, findStable, logFor, newCardKey, SLIPPAGE_BPS, toBase } from './record'
+import { type CardRecord, findCoin, logFor, newCardKey, SLIPPAGE_BPS, toBase } from './record'
 import { saveSwap } from './store'
 
 export type PayBy = 'wallet' | 'send' | 'gasless'
 
 export interface StartInput {
-  /** A stablecoin (SYMBOL.chain) into Bitcoin Cash, or BCH, PUSD or MUSD out of it. */
+  /** A coin on another network (SYMBOL.chain) into Bitcoin Cash, or BCH, PUSD or MUSD out of it. */
   from: string
   to: string
   amount: string
@@ -32,7 +32,7 @@ export interface StartInput {
    * reviews the new one instead of paying into it.
    */
   minOut: string
-  /** The stablecoin side: the paying wallet or a refund address (into Bitcoin Cash); where it lands (out). */
+  /** The other network's side: the paying wallet or a refund address (into Bitcoin Cash); where it lands (out). */
   stableAddress: string
   /** Into Bitcoin Cash: where it lands; a wallet's token-aware form may come too, and must be the same key. */
   bchAddress?: string
@@ -42,7 +42,7 @@ export interface StartInput {
 }
 
 const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b
-/** THORChain counts every asset in 1e8 units; a stablecoin has its own decimals. */
+/** THORChain counts every asset in 1e8 units; a coin has its own decimals. */
 const fromThorUnits = (amount: bigint, decimals: number) =>
   decimals >= 8 ? amount * 10n ** BigInt(decimals - 8) : amount / 10n ** BigInt(8 - decimals)
 
@@ -100,8 +100,8 @@ async function keep(record: CardRecord, input: StartInput) {
  */
 async function startOut(input: StartInput): Promise<{ record: CardRecord; key: string }> {
   const bchAsset = input.from as BchAssetId
-  const stable = findStable(input.to)
-  const kind = CHAINS[stable.chain].kind
+  const coin = findCoin(input.to)
+  const kind = CHAINS[coin.chain].kind
   if (input.payBy !== 'wallet' || !input.pairingId)
     throw new Error('A swap out of Bitcoin Cash is paid from your connected Bitcoin Cash wallet')
   const recipient = checkRecipient(kind, input.stableAddress)
@@ -112,7 +112,7 @@ async function startOut(input: StartInput): Promise<{ record: CardRecord; key: s
   const amount = toBase(input.amount, decimals)
   const reviewed = BigInt(input.minOut)
 
-  const pair = { direction: 'out' as const, coin: stable, bchAsset }
+  const pair = { direction: 'out' as const, coin, bchAsset }
   const outcome = await quoteRoute(input.provider, { pair, amount, slippageBps: SLIPPAGE_BPS, addresses })
   if (!outcome.ok) throw new Error(outcome.message)
   const route = outcome.route
@@ -145,8 +145,7 @@ async function startOut(input: StartInput): Promise<{ record: CardRecord; key: s
     record.provider === 'near' && quote?.quote?.minAmountOut
       ? BigInt(quote.quote.minAmountOut)
       : record.provider === 'thorchain' && quote?.expected_amount_out
-        ? (fromThorUnits(BigInt(quote.expected_amount_out), stable.decimals) *
-            BigInt(10_000 - SLIPPAGE_BPS)) /
+        ? (fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals) * BigInt(10_000 - SLIPPAGE_BPS)) /
           10_000n
         : undefined
   if (live !== undefined && live < reviewed)
@@ -155,22 +154,22 @@ async function startOut(input: StartInput): Promise<{ record: CardRecord; key: s
 }
 
 async function startIn(input: StartInput): Promise<{ record: CardRecord; key: string }> {
-  const stable = findStable(input.from)
+  const coin = findCoin(input.from)
   const bchAsset = input.to as BchAssetId
-  const kind = CHAINS[stable.chain].kind
+  const kind = CHAINS[coin.chain].kind
   if (!(bchAsset in BCH_ASSETS)) throw new Error('Not something Hashi delivers on Bitcoin Cash')
   if (!input.bchAddress) throw new Error('Where should it land? Give a Bitcoin Cash address')
   if (input.payBy !== 'wallet' && input.provider !== 'near')
     throw new Error('Sending it yourself and paying no gas work through NEAR Intents only')
-  if (input.payBy === 'gasless' && !(stable.chain === 'base' && stable.symbol === 'USDC'))
+  if (input.payBy === 'gasless' && !(coin.chain === 'base' && coin.symbol === 'USDC'))
     throw new Error('Paying no gas works for USDC on Base only')
   if (input.payBy === 'wallet' && kind !== 'evm')
-    throw new Error(`Send it yourself from ${CHAINS[stable.chain].name}`)
+    throw new Error(`Send it yourself from ${CHAINS[coin.chain].name}`)
 
   const refund = checkRecipient(kind, input.stableAddress)
   if (!refund.ok) throw new Error(refund.error)
   const addresses = { stableSide: refund.address, ...bchAddresses(input.bchAddress, input.bchToken) }
-  const amount = toBase(input.amount, stable.decimals)
+  const amount = toBase(input.amount, coin.decimals)
   const reviewed = BigInt(input.minOut)
 
   const token = bchAsset !== 'BCH'
@@ -179,7 +178,7 @@ async function startIn(input: StartInput): Promise<{ record: CardRecord; key: st
     throw new Error(
       `Swaps into ${bchAsset} are paused for a moment (Hashi's swap-contract keeper is not ready). Choose BCH, or try again shortly.`,
     )
-  const pair = { direction: 'in' as const, coin: stable, bchAsset }
+  const pair = { direction: 'in' as const, coin, bchAsset }
   const outcome = await quoteRoute(input.provider, {
     pair,
     amount,

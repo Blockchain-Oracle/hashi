@@ -330,11 +330,6 @@ export const OUTSIDE_COINS: readonly OutsideCoin[] = [
   },
 ]
 
-/** What the chat card (apps/mcp) pays with and pays out: USDC and USDT on the networks its wallet step knows. */
-export const CARD_COINS = OUTSIDE_COINS.filter(
-  (c) => (c.symbol === 'USDC' || c.symbol === 'USDT') && c.chain !== 'tron' && c.chain !== 'ton',
-)
-
 export type BchAssetId = 'BCH' | 'PUSD' | 'MUSD'
 
 export interface BchAsset {

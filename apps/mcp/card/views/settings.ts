@@ -3,23 +3,23 @@
 // their Cauldron trade, so there it says so instead.
 
 import { chainName } from '../assets'
-import { direction, flow, pastedReady, payoutReady, stableAsset, state } from '../state'
+import { direction, flow, outsideAsset, pastedReady, payoutReady, state } from '../state'
 import { stepHead } from '../ui/controls'
 import { esc, frame } from '../ui/html'
 
 export function renderSettings() {
   const out = direction() === 'out'
-  const where = out ? chainName(stableAsset().chain) : 'Bitcoin Cash'
+  const where = out ? chainName(outsideAsset().chain) : 'Bitcoin Cash'
   const allowed = out || state.to === 'BCH'
   const value = out ? flow.payoutPasted : flow.pasted
   const ready = out ? payoutReady() : pastedReady()
   const typed = value.trim()
 
   const body = allowed
-    ? `<label class="field"><span>Send to another address</span><input id="${out ? 'pasteStable' : 'pasteBch'}" placeholder="Your connected ${esc(where)} wallet" value="${esc(value)}" autocomplete="off" spellcheck="false"></label>
+    ? `<label class="field"><span>Send to another address</span><input id="${out ? 'pasteOutside' : 'pasteBch'}" placeholder="Your connected ${esc(where)} wallet" value="${esc(value)}" autocomplete="off" spellcheck="false"></label>
   <p class="note${typed && !ready ? ' bad' : ''}">${
     typed && !ready
-      ? `That doesn't look like a full ${esc(where)} address yet.`
+      ? `That isn’t a full ${esc(where)} address.`
       : ready
         ? `Funds arrive at this ${esc(where)} address, not your wallet.`
         : `Optional. An address on ${esc(where)}; leave it empty to use your wallet.`

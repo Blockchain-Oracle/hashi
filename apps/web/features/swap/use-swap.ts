@@ -7,9 +7,10 @@ import { useDepositFees, usePrices } from '@/features/market/use-market'
 import { useDebounced, useRouteQuote } from '@/features/routes/use-route-quotes'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
 import { useEvmWallet } from '@/features/wallets/evm-wallet'
-import { coinKey, useBalances } from '@/features/wallets/use-balances'
+import { useBalances } from '@/features/wallets/use-balances'
 import { toTokenAddress } from '@/lib/bch/address'
 import { maxPayment } from '@/lib/bch/tx'
+import { coinId } from '@/lib/coins'
 import { CHAINS, connects, type WalletKind } from '@/lib/constants/chains'
 import { SWAP_ON_ARRIVAL } from '@/lib/constants/features'
 import { arrivalsReady } from '@/lib/engine/arrival-terms'
@@ -126,7 +127,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     wallet === 'solana' ? evm.solanaAddress : wallet === 'evm' ? evm.evmAddress : undefined
 
   const sides = useMemo(() => pairSides(pair), [pair])
-  const pay = { ...sides.pay, key: sides.pay.coin ? coinKey(sides.pay.coin) : sides.pay.symbol }
+  const pay = { ...sides.pay, key: sides.pay.coin ? coinId(sides.pay.coin) : sides.pay.symbol }
   const receive = sides.receive
 
   // A custom recipient replaces the destination wallet: plain BCH going in, or the other chain's coin coming out. A swap

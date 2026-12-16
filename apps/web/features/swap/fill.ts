@@ -3,7 +3,7 @@
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { useCallback } from 'react'
-import { coinId, type PickedAsset } from './state'
+import { coinId, type PickedAsset } from '@/lib/coins'
 
 /**
  * Filling the swap card from elsewhere: a coin tapped in the wallet panel, or "Do it again" on a finished swap. The

@@ -8,9 +8,8 @@ import { AssetOnChain } from '@/components/kit/logos'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
-import { formatShort, formatUsd, shortPlaces } from '@/lib/format'
+import { cleanAmount, formatShort, formatUsd, shortPlaces } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { cleanAmount } from './state'
 
 export interface PanelAsset {
   symbol: OutsideSymbol | BchAssetId

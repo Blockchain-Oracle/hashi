@@ -1,3 +1,4 @@
+import { coinId, type PickedAsset } from '@/lib/coins'
 import {
   BCH_ASSETS,
   type BchAssetId,
@@ -8,6 +9,7 @@ import {
 import { CHAINS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import type { Direction, RouteVia } from '@/lib/engine/types'
+import { cleanAmount } from '@/lib/format'
 
 /**
  * The swap card's state. One side may be a coin on another chain (bridged through NEAR Intents or THORChain),
@@ -46,7 +48,6 @@ export interface SwapState {
   notice: string | null
 }
 
-export type PickedAsset = { kind: 'coin'; coin: OutsideCoin } | { kind: 'bch'; id: BchAssetId }
 export type Side = 'pay' | 'receive'
 
 export type SwapAction =
@@ -194,18 +195,6 @@ export function swapReducer(state: SwapState, action: SwapAction): SwapState {
       }
     }
   }
-}
-
-/** Digits and one decimal point; a leading "." becomes "0.". */
-export function cleanAmount(text: string): string {
-  const normalized = text.replace(',', '.').replace(/[^0-9.]/g, '')
-  const [whole = '', ...rest] = normalized.split('.')
-  const value = rest.length ? `${whole}.${rest.join('')}` : whole
-  return value.startsWith('.') ? `0${value}` : value
-}
-
-export function coinId(coin: Pick<OutsideCoin, 'symbol' | 'chain'>) {
-  return `${coin.symbol}.${coin.chain}`
 }
 
 function findCoin(id: string | null): OutsideCoin | undefined {

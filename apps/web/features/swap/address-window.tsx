@@ -17,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useDebounced } from '@/features/routes/use-route-quotes'
 import { forgetAddress, rememberAddress, useSavedAddresses } from '@/features/wallets/address-book'
 import { CHAINS, type ChainId, type ChainKind } from '@/lib/constants/chains'
-import { payoutOf } from '@/lib/constants/payouts'
+import { payoutNote } from '@/lib/constants/payouts'
 import { looksLikeName, resolveName } from '@/lib/evm/ens'
 import { shortAddress } from '@/lib/format'
 import { checkRecipient } from '@/lib/recipient'
@@ -39,27 +39,7 @@ function exchangeNote(swap: Swap, refund: boolean): { warn: boolean; text: strin
   if (pair.direction !== 'out' && !refund)
     return { warn: false, text: 'Any Bitcoin Cash wallet, or your exchange’s BCH deposit address.' }
   if (pair.direction === 'local') return { warn: false, text: '' }
-  const { coin } = pair
-  const network = CHAINS[coin.chain].name
-  switch (payoutOf(coin)) {
-    case 'memo':
-      return {
-        warn: true,
-        text: 'Use a wallet you own. Exchanges on TON need a memo, and a swap can’t carry one.',
-      }
-    case 'contract':
-      return {
-        warn: true,
-        text: `Use a wallet you own. Here ${coin.symbol} is paid out by a contract, and some exchanges don’t credit that.`,
-      }
-    case 'plain':
-      return {
-        warn: false,
-        text: refund
-          ? `Your exchange’s ${coin.symbol} deposit address on ${network} works, or any wallet. Exchanges skip amounts under their minimum deposit.`
-          : `Any wallet, or your exchange’s ${coin.symbol} deposit address on ${network}.`,
-      }
-  }
+  return payoutNote(pair.coin, refund)
 }
 
 /**

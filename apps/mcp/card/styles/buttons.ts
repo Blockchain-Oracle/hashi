@@ -6,7 +6,7 @@ export default `
 .btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;white-space:nowrap;font-weight:500;border-radius:.875rem;
 transition:filter .2s,background-color .2s,transform .2s;user-select:none}
 .btn:active{transform:scale(.98)}.btn:disabled{opacity:.45;pointer-events:none}
-.btn.xl{height:3.5rem;width:100%;border-radius:1rem;padding:0 1.5rem;font-size:1.0625rem}
+.btn.xl{height:3.5rem;width:100%;border-radius:1rem;padding:0 .75rem;font-size:1.0625rem}
 .btn.lg{height:3rem;border-radius:.75rem;padding:0 1.5rem;font-size:1rem}
 .btn.sm{height:2.25rem;border-radius:.625rem;padding:0 .875rem;font-size:.875rem}
 .btn.wide{width:100%}

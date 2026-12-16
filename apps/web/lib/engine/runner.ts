@@ -29,7 +29,7 @@ import {
 import { CHAINS } from '@/lib/constants/chains'
 import { ARRIVAL_MIN_COIN_SATS, BCH_SEND_FEE_SATS } from '@/lib/constants/fees'
 import { DEFAULT_SLIPPAGE_BPS, NEAR_DEADLINE_MS, NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
-import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferErc20 } from '@/lib/evm/actions'
+import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferCoin } from '@/lib/evm/actions'
 import { displayDecimals, formatAmount } from '@/lib/format'
 import { getRouter, offeredBelowFloor, routerAsset } from '@/lib/providers/cauldron'
 import {
@@ -69,9 +69,9 @@ export interface BchSide {
   receive: WalletAddress
 }
 
-/** The Solana wallet: sends USDC/USDT and resolves to the signature (AppKit's provider, see evm-wallet.tsx). */
+/** The Solana wallet: sends a token, or SOL (`mint` null), and resolves to the signature (see evm-wallet.tsx). */
 export interface SolanaSide {
-  send: (transfer: { mint: string; to: string; amount: bigint; decimals: number }) => Promise<string>
+  send: (transfer: { mint: string | null; to: string; amount: bigint; decimals: number }) => Promise<string>
 }
 
 /** The wallets a deposit may need: the Bitcoin Cash wallet (reverse) or the Solana wallet (forward from Solana). */
@@ -120,14 +120,14 @@ function coinOf(record: Pick<SwapRecord, 'stable'>) {
   const coin = OUTSIDE_COINS.find(
     (s) => s.chain === record.stable?.chain && s.symbol === record.stable?.symbol,
   )
-  if (!coin) throw new Error('This swap has no stablecoin side')
+  if (!coin) throw new Error('This swap has no coin on another chain')
   return coin
 }
 
-/** The person's address on the stablecoin's chain (bridged swaps only). */
+/** The person's address on the other chain (bridged swaps only). */
 function stableSideOf(record: Pick<SwapRecord, 'addresses'>): Address {
   const address = record.addresses.stableSide
-  if (!address) throw new Error('This swap has no address on the stablecoin chain')
+  if (!address) throw new Error('This swap has no address on the other chain')
   return address as Address
 }
 
@@ -357,7 +357,7 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
   }
 
   const thorAsset = pair.coin.thorchainAsset
-  if (!thorAsset) throw new Error('THORChain has no pool for this stablecoin')
+  if (!thorAsset) throw new Error('THORChain has no pool for this coin')
   const quote = await getThorQuote({
     fromAsset: thorAsset,
     toAsset: THORCHAIN_BCH_ASSET,
@@ -382,8 +382,8 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
 }
 
 /**
- * A bridge quote for sending `sats` of BCH out to the stablecoin: NEAR's deposit address, or THORChain's vault and
- * memo. `minOut`: the least it pays, in the stablecoin's base units.
+ * A bridge quote for sending `sats` of BCH out to the other chain: NEAR's deposit address, or THORChain's vault and
+ * memo. `minOut`: the least it pays, in the receiving coin's base units.
  */
 async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
   const coin = coinOf(record)
@@ -414,7 +414,7 @@ async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
     }
   }
   const thorAsset = coin.thorchainAsset
-  if (!thorAsset) throw new Error('THORChain has no pool for this stablecoin')
+  if (!thorAsset) throw new Error('THORChain has no pool for this coin')
   // No refund address: it does not fit a Bitcoin Cash memo, so THORChain refunds to the deposit's first input,
   // which sendToBridge makes the person's own receive address.
   const quote = await getThorQuote({
@@ -522,17 +522,19 @@ export async function sendDeposit(
       })
     }
     const chainId = evmChainId(record)
+    /** The token's contract; null for the chain's own coin. */
+    const token = coin.address as Address | null
     if (record.provider === 'near') {
       const hash = record.gasless
-        ? await relayDeposit(record, chainId, coin.address as Address, log)
+        ? await relayDeposit(record, chainId, token as Address, log)
         : await (async () => {
             log(
               'approve',
               `transfer ${amount} ${coin.symbol} to ${depositAddress} on ${CHAINS[coin.chain].name}`,
             )
-            return transferErc20({
+            return transferCoin({
               chainId,
-              token: coin.address as Address,
+              token,
               to: depositAddress as Address,
               amount,
             })
@@ -546,21 +548,24 @@ export async function sendDeposit(
     }
     const quote = record.bridgeQuote as ThorQuote
     if (!record.router || !record.memo) throw new Error('THORChain quote has no router or memo')
-    log('approve', `allow THORChain's router to move ${amount} ${coin.symbol}`)
-    const approval = await approveIfNeeded({
-      chainId,
-      token: coin.address as Address,
-      owner: stableSideOf(record),
-      spender: record.router as Address,
-      amount,
-    })
-    if (approval) log('approved', approval)
+    let approval: Hash | undefined
+    if (token) {
+      log('approve', `allow THORChain's router to move ${amount} ${coin.symbol}`)
+      approval = await approveIfNeeded({
+        chainId,
+        token,
+        owner: stableSideOf(record),
+        spender: record.router as Address,
+        amount,
+      })
+      if (approval) log('approved', approval)
+    }
     log('approve', `depositWithExpiry ${amount} to vault ${depositAddress}`)
     const hash = await thorDeposit({
       chainId,
       router: record.router as Address,
       vault: depositAddress as Address,
-      token: coin.address as Address,
+      token,
       amount,
       memo: record.memo,
       expiry: BigInt(quote.expiry),
@@ -1082,7 +1087,7 @@ export async function checkBridge(
             ...(details.amountOut && current.bchAsset === 'BCH' ? { receivedAmount: details.amountOut } : {}),
           })
         }
-        return advance(current, 'completed', 'Stablecoin delivered', {
+        return advance(current, 'completed', `${current.stable?.symbol ?? 'Coin'} delivered`, {
           ...(out ? { payoutTx: out } : {}),
           ...(details.amountOut ? { receivedAmount: details.amountOut } : {}),
         })
@@ -1141,7 +1146,7 @@ export async function checkBridge(
         bchTxid: out.id.toLowerCase(),
       })
     }
-    return advance(record, 'completed', 'Stablecoin delivered', { payoutTx: out.id })
+    return advance(record, 'completed', `${record.stable?.symbol ?? 'Coin'} delivered`, { payoutTx: out.id })
   }
   if (status.stages.inbound_observed?.completed && record.status !== 'bridging') {
     return advance(record, 'bridging', 'THORChain saw the deposit')

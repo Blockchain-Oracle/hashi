@@ -1,4 +1,14 @@
-import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon, solana } from '@reown/appkit/networks'
+import {
+  arbitrum,
+  avalanche,
+  base,
+  bsc,
+  mainnet,
+  optimism,
+  polygon,
+  robinhood,
+  solana,
+} from '@reown/appkit/networks'
 import type { createAppKit } from '@reown/appkit/react'
 import { SolanaAdapter } from '@reown/appkit-adapter-solana'
 import { WagmiAdapter } from '@reown/appkit-adapter-wagmi'
@@ -20,7 +30,7 @@ type AppKitOptions = Parameters<typeof createAppKit>[0]
  */
 export type AppKitAdapters = NonNullable<AppKitOptions['adapters']>
 
-/** Every chain Hashi takes stablecoins from, in the order the picker shows them. */
+/** Every chain Hashi takes coins from with a connected wallet. */
 export const appkitNetworks = [
   base,
   mainnet,
@@ -29,6 +39,7 @@ export const appkitNetworks = [
   polygon,
   avalanche,
   bsc,
+  robinhood,
   solana,
 ] as unknown as AppKitOptions['networks']
 

@@ -185,14 +185,14 @@ export function CrossingList({
                 <span className="font-medium">{STATUS[c.status].label}</span>
                 <span className="text-muted-foreground">· {ago(c.at, now)}</span>
               </span>
-              <div className="flex flex-wrap gap-1.5 lg:justify-end">
+              <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3.5 lg:justify-end">
                 {c.links.map((link) => (
                   <a
                     key={link.href}
                     href={link.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-medium text-xs transition-colors hover:bg-primary hover:text-primary-foreground"
+                    className="thumb-area inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-medium text-xs transition-colors hover:bg-primary hover:text-primary-foreground"
                   >
                     {link.label}
                     <Icon icon={ArrowUpRight01Icon} size={12} />

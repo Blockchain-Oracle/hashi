@@ -55,7 +55,7 @@ import { PROVIDERS, type QuoteRequest, type RouteOutcome } from '@/lib/engine/ty
 import { formatAmount, formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-/** Every asset the picker offers: the 14 stablecoins elsewhere, and the Bitcoin Cash side. */
+/** Every asset the picker offers: the coins on other chains, and the Bitcoin Cash side. */
 type PickerItem = { id: string; label: string; detail: string; asset: string; chain: keyof typeof CHAINS }
 const PICKER_ITEMS: PickerItem[] = [
   ...(['PUSD', 'MUSD', 'BCH'] as BchAssetId[]).map((id) => ({

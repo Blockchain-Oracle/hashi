@@ -54,10 +54,10 @@ export function liveProgress(
   const chainName = CHAINS[coin.chain].name
   const sentAt = record.events.find((e) => e.status === 'deposit-sent')?.at ?? record.updatedAt
   const lands = out
-    ? `Then ${coin.symbol} lands in your wallet on ${chainName}.`
+    ? `Then the ${coin.symbol} lands on ${chainName}.`
     : record.arrival && !record.arrival.returnTxid
       ? `Then the BCH lands at your swap contract, and Hashi turns it into ${record.bchAsset}.`
-      : 'Then the BCH lands in your wallet.'
+      : 'Then the BCH lands at your address.'
 
   if (record.provider === 'near') {
     const quote = record.bridgeQuote as

@@ -242,7 +242,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
               disabled={Boolean(busy)}
               onClick={() =>
                 void run('Waiting for your wallet', () =>
-                  sendDeposit(record, { bch, solana: { send: evm.sendSolanaToken } }, log, {
+                  sendDeposit(record, { bch, solana: { send: evm.sendSolana } }, log, {
                     checkpoint: persist,
                   }),
                 )

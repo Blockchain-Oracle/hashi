@@ -30,8 +30,3 @@ export function pairSides(pair: Pair): { pay: SideAsset; receive: SideAsset } {
       return { pay: bchSide(pair.from), receive: bchSide(pair.to) }
   }
 }
-
-/** PUSD, MUSD and the stablecoins are worth about a dollar each; BCH is not. */
-export function isDollarLike(symbol: SideAsset['symbol']): boolean {
-  return symbol !== 'BCH'
-}

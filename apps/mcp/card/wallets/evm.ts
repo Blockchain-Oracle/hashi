@@ -20,7 +20,7 @@ import {
 } from '@wagmi/core'
 import { type Address, erc20Abi } from 'viem'
 import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon } from 'viem/chains'
-import { OUTSIDE_COINS } from '../../../web/lib/constants/assets'
+import { CARD_COINS } from '../../../web/lib/constants/assets'
 import { REOWN_PROJECT_ID, RESTORE_TIMEOUT_MS, SERVER } from '../config'
 import { errText, report } from '../host'
 import { flow } from '../state'
@@ -31,7 +31,7 @@ export {
   ensureChain,
   signUsdcTransferAuthorization,
   thorDeposit,
-  transferErc20,
+  transferCoin,
 } from '../../../web/lib/evm/actions'
 
 const CHAINS = { base, ethereum: mainnet, arbitrum, optimism, polygon, avalanche, bsc } as const
@@ -119,7 +119,7 @@ export async function walletSnapshot(chainId: number, token: Address, owner: Add
 const GAS_CHAINS = ['base'] as const
 
 /** The stablecoins the card's chains carry (Solana's are sent yourself, so never read here). */
-const EVM_COINS = OUTSIDE_COINS.filter((s) => s.chain in CHAINS)
+const EVM_COINS = CARD_COINS.filter((s) => s.chain in CHAINS)
 
 /**
  * Every USDC and USDT the wallet holds on the seven EVM chains, by asset key (use-balances.ts reads the same, one

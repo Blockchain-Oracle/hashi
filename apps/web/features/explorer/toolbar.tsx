@@ -180,7 +180,7 @@ export function ExplorerToolbar({
               setQ('')
               update({ q: undefined })
             }}
-            className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+            className="thumb-area grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"
           >
             <Icon icon={Cancel01Icon} size={14} />
           </button>
@@ -203,7 +203,7 @@ export function ExplorerToolbar({
               aria-selected={dir === f.key}
               onClick={() => update({ dir: f.key || undefined })}
               className={cn(
-                'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium text-sm transition-colors',
+                'thumb-area flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium text-sm transition-colors',
                 dir === f.key
                   ? 'bg-foreground text-background shadow-sm'
                   : 'text-foreground/70 hover:text-foreground',

@@ -1,54 +1,51 @@
 'use client'
 
 import { Wallet01Icon } from '@hugeicons/core-free-icons'
-import { type ReactNode, useState } from 'react'
-import { CopyButton } from '@/components/kit/copy-button'
+import { useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { ChainLogo } from '@/components/kit/logos'
 import { Panel } from '@/components/kit/panel'
-import { Button } from '@/components/ui/button'
 import { PopoverTrigger } from '@/components/ui/popover'
-import { shortAddress } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { useBchWallet } from './bch-wallet'
 import { useEvmWallet } from './evm-wallet'
-
-/** In the phone's drawer these buttons are for a thumb, not a mouse. */
-const THUMB = 'max-sm:h-10 max-sm:rounded-md max-sm:px-3.5 max-sm:text-sm'
+import { WalletPanel } from './wallet-panel'
 
 /**
- * Both wallets in one place, in the nav pill: EVM and Solana through AppKit, Bitcoin Cash through WizardConnect.
- * Each shows its address with copy, and connects or disconnects on its own.
+ * The wallet button in the nav pill, and the panel under it. Nothing behind the panel is dimmed or locked: a click
+ * anywhere else, Esc or the button itself closes it, and on a phone it is a drawer to swipe away.
  */
 export function WalletsMenu() {
   const [open, setOpen] = useState(false)
   const evm = useEvmWallet()
-  const { wc, paired, checking, restoring, answering, receive, openConnect } = useBchWallet()
-  // Paired includes a session restored after a refresh, whose relay is still reconnecting.
-  const bchConnected = paired
+  const { paired, checking, restoring } = useBchWallet()
+  // A wallet still coming back after a refresh counts: it was never disconnected.
   const logos = [
-    evm.evmAddress ? 'ethereum' : null,
-    evm.solanaAddress ? 'solana' : null,
-    bchConnected || restoring ? 'bch' : null,
+    evm.evmAddress || evm.returning.evm ? 'ethereum' : null,
+    evm.solanaAddress || evm.returning.solana ? 'solana' : null,
+    paired || restoring ? 'bch' : null,
   ].filter((c): c is 'ethereum' | 'solana' | 'bch' => c !== null)
-
-  // Connecting opens a window of its own: this one leaves first, or its focus trap would hold the wallet's window.
-  const handOver = (connect: () => void) => {
-    setOpen(false)
-    connect()
-  }
 
   return (
     <Panel
-      title="Your wallets"
+      title={logos.length ? 'Your wallets' : 'Connect a wallet'}
       align="end"
-      className="w-[min(22rem,calc(100vw-2rem))]"
-      bodyClassName="px-3"
+      sideOffset={14}
+      className="w-[23rem] rounded-[1.75rem] before:rounded-[calc(1.75rem-1px)]"
       open={open}
       onOpenChange={setOpen}
       trigger={
         <PopoverTrigger
-          className={`flex h-[2.125rem] items-center gap-2 rounded-full bg-white/10 pl-2 font-medium text-[#fffaf5] text-sm transition-colors hover:bg-white/15 ${logos.length ? 'pr-2 sm:pr-3.5' : 'pr-3.5'}`}
-          aria-label={logos.length ? `${logos.length} wallets connected` : 'Connect wallets'}
+          className={cn(
+            'thumb-area flex h-[2.125rem] shrink-0 items-center gap-2 rounded-full bg-white/10 pr-3.5 pl-2 font-medium text-[#fffaf5] text-sm transition-colors hover:bg-white/15',
+            'max-sm:ml-1',
+            logos.length && 'max-sm:pr-2',
+          )}
+          aria-label={
+            logos.length
+              ? `${logos.length} ${logos.length === 1 ? 'wallet' : 'wallets'} connected`
+              : 'Connect wallets'
+          }
         >
           {logos.length ? (
             <span className="flex -space-x-1.5">
@@ -64,109 +61,17 @@ export function WalletsMenu() {
           ) : (
             <Icon icon={Wallet01Icon} className="ml-0.5" />
           )}
-          {/* Connected, a phone shows only the wallets' marks; the label stays for the screen reader. */}
+          {/* Connected, a phone shows only the wallets' marks. */}
           {/* Before the browser has looked for a stored wallet (first paint), the mark alone: never "Connect" to a returning wallet. */}
-          {logos.length ? <span className="hidden sm:inline">Wallets</span> : checking ? null : 'Connect'}
+          {logos.length ? (
+            <span className="hidden sm:inline">Wallets</span>
+          ) : checking ? null : (
+            <span>Connect</span>
+          )}
         </PopoverTrigger>
       }
     >
-      <div className="flex flex-col gap-1 p-1">
-        <p className="label-mono px-2 pb-2 max-sm:hidden">/ Your wallets</p>
-        <Row
-          logo={<ChainLogo chain="ethereum" size={30} />}
-          name="EVM wallet"
-          hint="Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain"
-          address={evm.evmAddress}
-          disabled={!evm.enabled}
-          onConnect={() => handOver(() => evm.connect('eip155'))}
-          onDisconnect={() => evm.disconnect('eip155')}
-        />
-        <Row
-          logo={<ChainLogo chain="solana" size={30} />}
-          name="Solana wallet"
-          hint="USDC and USDT on Solana"
-          address={evm.solanaAddress}
-          disabled={!evm.enabled}
-          onConnect={() => handOver(() => evm.connect('solana'))}
-          onDisconnect={() => evm.disconnect('solana')}
-        />
-        <Row
-          logo={
-            wc.walletIcon ? (
-              // biome-ignore lint/performance/noImgElement: the wallet's own icon, from an address it chooses
-              <img src={wc.walletIcon} alt="" className="size-[30px] rounded-lg" />
-            ) : (
-              <ChainLogo chain="bch" size={30} />
-            )
-          }
-          name={wc.walletName ?? 'Bitcoin Cash wallet'}
-          hint="WizardConnect: Selene, Paytaca, Cashonize"
-          address={bchConnected ? receive?.token : undefined}
-          pending={restoring || (!paired && (wc.state === 'connecting' || wc.state === 'reconnecting'))}
-          pendingLabel={restoring ? 'Reconnecting…' : 'Waiting…'}
-          disabled={restoring}
-          silent={paired && !answering}
-          onConnect={() => handOver(openConnect)}
-          onDisconnect={() => void wc.disconnect()}
-        />
-      </div>
+      <WalletPanel onLeave={() => setOpen(false)} />
     </Panel>
-  )
-}
-
-function Row({
-  logo,
-  name,
-  hint,
-  address,
-  disabled = false,
-  pending = false,
-  pendingLabel = 'Waiting…',
-  silent = false,
-  onConnect,
-  onDisconnect,
-}: {
-  logo: ReactNode
-  name: string
-  hint: string
-  address: string | undefined
-  disabled?: boolean
-  pending?: boolean
-  pendingLabel?: string
-  /** Paired, but the wallet has stopped answering (closed, asleep, or it removed the connection). */
-  silent?: boolean
-  onConnect: () => void
-  onDisconnect: () => void
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl px-2 py-2.5">
-      {logo}
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-sm">{name}</span>
-        {address && silent ? (
-          <span className="block text-(--warning) text-xs">Not answering: open it, or pair again</span>
-        ) : address ? (
-          <span className="flex items-center gap-0.5 font-mono text-muted-foreground text-xs">
-            {shortAddress(address, 6, 4)}
-            <CopyButton value={address} label={`Copy ${name} address`} className="size-6" />
-          </span>
-        ) : (
-          <span className="block text-muted-foreground text-xs sm:truncate">{hint}</span>
-        )}
-      </span>
-      {address && silent ? (
-        <Button variant="soft" size="xs" className={THUMB} onClick={onConnect}>
-          Pair again
-        </Button>
-      ) : address ? (
-        <Button variant="ghost" size="xs" className={THUMB} onClick={onDisconnect}>
-          Disconnect
-        </Button>
-      ) : (
-        <Button variant="soft" size="xs" className={THUMB} onClick={onConnect} disabled={disabled}>
-          {pending ? pendingLabel : 'Connect'}
-        </Button>
-      )}
-    </div>
   )
 }

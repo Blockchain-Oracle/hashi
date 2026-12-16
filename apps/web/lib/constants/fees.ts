@@ -9,6 +9,21 @@
  */
 export const THORCHAIN_DEPOSIT_GAS = 71_000n
 
+/** The same call carrying the network's own coin: 39,215 (Base, Avalanche) to 46,055 (BNB Chain), estimated 2026-12-15. */
+export const THORCHAIN_NATIVE_DEPOSIT_GAS = 47_000n
+
+/**
+ * Max on a network's own coin keeps back this many times its sending fee: a wallet sets its fee limit at about twice
+ * the current price and refuses a send that could not cover it.
+ */
+export const NATIVE_FEE_HEADROOM = 3n
+
+/** An account with no token data: its rent-exempt minimum is what a Solana wallet must keep (or hold nothing at all). */
+export const SOLANA_WALLET_BYTES = 0
+
+/** Room for the priority fee a Solana wallet adds by itself, in lamports. */
+export const SOLANA_PRIORITY_LAMPORTS = 100_000n
+
 /** Solana charges 5,000 lamports per signature; a token transfer has one. */
 export const SOLANA_SIGNATURE_LAMPORTS = 5_000n
 

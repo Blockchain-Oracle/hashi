@@ -16,11 +16,13 @@ import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { quoteDeadline } from '@/lib/engine/expiry'
 import type { SwapRecord } from '@/lib/engine/swap'
-import { shortAddress } from '@/lib/format'
+import { formatAmount, minimumToShow, shortAddress } from '@/lib/format'
 import { paymentLink } from '@/lib/pay-link'
 import { cn } from '@/lib/utils'
 
 const COPIED_MS = 1600
+/** The most groups of an address a 320 px phone fits in a row. */
+const GROUPS_PER_ROW = 5
 
 function left(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -28,15 +30,17 @@ function left(ms: number) {
 }
 
 /**
- * An address as groups of four, in two even rows: easy to compare against what an exchange shows, and never broken
- * mid-group on a narrow screen. `0x` stays with its first group.
+ * An address as groups of four, in even rows: easy to compare against what an exchange shows, and never broken mid-group
+ * on a narrow screen. `0x` stays with its first group.
  */
 function addressRows(address: string): string[][] {
   const hex = address.startsWith('0x')
   const groups = (hex ? address.slice(2) : address).match(/.{1,4}/g) ?? [address]
   if (hex) groups[0] = `0x${groups[0]}`
-  const half = Math.ceil(groups.length / 2)
-  return [groups.slice(0, half), groups.slice(half)]
+  const perRow = Math.ceil(groups.length / Math.ceil(groups.length / GROUPS_PER_ROW))
+  return Array.from({ length: Math.ceil(groups.length / perRow) }, (_, r) =>
+    groups.slice(r * perRow, (r + 1) * perRow),
+  )
 }
 
 function useCopy() {
@@ -78,7 +82,9 @@ export function SendPanel({ record }: { record: SwapRecord }) {
   const amount = BigInt(quote.amountIn)
   const least = quote.minAmountIn ? BigInt(quote.minAmountIn) : amount
   const exact = formatUnits(amount, coin.decimals)
-  const shown = Number(exact).toFixed(2)
+  // Every digit that has to be sent, cents included: never rounded, since the person copies this into another app.
+  const [whole, fraction = ''] = exact.split('.')
+  const shown = `${whole}.${fraction.padEnd(2, '0')}`
   // NEAR keeps a flexible quote's address open for days, but the price was set for the hour Hashi asked for: that
   // hour is the time to send. Past it a deposit is still watched for, though it may come back as a refund.
   const asked = Date.parse(bridge?.quoteRequest?.deadline ?? '')
@@ -174,7 +180,10 @@ export function SendPanel({ record }: { record: SwapRecord }) {
           {chain.name} only
         </li>
         <li className="rounded-full bg-muted px-2.5 py-1 text-foreground/75">
-          Min <span className="font-mono">{Number(formatUnits(least, coin.decimals)).toFixed(2)}</span>
+          Min{' '}
+          <span className="font-mono">
+            {formatAmount(minimumToShow(least, coin.decimals, coin.symbol), coin.decimals)}
+          </span>
         </li>
         <li className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-foreground/75">
           <Icon icon={ArrowTurnBackwardIcon} size={14} />

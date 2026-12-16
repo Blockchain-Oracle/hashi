@@ -118,7 +118,7 @@ export default async function DemoPage({
                 <span>{film.blurb}</span>
                 <a
                   href={`https://youtu.be/${film.videoId}`}
-                  className="inline-flex items-center gap-1 font-medium text-foreground hover:underline"
+                  className="thumb-area inline-flex items-center gap-1 font-medium text-foreground hover:underline"
                 >
                   Watch on YouTube <Icon icon={ArrowUpRight01Icon} className="size-4" />
                 </a>

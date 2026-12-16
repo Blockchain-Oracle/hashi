@@ -9,7 +9,6 @@ import {
   Wallet01Icon,
 } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
-import type { Route } from 'next'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { CopyButton } from '@/components/kit/copy-button'
@@ -29,12 +28,20 @@ import { STATUS_TROUBLE_MS } from '@/lib/constants/limits'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
 import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
-import { displayDecimals, formatAmount, shortAddress } from '@/lib/format'
+import { displayDecimals, formatAmount, formatShort, shortAddress } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { LiveProgressPanel } from './live-progress'
 import { liveProgress, shortProgress } from './progress'
 import { SendPanel } from './send-panel'
-import { bridgeExplorerUrl, headline, paySide, receiveSide, secondsLeft, trackerSteps } from './steps'
+import {
+  againHref,
+  bridgeExplorerUrl,
+  headline,
+  paySide,
+  receiveSide,
+  secondsLeft,
+  trackerSteps,
+} from './steps'
 import { useSwapRunner } from './use-swap-runner'
 
 export const STATUS_PILL: Record<SwapStatus, { tone: PillTone; label: string }> = {
@@ -72,19 +79,6 @@ function useNow(active: boolean): number {
     return () => clearInterval(timer)
   }, [active])
   return now
-}
-
-/** "New swap" with the same pair, so a refund or a repeat is one click away. */
-export function againHref(record: SwapRecord): Route {
-  const coin = record.stable ? `${record.stable.symbol}.${record.stable.chain}` : undefined
-  const params = new URLSearchParams(
-    record.direction === 'local' || !coin
-      ? { from: record.bchFrom ?? 'BCH', to: record.bchAsset }
-      : record.direction === 'in'
-        ? { from: coin, to: record.bchAsset }
-        : { from: record.bchAsset, to: coin },
-  )
-  return `/swap?${params}` as Route
 }
 
 /**
@@ -140,7 +134,7 @@ export function Tracker({ id }: { id: string }) {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 pt-10 sm:pt-14">
       <Link
         href="/activity"
-        className="flex w-fit items-center gap-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
+        className="thumb-area flex w-fit items-center gap-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
       >
         <Icon icon={ArrowLeft01Icon} />
         Activity
@@ -171,7 +165,7 @@ export function Tracker({ id }: { id: string }) {
           <div className="grid grid-cols-1 items-center gap-3 rounded-[1.6rem] bg-muted p-4 sm:grid-cols-[1fr_auto_1fr]">
             <Amount
               label={record.status === 'quoted' || record.status === 'expired' ? 'You pay' : 'You paid'}
-              amount={formatAmount(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))}
+              amount={formatShort(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))}
               symbol={pay.symbol}
               chain={pay.chain}
             />
@@ -183,7 +177,7 @@ export function Tracker({ id }: { id: string }) {
               label={record.receivedAmount ? 'You received' : 'You receive'}
               amount={
                 received
-                  ? `${record.receivedAmount ? '' : '≈ '}${formatAmount(BigInt(received), receive.decimals, displayDecimals(receive.symbol))}`
+                  ? `${record.receivedAmount ? '' : '≈ '}${formatShort(BigInt(received), receive.decimals, displayDecimals(receive.symbol))}`
                   : '—'
               }
               symbol={receive.symbol}
@@ -347,7 +341,7 @@ function Amount({
       <AssetOnChain asset={symbol} chain={chain} size={36} />
       <div className="min-w-0">
         <p className="label-mono">{label}</p>
-        <p className="truncate text-amount text-xl sm:text-2xl">
+        <p className="whitespace-nowrap text-amount text-lg sm:text-2xl">
           {amount} <span className="font-sans text-muted-foreground text-sm tracking-normal">{symbol}</span>
         </p>
       </div>
@@ -361,7 +355,7 @@ function Detail({ term, value }: { term: string; value: string }) {
       <dt className="text-muted-foreground">{term}</dt>
       <dd className="flex items-center gap-1 font-mono text-xs">
         <span title={value}>{shortAddress(value, 8, 6)}</span>
-        <CopyButton value={value} label={`Copy ${term.toLowerCase()}`} className="size-6" />
+        <CopyButton value={value} label={`Copy ${term.toLowerCase()}`} />
       </dd>
     </div>
   )
@@ -379,17 +373,19 @@ function toAddress(record: SwapRecord): string | undefined {
   return record.bchAsset === 'BCH' ? record.addresses.bchPlain : record.addresses.bchToken
 }
 
-/** The one thing the person can do now, if anything. */
-function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; record: SwapRecord }) {
+/** The one thing the person can do now, if anything. The swap's own window uses it too. */
+export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; record: SwapRecord }) {
   const evm = useEvmWallet()
   const { openConnect, restoring, answering, paired } = useBchWallet()
   const chain = record.stable ? CHAINS[record.stable.chain] : CHAINS.bch
+  const outsideReturning =
+    record.direction === 'in' && evm.returning[chain.kind === 'solana' ? 'solana' : 'evm'] === true
   // After a refresh the paired wallet comes back on its own: say so, never ask to connect it again.
   // Paired, with its addresses still being read: say that, not "connect".
   const reconnecting = (
     <Button size="xl" variant="secondary" disabled>
       <Spinner className="size-4" />
-      {restoring ? 'Reconnecting to your wallet…' : 'Reading your wallet…'}
+      {restoring || outsideReturning ? 'Reconnecting to your wallet…' : 'Reading your wallet…'}
     </Button>
   )
   // A paired wallet that stopped answering would leave an approval hanging: pair it again first.
@@ -421,7 +417,7 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
           : 'the deposit'
     const connected = needsBch ? runner.bchConnected : runner.outsideConnected
     const main =
-      needsBch && !connected && (restoring || paired) ? (
+      !connected && (needsBch ? restoring || paired : outsideReturning) ? (
         reconnecting
       ) : needsBch && connected && !answering && runner.busy === null ? (
         pairAgain

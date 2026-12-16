@@ -1,181 +1,304 @@
 'use client'
 
-import { ArrowDown01Icon, Wallet01Icon } from '@hugeicons/core-free-icons'
+import { ArrowDataTransferVerticalIcon, ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import NumberFlow from '@number-flow/react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain } from '@/components/kit/logos'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
-import type { ChainId } from '@/lib/constants/chains'
-import { formatAmount } from '@/lib/format'
+import { CHAINS, type ChainId } from '@/lib/constants/chains'
+import { formatShort, formatUsd, shortPlaces } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { cleanAmount } from './state'
 
 export interface PanelAsset {
   symbol: OutsideSymbol | BchAssetId
   chain: ChainId
-  /** "on Base", "ParyonUSD on Bitcoin Cash". */
-  caption: string
 }
 
-const USD = { style: 'currency', currency: 'USD', maximumFractionDigits: 2 } as const
+/** Coins typed in dollars are worked out to this many places at most: far past a cent on any of them. */
+const COIN_PLACES = 8
 
-/** The token button: the asset with its chain badged on, the symbol, a chevron. */
+/** The token button: the asset with its chain badged on, both names, a chevron. */
 function TokenButton({ asset, onPick }: { asset: PanelAsset; onPick: () => void }) {
+  const network = CHAINS[asset.chain].name
   return (
     <button
       type="button"
       onClick={onPick}
-      aria-label={`Choose a token (now ${asset.symbol} ${asset.caption})`}
-      className="flex shrink-0 items-center gap-2 rounded-full bg-card py-1.5 pr-3 pl-1.5 font-medium shadow-card ring-1 ring-border transition-[background-color,transform] hover:bg-background active:scale-[0.97]"
+      aria-label={`Choose a coin (now ${asset.symbol} on ${network})`}
+      className="flex shrink-0 items-center gap-2.5 rounded-full bg-card py-1.5 pr-3 pl-2 text-left shadow-card ring-1 ring-border transition-[background-color,transform] hover:bg-background active:scale-[0.97]"
     >
-      <AssetOnChain asset={asset.symbol} chain={asset.chain} size={30} />
-      <span className="text-[1.0625rem]">{asset.symbol}</span>
+      <AssetOnChain asset={asset.symbol} chain={asset.chain} size={32} />
+      <span className="flex flex-col">
+        <span className="font-medium text-[1.0625rem] leading-tight">{asset.symbol}</span>
+        <span className="text-[0.6875rem] text-muted-foreground leading-tight">{network}</span>
+      </span>
       <Icon icon={ArrowDown01Icon} className="text-muted-foreground" />
     </button>
   )
 }
 
-/** "You pay": a large mono amount the person types, the token button, its dollar value, balance and Max. */
-export function PayPanel({
+/**
+ * The amount shrinks to fit the room beside the coin button, so a long one (0.00401006 BTC, or any on a small phone)
+ * stays whole; never under 16 px, where an iPhone zooms the page into the field. The figures are monospaced, 0.6em each, and `cqw` is this field's own width.
+ */
+function fit(length: number) {
+  return { fontSize: `clamp(1rem, ${(100 / (Math.max(length, 1) * 0.62)).toFixed(2)}cqw, 2.75rem)` }
+}
+
+/** A dollar amount in coins at the price on screen, without trailing zeros. */
+function coinsFor(dollars: string, price: number, decimals: number): string {
+  const value = Number(dollars)
+  if (!dollars || !Number.isFinite(value)) return ''
+  const text = (value / price).toFixed(Math.min(decimals, COIN_PLACES))
+  return text.includes('.') ? text.replace(/\.?0+$/, '') : text
+}
+
+/**
+ * One side's amount. The side the person typed is a plain field; the other shows what Hashi worked out, rolling as
+ * quotes refresh, and becomes the typed side the moment they edit it. With `price`, both read and take dollars.
+ */
+function AmountField({
+  id,
+  label,
+  typed,
+  worked,
+  decimals,
+  fraction,
+  price,
+  onAmount,
+  loading,
+  updating,
+}: {
+  id: string
+  label: string
+  /** What the person typed here; undefined when this is the side Hashi works out. */
+  typed: string | undefined
+  /** This side of the best route, in base units, once priced. */
+  worked: bigint | undefined
+  decimals: number
+  fraction: number
+  /** Dollars for one coin: set while the person types in dollars. */
+  price: number | undefined
+  onAmount: (value: string) => void
+  loading: boolean
+  updating: boolean
+}) {
+  // While the worked-out amount is being edited it holds still: a fresh quote never changes it under the cursor.
+  const [held, setHeld] = useState<string | null>(null)
+  // The dollars as typed, and the coins they came to; once those coins change elsewhere, the dollars follow them.
+  const [dollars, setDollars] = useState({ text: '', coins: '' })
+  const shown = worked === undefined ? undefined : (Number(worked) / 10 ** decimals) * (price ?? 1)
+  const places = price === undefined ? shortPlaces(shown ?? 0, fraction) : 2
+  const plain =
+    worked === undefined
+      ? ''
+      : price === undefined
+        ? formatShort(worked, decimals, fraction).replace(/,/g, '')
+        : (shown as number).toFixed(2)
+  const own =
+    typed === undefined || price === undefined
+      ? typed
+      : dollars.coins === typed
+        ? dollars.text
+        : typed && (Number(typed) * price).toFixed(2)
+  const value = own ?? held ?? plain
+  const rolling = typed === undefined && held === null && shown !== undefined
+  const size = fit(
+    (rolling ? shown.toLocaleString('en-US', { maximumFractionDigits: places }).length : value.length) +
+      (price === undefined ? 0 : 1),
+  )
+  return (
+    <div className="@container relative flex h-[3.3rem] min-w-0 flex-1 items-center">
+      {price !== undefined && !rolling ? (
+        <span aria-hidden style={size} className={cn('text-amount', !value && 'text-muted-foreground/50')}>
+          $
+        </span>
+      ) : null}
+      <input
+        id={id}
+        aria-label={price === undefined ? label : `${label}, in dollars`}
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={loading ? '' : '0'}
+        value={value}
+        onFocus={(e) => {
+          if (typed !== undefined) return
+          setHeld(plain)
+          e.target.select()
+        }}
+        onBlur={() => setHeld(null)}
+        onChange={(e) => {
+          setHeld(null)
+          if (price === undefined) return onAmount(e.target.value)
+          const text = cleanAmount(e.target.value)
+          const coins = coinsFor(text, price, decimals)
+          setDollars({ text, coins })
+          onAmount(coins)
+        }}
+        className={cn(
+          'h-full w-full min-w-0 bg-transparent text-amount outline-none transition-[font-size] duration-200 placeholder:text-muted-foreground/50',
+          rolling && 'text-transparent',
+        )}
+        style={size}
+      />
+      {rolling ? (
+        <span
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute inset-0 flex items-center overflow-hidden transition-opacity',
+            updating && 'opacity-55',
+          )}
+        >
+          <NumberFlow
+            locales="en-US"
+            value={shown}
+            prefix={price === undefined ? '' : '$'}
+            format={{
+              maximumFractionDigits: places,
+              minimumFractionDigits: Math.min(2, places),
+              roundingMode: 'trunc',
+            }}
+            className="text-amount leading-[1.2] transition-[font-size] duration-200"
+            style={size}
+          />
+        </span>
+      ) : loading && typed === undefined ? (
+        <Skeleton className="pointer-events-none absolute h-10 w-44 max-w-full rounded-xl" />
+      ) : null}
+    </div>
+  )
+}
+
+/** A quick amount: "$50", "20%", "Max". */
+export interface Preset {
+  label: string
+  amount: string
+}
+
+export function Presets({ presets, onAmount }: { presets: Preset[]; onAmount: (value: string) => void }) {
+  return (
+    <span className="flex shrink-0 gap-1">
+      {presets.map((preset) => (
+        <button
+          key={preset.label}
+          type="button"
+          onClick={() => onAmount(preset.amount)}
+          className="thumb-area rounded-full bg-card px-2 py-0.5 font-medium text-foreground text-xs shadow-card transition-colors hover:bg-background"
+        >
+          {preset.label}
+        </button>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * One side of the swap: whose money it is (`corner`, the side's wallet menu), the amount (typed here, or worked out
+ * from the other side), the token button, its worth, and what belongs to that side (`note`: the balance and quick
+ * amounts to pay, or the least that can arrive).
+ */
+export function SidePanel({
   label,
   asset,
-  amount,
+  id,
+  typed,
+  worked,
+  decimals,
+  fraction,
+  price,
+  usd,
   onAmount,
   onPick,
-  usd,
-  balance,
-  decimals,
-  onMax,
-  presets,
+  loading,
+  updating,
+  corner,
+  note,
 }: {
   label: string
   asset: PanelAsset
-  amount: string
+  id: string
+  typed: string | undefined
+  worked: bigint | undefined
+  decimals: number
+  fraction: number
+  /** Dollars for one coin, for a coin that is not a dollar itself: the amount can then be typed in dollars. */
+  price: number | undefined
+  usd: number | undefined
   onAmount: (value: string) => void
   onPick: () => void
-  usd: number | undefined
-  balance: bigint | undefined
-  decimals: number
-  onMax: (() => void) | undefined
-  presets: string[]
+  loading: boolean
+  updating: boolean
+  corner: ReactNode
+  note: ReactNode
 }) {
+  // Remembered per coin, so picking a dollar coin never leaves the field asking for dollars of dollars.
+  const [dollarsFor, setDollarsFor] = useState<string | null>(null)
+  const inDollars = price !== undefined && dollarsFor === asset.symbol
+  const filled = typed ? true : worked !== undefined
+  const coins = typed ? Number(typed) : worked === undefined ? 0 : Number(worked) / 10 ** decimals
+  const under = inDollars
+    ? `${coins.toLocaleString('en-US', { maximumFractionDigits: fraction })} ${asset.symbol}`
+    : undefined
   return (
     <div className="rounded-[1.6rem] bg-muted p-4 transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_var(--ring)]">
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor="pay-amount" className="label-mono">
+      <div className="flex h-7 items-center justify-between gap-3">
+        <label htmlFor={id} className="label-mono shrink-0">
           {label}
         </label>
-        {balance !== undefined ? (
-          <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-            <Icon icon={Wallet01Icon} />
-            <span className="font-mono">{formatAmount(balance, decimals, decimals > 2 ? 4 : 2)}</span>
-            {onMax ? (
-              <button
-                type="button"
-                onClick={onMax}
-                className="thumb-area rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary transition-colors hover:bg-primary/15"
-              >
-                Max
-              </button>
-            ) : null}
-          </span>
-        ) : null}
+        {corner}
       </div>
-      <div className="mt-2 flex items-center gap-3">
-        <input
-          id="pay-amount"
-          inputMode="decimal"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="0"
-          value={amount}
-          onChange={(e) => onAmount(e.target.value)}
-          className="w-full min-w-0 bg-transparent text-[2.75rem] text-amount outline-none placeholder:text-muted-foreground/50"
+      <div className="mt-1 flex items-center gap-3">
+        <AmountField
+          id={id}
+          label={label}
+          typed={typed}
+          worked={worked}
+          decimals={decimals}
+          fraction={fraction}
+          price={inDollars ? price : undefined}
+          onAmount={onAmount}
+          loading={loading}
+          updating={updating}
         />
         <TokenButton asset={asset} onPick={onPick} />
       </div>
-      <div className="mt-1 flex min-h-6 items-center justify-between gap-3 text-muted-foreground text-sm">
-        {amount && usd !== undefined ? (
-          <NumberFlow locales="en-US" value={usd} format={USD} className="font-mono text-sm" />
-        ) : amount ? (
-          <span className="font-mono">—</span>
+      <div className="mt-1 flex h-6 items-center justify-between gap-2 text-muted-foreground text-sm">
+        {price !== undefined ? (
+          <button
+            type="button"
+            onClick={() => setDollarsFor(inDollars ? null : asset.symbol)}
+            aria-label={inDollars ? `Type the amount in ${asset.symbol}` : 'Type the amount in dollars'}
+            className="thumb-area flex shrink-0 items-center gap-1 rounded-full font-mono transition-colors hover:text-foreground"
+          >
+            {under ?? <Worth usd={filled ? usd : 0} />}
+            <Icon icon={ArrowDataTransferVerticalIcon} size={13} />
+          </button>
+        ) : filled ? (
+          <Worth usd={usd} />
         ) : (
-          <span className="flex gap-1.5">
-            {presets.map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => onAmount(value)}
-                className="thumb-area rounded-full bg-card px-2.5 py-0.5 font-mono text-foreground text-xs shadow-card ring-1 ring-border transition-colors hover:bg-background"
-              >
-                {value}
-              </button>
-            ))}
-          </span>
+          <span />
         )}
-        <span className="truncate">{asset.caption}</span>
+        {note}
       </div>
     </div>
   )
 }
 
-/** "You receive": the selected route's amount after every fee, rolling as quotes refresh. */
-export function ReceivePanel({
-  label,
-  asset,
-  onPick,
-  amount,
-  decimals,
-  fraction,
-  usd,
-  loading,
-  updating,
-  destination,
-}: {
-  label: string
-  asset: PanelAsset
-  onPick: () => void
-  amount: bigint | undefined
-  decimals: number
-  fraction: number
-  usd: number | undefined
-  loading: boolean
-  updating: boolean
-  destination: ReactNode
-}) {
-  const value = amount === undefined ? undefined : Number(amount) / 10 ** decimals
-  return (
-    <div className="rounded-[1.6rem] bg-muted p-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="label-mono">{label}</span>
-        {destination}
-      </div>
-      <div className="mt-2 flex items-center gap-3">
-        <div className={cn('min-w-0 flex-1 transition-opacity', updating && 'opacity-55')} aria-live="polite">
-          {value !== undefined ? (
-            <NumberFlow
-              locales="en-US"
-              value={value}
-              format={{ maximumFractionDigits: fraction, minimumFractionDigits: Math.min(2, fraction) }}
-              className="block truncate text-[2.75rem] text-amount leading-[1.2]"
-            />
-          ) : loading ? (
-            <Skeleton className="my-2 h-10 w-44 rounded-xl" />
-          ) : (
-            <span className="block text-[2.75rem] text-amount text-muted-foreground/50 leading-[1.2]">0</span>
-          )}
-        </div>
-        <TokenButton asset={asset} onPick={onPick} />
-      </div>
-      <div className="mt-1 flex min-h-6 items-center justify-between gap-3 text-muted-foreground text-sm">
-        {usd !== undefined ? (
-          <NumberFlow locales="en-US" value={usd} format={USD} className="font-mono text-sm" />
-        ) : (
-          <span />
-        )}
-        <span className="truncate">{asset.caption}</span>
-      </div>
-    </div>
+function Worth({ usd }: { usd: number | undefined }) {
+  return usd === undefined ? (
+    <span className="font-mono">—</span>
+  ) : usd === 0 ? (
+    <span className="font-mono">{formatUsd(0)}</span>
+  ) : (
+    <NumberFlow
+      locales="en-US"
+      value={usd}
+      format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 2 }}
+      className="font-mono text-sm"
+    />
   )
 }

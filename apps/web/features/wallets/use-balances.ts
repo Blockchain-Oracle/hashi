@@ -13,7 +13,7 @@ import { getLamports, getSplBalance } from '@/lib/solana/rpc'
 import { useBchWallet } from './bch-wallet'
 import { useEvmWallet } from './evm-wallet'
 
-/** `USDC.base`, `USDT.ethereum`, … for a stablecoin elsewhere; `PUSD`, `MUSD`, `BCH` on Bitcoin Cash. */
+/** `USDC.base`, `ETH.ethereum`, … for a coin elsewhere; `PUSD`, `MUSD`, `BCH` on Bitcoin Cash. */
 export type AssetKey = string
 
 export function coinKey(coin: Pick<OutsideCoin, 'symbol' | 'chain'>): AssetKey {
@@ -25,10 +25,15 @@ export interface Balances {
   assets: ReadonlyMap<AssetKey, bigint>
   /** The fee coin on each chain (wei, lamports, or spendable sats on Bitcoin Cash). */
   native: ReadonlyMap<ChainId, bigint>
+  /** A connected wallet is still being read for the first time. */
+  reading: boolean
 }
 
-const EVM_COINS = OUTSIDE_COINS.filter((s) => CHAINS[s.chain].kind === 'evm')
-const SOLANA_COINS = OUTSIDE_COINS.filter((s) => s.chain === 'solana')
+/** Tokens are read from their contracts; a network's own coin is the wallet's balance itself. */
+const tokens = OUTSIDE_COINS.flatMap((c) => (c.address === null ? [] : [{ coin: c, address: c.address }]))
+const EVM_TOKENS = tokens.filter(({ coin }) => CHAINS[coin.chain].kind === 'evm')
+const SOLANA_TOKENS = tokens.filter(({ coin }) => coin.chain === 'solana')
+const OWN_COINS = OUTSIDE_COINS.filter((c) => c.address === null)
 const EVM_CHAIN_IDS = EXTERNAL_CHAIN_IDS.filter((id) => CHAINS[id].kind === 'evm')
 
 function evmChainId(chain: ChainId): number {
@@ -36,8 +41,8 @@ function evmChainId(chain: ChainId): number {
 }
 
 /**
- * Balances from all three sides at once: USDC/USDT and the fee coin on seven EVM chains (one batched read per
- * chain), USDC/USDT and SOL on Solana, and BCH, PUSD and MUSD from the Bitcoin Cash wallet's own coin scan.
+ * Balances from all three sides at once: every token and the network's own coin on eight EVM chains (one batched read
+ * per chain) and on Solana, and BCH, PUSD and MUSD from the Bitcoin Cash wallet's own coin scan.
  */
 export function useBalances(): Balances {
   const { evmAddress, solanaAddress } = useEvmWallet()
@@ -53,9 +58,9 @@ export function useBalances(): Balances {
       const [tokens, natives] = await Promise.all([
         readContracts(config, {
           allowFailure: true,
-          contracts: EVM_COINS.map((s) => ({
-            chainId: evmChainId(s.chain),
-            address: s.address as Address,
+          contracts: EVM_TOKENS.map(({ coin, address }) => ({
+            chainId: evmChainId(coin.chain),
+            address: address as Address,
             abi: erc20Abi,
             functionName: 'balanceOf' as const,
             args: [owner] as const,
@@ -67,8 +72,8 @@ export function useBalances(): Balances {
       ])
       const assets = new Map<AssetKey, bigint>()
       tokens.forEach((r, i) => {
-        const s = EVM_COINS[i]
-        if (s && r.status === 'success') assets.set(coinKey(s), r.result as bigint)
+        const token = EVM_TOKENS[i]
+        if (token && r.status === 'success') assets.set(coinKey(token.coin), r.result as bigint)
       })
       const native = new Map<ChainId, bigint>()
       natives.forEach((r, i) => {
@@ -86,21 +91,26 @@ export function useBalances(): Balances {
     queryFn: async ({ signal }) => {
       const owner = solanaAddress as string
       const [tokens, lamports] = await Promise.all([
-        Promise.allSettled(SOLANA_COINS.map((s) => getSplBalance(owner, s.address, signal))),
+        Promise.allSettled(SOLANA_TOKENS.map(({ address }) => getSplBalance(owner, address, signal))),
         getLamports(owner, signal),
       ])
       const assets = new Map<AssetKey, bigint>()
       tokens.forEach((r, i) => {
-        const s = SOLANA_COINS[i]
-        if (s && r.status === 'fulfilled') assets.set(coinKey(s), r.value)
+        const token = SOLANA_TOKENS[i]
+        if (token && r.status === 'fulfilled') assets.set(coinKey(token.coin), r.value)
       })
       return { assets, native: new Map<ChainId, bigint>([['solana', lamports]]) }
     },
   })
 
+  const reading = evm.isLoading || solana.isLoading || scan.isLoading
   return useMemo(() => {
     const assets = new Map<AssetKey, bigint>([...(evm.data?.assets ?? []), ...(solana.data?.assets ?? [])])
     const native = new Map<ChainId, bigint>([...(evm.data?.native ?? []), ...(solana.data?.native ?? [])])
+    for (const coin of OWN_COINS) {
+      const held = native.get(coin.chain)
+      if (held !== undefined) assets.set(coinKey(coin), held)
+    }
     if (scan.data) {
       const sum = totals(scan.data.utxos)
       native.set('bch', sum.sats)
@@ -109,6 +119,6 @@ export function useBalances(): Balances {
         assets.set(id, sum.tokens.get(BCH_ASSETS[id].category) ?? 0n)
       }
     }
-    return { assets, native }
-  }, [evm.data, solana.data, scan.data])
+    return { assets, native, reading }
+  }, [evm.data, solana.data, scan.data, reading])
 }

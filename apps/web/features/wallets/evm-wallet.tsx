@@ -6,11 +6,23 @@ import {
   useAppKitAccount,
   useAppKitProvider,
   useDisconnect,
+  useWalletInfo,
 } from '@reown/appkit/react'
 import { type Provider as SolanaProvider, useAppKitConnection } from '@reown/appkit-adapter-solana/react'
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { WagmiProvider } from 'wagmi'
 import { useTheme } from '@/components/shell/use-theme'
+import type { WalletKind } from '@/lib/constants/chains'
+import { WALLET_RETURN_MS } from '@/lib/constants/limits'
 import { env } from '@/lib/env'
 import {
   type AppKitAdapters,
@@ -20,7 +32,7 @@ import {
   wagmiAdapter,
 } from '@/lib/evm/appkit'
 import { appIconUrl } from '@/lib/links'
-import { splTransferTransaction } from '@/lib/solana/transfer'
+import { solanaTransferTransaction } from '@/lib/solana/transfer'
 import { currentTheme } from '@/lib/theme'
 
 /** Hashi's vermilion in each theme (the dark one is lifted for contrast on ink). */
@@ -40,7 +52,7 @@ const appKit =
         projectId: reownProjectId,
         metadata: {
           name: 'Hashi',
-          description: 'Stablecoins from any chain to Bitcoin Cash, as PUSD or MUSD, and back.',
+          description: 'Coins from any chain to Bitcoin Cash, and back.',
           url: typeof window === 'undefined' ? env.NEXT_PUBLIC_SITE_URL : window.location.origin,
           // Shown by the wallet on its connect and approve screens, so it must be a full URL.
           icons: [appIconUrl()],
@@ -64,11 +76,25 @@ const appKit =
 
 export type EvmNamespace = 'eip155' | 'solana'
 
-export interface SolanaTokenTransfer {
-  mint: string
+/** What Reown calls each wallet family. */
+export const NAMESPACE: Record<WalletKind, EvmNamespace> = { evm: 'eip155', solana: 'solana' }
+
+export interface SolanaTransfer {
+  /** Null sends SOL itself. */
+  mint: string | null
   to: string
   amount: bigint
   decimals: number
+}
+
+/** What a connected wallet calls itself, with its own icon. */
+export interface WalletIdentity {
+  name: string
+  icon?: string
+  /** Paired with a phone: Reown keeps one such pairing for every network, and ending it ends them all. */
+  phone?: boolean
+  /** The link that brings that phone's wallet app to the front. */
+  app?: string
 }
 
 interface EvmWallet {
@@ -76,19 +102,28 @@ interface EvmWallet {
   enabled: boolean
   evmAddress: string | undefined
   solanaAddress: string | undefined
+  /** The page is not running yet (first paint), so whether a wallet is coming back is not known. */
+  checking: boolean
+  /** Connected before this page opened, and still coming back: say so, never "connect". */
+  returning: Partial<Record<WalletKind, boolean>>
+  /** The wallet behind each address: "MetaMask" and its icon. */
+  identity: Partial<Record<WalletKind, WalletIdentity>>
   connect: (namespace: EvmNamespace) => void
   disconnect: (namespace: EvmNamespace) => void
-  /** Sends USDC/USDT from the connected Solana wallet (one approval); resolves to the transaction signature. */
-  sendSolanaToken: (transfer: SolanaTokenTransfer) => Promise<string>
+  /** Sends SOL, USDC or USDT from the connected Solana wallet (one approval); resolves to the transaction signature. */
+  sendSolana: (transfer: SolanaTransfer) => Promise<string>
 }
 
 const DISABLED: EvmWallet = {
   enabled: false,
   evmAddress: undefined,
   solanaAddress: undefined,
+  checking: false,
+  returning: {},
+  identity: {},
   connect: () => {},
   disconnect: () => {},
-  sendSolanaToken: () => Promise.reject(new Error('Wallets are not set up')),
+  sendSolana: () => Promise.reject(new Error('Wallets are not set up')),
 }
 
 const EvmWalletContext = createContext<EvmWallet>(DISABLED)
@@ -100,6 +135,61 @@ export function EvmWalletProvider({ children }: { children: ReactNode }) {
       <AccountBridge>{children}</AccountBridge>
     </WagmiProvider>
   )
+}
+
+function identityOf(
+  info:
+    | { name?: string; icon?: string; type?: string; redirect?: { native?: string; universal?: string } }
+    | undefined,
+): WalletIdentity | undefined {
+  if (!info?.name) return undefined
+  const app = info.redirect?.universal || info.redirect?.native
+  return {
+    name: info.name,
+    ...(info.icon ? { icon: info.icon } : {}),
+    ...(info.type === 'WALLET_CONNECT' ? { phone: true, ...(app ? { app } : {}) } : {}),
+  }
+}
+
+/** The networks that had a wallet when this page opened, from Reown's own note (it edits the note as it goes). */
+const NONE: readonly string[] = []
+const HAD_WALLET = readHadWallet()
+
+function readHadWallet(): readonly string[] {
+  if (typeof window === 'undefined') return NONE
+  try {
+    return window.localStorage.getItem('@appkit/connected_namespaces')?.split(',') ?? NONE
+  } catch {
+    return NONE
+  }
+}
+
+const never = () => () => {}
+const yes = () => true
+const no = () => false
+
+/**
+ * Whether a wallet from before the reload is still on its way back. Reown calls every network "connecting" while it
+ * starts, wallet or not, and on a slow connection that lasts many seconds. It is over for good once the wallet answers,
+ * turns out to be gone, or takes too long: a later "connecting" is the person connecting one.
+ */
+function useReturning(
+  namespace: EvmNamespace,
+  account: { isConnected: boolean; status?: string | undefined },
+) {
+  const had = useSyncExternalStore(
+    never,
+    () => HAD_WALLET,
+    () => NONE,
+  ).includes(namespace)
+  const [over, setOver] = useState(false)
+  const settled = account.isConnected || account.status === 'disconnected'
+  useEffect(() => {
+    if (over) return
+    const timer = setTimeout(() => setOver(true), settled ? 0 : WALLET_RETURN_MS)
+    return () => clearTimeout(timer)
+  }, [settled, over])
+  return had && !over && !settled
 }
 
 /** Reads AppKit's accounts once, for the whole app; rendered only when AppKit exists. */
@@ -115,6 +205,11 @@ function AccountBridge({ children }: { children: ReactNode }) {
 
   const evm = useAppKitAccount({ namespace: 'eip155' })
   const sol = useAppKitAccount({ namespace: 'solana' })
+  const checking = useSyncExternalStore(never, no, yes)
+  const evmReturning = useReturning('eip155', evm)
+  const solReturning = useReturning('solana', sol)
+  const { walletInfo: evmInfo } = useWalletInfo('eip155')
+  const { walletInfo: solInfo } = useWalletInfo('solana')
   const { open } = useAppKit()
   const { disconnect } = useDisconnect()
 
@@ -122,26 +217,45 @@ function AccountBridge({ children }: { children: ReactNode }) {
   const { connection } = useAppKitConnection()
   const { walletProvider: solanaProvider } = useAppKitProvider<SolanaProvider>('solana')
   const solanaOwner = sol.isConnected ? sol.address : undefined
-  const sendSolanaToken = useCallback(
-    async (transfer: SolanaTokenTransfer) => {
+  const sendSolana = useCallback(
+    async (transfer: SolanaTransfer) => {
       if (!solanaProvider || !connection || !solanaOwner) throw new Error('Connect a Solana wallet first')
-      const transaction = await splTransferTransaction({ connection, owner: solanaOwner, ...transfer })
+      const transaction = await solanaTransferTransaction({ connection, owner: solanaOwner, ...transfer })
       const result: unknown = await solanaProvider.signAndSendTransaction(transaction)
       // Most wallets answer with the signature; Coinbase's wraps it in an object.
       return typeof result === 'string' ? result : (result as { signature: string }).signature
     },
     [solanaProvider, connection, solanaOwner],
   )
+  const identity = useMemo<EvmWallet['identity']>(() => {
+    const [evm, solana] = [identityOf(evmInfo), identityOf(solInfo)]
+    return { ...(evm ? { evm } : {}), ...(solana ? { solana } : {}) }
+  }, [evmInfo, solInfo])
   const value = useMemo<EvmWallet>(
     () => ({
       enabled: true,
       evmAddress: evm.isConnected ? evm.address : undefined,
       solanaAddress: sol.isConnected ? sol.address : undefined,
+      checking,
+      returning: { evm: evmReturning, solana: solReturning },
+      identity,
       connect: (namespace) => void open({ view: 'Connect', namespace }),
       disconnect: (namespace) => void disconnect({ namespace }),
-      sendSolanaToken,
+      sendSolana,
     }),
-    [evm.isConnected, evm.address, sol.isConnected, sol.address, open, disconnect, sendSolanaToken],
+    [
+      evm.isConnected,
+      evm.address,
+      sol.isConnected,
+      sol.address,
+      checking,
+      evmReturning,
+      solReturning,
+      identity,
+      open,
+      disconnect,
+      sendSolana,
+    ],
   )
   return <EvmWalletContext.Provider value={value}>{children}</EvmWalletContext.Provider>
 }

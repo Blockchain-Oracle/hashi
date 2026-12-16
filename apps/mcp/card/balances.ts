@@ -3,7 +3,7 @@
 // the card's own WalletConnect setup; the Bitcoin Cash wallet is paired on Hashi's server, which scans its coins.
 
 import { formatUnits, parseUnits } from 'viem'
-import { BCH_ASSETS, OUTSIDE_COINS } from '../../web/lib/constants/assets'
+import { BCH_ASSETS, CARD_COINS } from '../../web/lib/constants/assets'
 import { BCH_SEND_FEE_SATS } from '../../web/lib/constants/fees'
 import { formatAmount } from '../../web/lib/format'
 import { callCard } from './host'
@@ -17,7 +17,7 @@ export function decimalsOf(key: string): number {
   if (key === 'BCH') return 8
   if (key === 'PUSD' || key === 'MUSD') return BCH_ASSETS[key].decimals
   const { symbol, chain } = assetOf(key)
-  return OUTSIDE_COINS.find((s) => s.symbol === symbol && s.chain === chain)?.decimals ?? 6
+  return CARD_COINS.find((s) => s.symbol === symbol && s.chain === chain)?.decimals ?? 6
 }
 
 /**

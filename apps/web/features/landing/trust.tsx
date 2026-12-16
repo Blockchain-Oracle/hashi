@@ -27,7 +27,7 @@ function Approval({ logo, wallet, what }: { logo: ReactNode; wallet: string; wha
       {logo}
       <span className="min-w-0 flex-1">
         <span className="block font-medium text-sm">{wallet}</span>
-        <span className="block truncate text-muted-foreground text-xs">{what}</span>
+        <span className="block text-balance text-muted-foreground text-xs">{what}</span>
       </span>
       <span className="rounded-full bg-primary px-3 py-1 font-medium text-primary-foreground text-xs shadow-gloss">
         Approve

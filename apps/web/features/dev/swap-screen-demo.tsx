@@ -2,13 +2,14 @@
 
 import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
+import { Modal, ModalPopup } from '@/components/kit/modal'
 import { Button } from '@/components/ui/button'
-import { ReviewDialog } from '@/features/swap/review-dialog'
+import { Review } from '@/features/swap/review'
 import { StepButton } from '@/features/swap/swap-card'
 import { TokenPicker } from '@/features/swap/token-picker'
-import { type SwapStep, useSwap } from '@/features/swap/use-swap'
+import { type Swap, type SwapStep, useSwap } from '@/features/swap/use-swap'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
 import { toTokenAddress } from '@/lib/bch/address'
 import { PLACEHOLDER_ADDRESS } from '@/lib/engine/placeholders'
@@ -37,6 +38,7 @@ export function StepButtonDemo() {
           step={step}
           onUseMinimum={setFilled}
           onConnectOutside={() => {}}
+          onAddress={() => {}}
           onConnectBch={() => {}}
           onReview={() => {}}
         />
@@ -95,14 +97,8 @@ export function SwapScreenDemo() {
         Open /swap
         <Icon icon={ArrowUpRight01Icon} />
       </Button>
-      <ReviewDialog swap={specimen} open={review} onOpenChange={setReview} onConfirm={() => {}} confirming />
-      <ReviewDialog
-        swap={localSpecimen}
-        open={localReview}
-        onOpenChange={setLocalReview}
-        onConfirm={() => {}}
-        confirming
-      />
+      <ReviewSpecimen swap={specimen} open={review} onOpenChange={setReview} />
+      <ReviewSpecimen swap={localSpecimen} open={localReview} onOpenChange={setLocalReview} />
       <TokenPicker
         open={picker}
         onOpenChange={setPicker}
@@ -115,5 +111,25 @@ export function SwapScreenDemo() {
         prices={swap.prices}
       />
     </div>
+  )
+}
+
+/** The review on its own: it can be read here, never started. */
+function ReviewSpecimen({
+  swap,
+  open,
+  onOpenChange,
+}: {
+  swap: Swap
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const top = useRef<HTMLDivElement>(null)
+  return (
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalPopup initialFocus={top} className="sm:max-w-[27rem] sm:rounded-[1.75rem]">
+        <Review swap={swap} top={top} confirming onCancel={() => onOpenChange(false)} onConfirm={() => {}} />
+      </ModalPopup>
+    </Modal>
   )
 }

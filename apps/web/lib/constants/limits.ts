@@ -35,6 +35,9 @@ export const STATUS_TROUBLE_MS = 15 * SECOND
 /** The router closes idle sockets after a few minutes; a cheap quote on this interval keeps ours open. */
 export const ROUTER_KEEPALIVE_MS = 10 * SECOND
 
+/** After a reload, a wallet that was connected is called "reconnecting" this long; after that the screen asks again. */
+export const WALLET_RETURN_MS = 20 * SECOND
+
 /** How long Hashi waits for the Bitcoin Cash wallet to answer a signature request before cancelling it there. */
 export const WALLET_SIGN_TIMEOUT_MS = 5 * MINUTE
 

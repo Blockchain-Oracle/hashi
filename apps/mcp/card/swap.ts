@@ -287,7 +287,7 @@ export async function payFromWallet() {
       }
     } else if (s.provider === 'near') {
       asking('wallet')
-      made = { hash: await send(() => evm.transferErc20({ chainId, token, to, amount })) }
+      made = { hash: await send(() => evm.transferCoin({ chainId, token, to, amount })) }
     } else {
       const thor = s.deposit.thor
       if (!thor) throw new Error('This THORChain quote has no router. Start a new swap.')

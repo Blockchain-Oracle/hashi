@@ -1,26 +1,23 @@
 'use client'
 
 import { ArrowRight01Icon, ArrowRight02Icon } from '@hugeicons/core-free-icons'
-import { useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 import { HashiMark } from '@/components/kit/hashi-mark'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain } from '@/components/kit/logos'
 import { StatusPill } from '@/components/kit/status-pill'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CHAINS } from '@/lib/constants/chains'
-import { finishArrival } from '@/lib/engine/arrival'
-import { tradesOnArrival } from '@/lib/engine/arrival-terms'
-import { checkBridge, nextStep } from '@/lib/engine/runner'
 import { isTerminal, type SwapRecord } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
-import { displayDecimals, formatAmount } from '@/lib/format'
+import { displayDecimals, formatShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { paySide, receiveSide } from './steps'
-import { persistSwap, useSwapRecords } from './store'
+import { useSwapRecords } from './store'
+import { standing } from './swap-line'
 import { statusPill } from './tracker'
+import { ago, useRecheck } from './use-recheck'
 
 type Filter = 'all' | 'active' | 'completed' | 'problem'
 
@@ -35,57 +32,14 @@ const FILTERS: { id: Filter; label: string; test: (r: SwapRecord) => boolean }[]
   },
 ]
 
-const RECHECK_MS = 20_000
-
-function ago(at: number, now: number) {
-  const minutes = Math.round((now - at) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes} min ago`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} h ago`
-  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-
 /**
  * Every swap started in this browser. Swaps still with a bridge are re-checked live in the
  * background, so the list is current without opening each one; any row reopens its tracker.
  */
 export function ActivityList() {
   const records = useSwapRecords()
-  const queryClient = useQueryClient()
   const [filter, setFilter] = useState<Filter>('all')
-  const [now, setNow] = useState(() => Date.now())
-  const checking = useRef(false)
-
-  // Swaps the bridge is still working on, and swap contracts holding BCH to trade (no approval needed for those).
-  const waiting = useMemo(
-    () =>
-      records.data?.filter(
-        (r) => nextStep(r) === 'wait' || (nextStep(r) === 'finish' && tradesOnArrival(r)),
-      ) ?? [],
-    [records.data],
-  )
-  useEffect(() => {
-    if (!waiting.length) return
-    const tick = async () => {
-      if (checking.current) return
-      checking.current = true
-      try {
-        for (const record of waiting) {
-          const step = nextStep(record) === 'wait' ? checkBridge : finishArrival
-          const next = await step(record, () => {}).catch(() => record)
-          if (next !== record) await persistSwap(queryClient, next)
-        }
-      } finally {
-        checking.current = false
-        setNow(Date.now())
-      }
-    }
-    void tick()
-    const timer = setInterval(() => void tick(), RECHECK_MS)
-    return () => clearInterval(timer)
-  }, [waiting, queryClient])
-
+  const now = useRecheck(records.data)
   const shown = records.data?.filter(FILTERS.find((f) => f.id === filter)?.test ?? (() => true)) ?? []
 
   return (
@@ -134,9 +88,7 @@ export function ActivityList() {
           <div className="flex flex-col gap-1">
             <p className="font-medium text-lg">{filter === 'all' ? 'No swaps yet' : 'Nothing here'}</p>
             <p className="max-w-sm text-muted-foreground text-sm">
-              {filter === 'all'
-                ? 'Move USDC or USDT to PUSD, MUSD or BCH, or back. Every swap you start shows up here.'
-                : 'No swaps match this filter.'}
+              {filter === 'all' ? 'Every swap you start shows up here.' : 'No swaps match this filter.'}
             </p>
           </div>
           {filter === 'all' ? (
@@ -162,6 +114,7 @@ function Row({ record, now }: { record: SwapRecord; now: number }) {
   const pay = paySide(record)
   const receive = receiveSide(record)
   const pill = statusPill(record)
+  const stands = standing(record, now)
   const out = record.receivedAmount ?? record.quoted?.amountOut
   return (
     <Link
@@ -179,16 +132,19 @@ function Row({ record, now }: { record: SwapRecord; now: number }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-1.5 font-medium">
-          {formatAmount(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))} {pay.symbol}
+          {formatShort(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))} {pay.symbol}
           <Icon icon={ArrowRight02Icon} className="text-muted-foreground" />
           {out
-            ? `${record.receivedAmount ? '' : '≈ '}${formatAmount(BigInt(out), receive.decimals, displayDecimals(receive.symbol))} `
+            ? `${record.receivedAmount ? '' : '≈ '}${formatShort(BigInt(out), receive.decimals, displayDecimals(receive.symbol))} `
             : ''}
           {receive.symbol}
         </span>
         <span className="block truncate text-muted-foreground text-sm">
-          {CHAINS[pay.chain].name} → {CHAINS[receive.chain].name} · {PROVIDERS[record.provider].name} ·{' '}
-          {ago(record.createdAt, now)}
+          {/* The badges on the coins already name the networks; a phone has room for how it stands and when. */}
+          <span className={cn('sm:hidden', stands.tone)}>{stands.text}</span>
+          <span className="max-sm:hidden">
+            {PROVIDERS[record.provider].name} · {ago(record.createdAt, now)}
+          </span>
         </span>
       </span>
       <StatusPill tone={pill.tone} className="h-7 px-3 text-xs max-sm:hidden">

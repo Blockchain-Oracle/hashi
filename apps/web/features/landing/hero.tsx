@@ -214,7 +214,7 @@ function Sample({ data }: { data: LandingStats }): ReactNode {
   return (
     <Link
       href={href}
-      className="group flex items-center gap-2 font-mono text-muted-foreground text-xs transition-colors hover:text-foreground"
+      className="group thumb-area flex items-center gap-2 font-mono text-muted-foreground text-xs transition-colors hover:text-foreground"
     >
       <span className="size-1.5 rounded-full bg-(--success)" />
       Right now: {s.amountIn} USDC → {s.amountOut.toFixed(2)} PUSD, via {PROVIDERS[s.provider].name} +

@@ -12,13 +12,12 @@ import { inProgress, useSwapRecords } from './store'
 /** Which unfinished swap matters most: one waiting for the person's approval first, then one on its way. */
 function pick(records: SwapRecord[]): { record: SwapRecord; text: string; urgent: boolean } | undefined {
   const finish = records.find((r) => r.status === 'bch-arrived' || r.status === 'swapping')
-  if (finish)
-    return { record: finish, text: `Your BCH arrived. Finish: swap it into ${finish.bchAsset}`, urgent: true }
+  if (finish) return { record: finish, text: `BCH arrived: turn it into ${finish.bchAsset}`, urgent: true }
   // Expired quotes are already out of this list (an end state), so every quoted swap here is still usable.
   const sold = records.find((r) => r.status === 'quoted' && r.cauldronTxid)
   if (sold) return { record: sold, text: `${sold.bchAsset} sold: send the BCH on`, urgent: true }
   const deposit = records.find((r) => r.status === 'quoted')
-  if (deposit) return { record: deposit, text: 'A swap is waiting for its deposit', urgent: true }
+  if (deposit) return { record: deposit, text: 'A swap is waiting for you', urgent: true }
   const moving = records.filter((r) => r.status === 'deposit-sent' || r.status === 'bridging')
   const first = moving[0]
   if (first) {

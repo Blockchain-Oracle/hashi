@@ -11,7 +11,7 @@ import {
 } from '@/lib/constants/limits'
 import { ProviderError } from '@/lib/http'
 import { getRouter, RouterError, routerAsset } from '@/lib/providers/cauldron'
-import { BelowMinimumError, getNearQuote } from '@/lib/providers/near'
+import { BelowMinimumError, BelowUsdMinimumError, getNearQuote } from '@/lib/providers/near'
 import {
   getThorHaltedChains,
   getThorQuote,
@@ -20,10 +20,18 @@ import {
 } from '@/lib/providers/thorchain'
 import { minerFeeSats, proceedsFromSell, routerFeeSats, spendableForBuy } from './cauldron-fees'
 import { PLACEHOLDER_ADDRESS } from './placeholders'
-import type { BridgePair, CauldronLeg, ProviderId, QuoteRequest, RouteOutcome, RouteVia } from './types'
+import {
+  type BridgePair,
+  type CauldronLeg,
+  PROVIDERS,
+  type ProviderId,
+  type QuoteRequest,
+  type RouteOutcome,
+  type RouteVia,
+} from './types'
 
 /**
- * Prices one route end to end: the bridge leg (NEAR Intents or THORChain, stablecoin ⇄ BCH) chained with the
+ * Prices one route end to end: the bridge leg (NEAR Intents or THORChain, the other chain's coin ⇄ BCH) chained with the
  * Cauldron leg (BCH ⇄ PUSD/MUSD) when the Bitcoin Cash side is a token. Price only: nothing here issues a deposit
  * address or moves funds. Every fee the providers leave out (the Router's 0.1%, the miner fee) is added here.
  */
@@ -39,6 +47,15 @@ export async function quoteRoute(
       provider,
       reason: 'unsupported',
       message: `THORChain has no ${req.pair.coin.symbol} pool on ${chain}`,
+    }
+  }
+  // Paying in, THORChain needs its instructions inside the payment itself, which Hashi writes on EVM chains only.
+  if (provider === 'thorchain' && req.pair.direction === 'in' && CHAINS[req.pair.coin.chain].kind !== 'evm') {
+    return {
+      ok: false,
+      provider,
+      reason: 'unsupported',
+      message: `Not from ${CHAINS[req.pair.coin.chain].name} yet`,
     }
   }
   try {
@@ -374,6 +391,15 @@ export function classify(provider: RouteVia, error: unknown): RouteOutcome {
       minimum: error.minimum,
     }
   }
+  if (error instanceof BelowUsdMinimumError) {
+    return {
+      ok: false,
+      provider,
+      reason: 'below-minimum',
+      message: `NEAR Intents takes $${error.minimumUsd} or more on this route for now`,
+      minimumUsd: error.minimumUsd,
+    }
+  }
   if (isThorHaltError(error)) {
     return { ok: false, provider, reason: 'halted', message: 'THORChain has paused trading on this route' }
   }
@@ -394,8 +420,15 @@ export function classify(provider: RouteVia, error: unknown): RouteOutcome {
     }
   }
   if (error instanceof DOMException && error.name === 'AbortError') throw error
-  const message =
-    error instanceof ProviderError || error instanceof Error ? error.message : 'Something went wrong'
+  // No connection, or a server in trouble: its own words ("Failed to fetch", "answered 500") tell a person nothing.
+  const silent =
+    error instanceof TypeError ||
+    (error instanceof ProviderError && error.status !== undefined && error.status >= 500)
+  const message = silent
+    ? `${PROVIDERS[provider].name} is not answering`
+    : error instanceof Error
+      ? error.message
+      : 'Something went wrong'
   return { ok: false, provider, reason: 'error', message }
 }
 

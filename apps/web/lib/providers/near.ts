@@ -137,6 +137,21 @@ export async function getNearQuote(input: NearQuoteInput, signal?: AbortSignal):
   }
 }
 
+/**
+ * A network NEAR has put a floor under for now, stated in dollars: "Temporary swap limits: minimum swap amount is $100"
+ * (Tron, 2026-12-15).
+ */
+export class BelowUsdMinimumError extends ProviderError {
+  constructor(
+    provider: string,
+    message: string,
+    readonly minimumUsd: number,
+  ) {
+    super(provider, message)
+    this.name = 'BelowUsdMinimumError'
+  }
+}
+
 /** NEAR's minimum shows up as text: "Amount is too low for bridge, try at least 150000" (base units). */
 export class BelowMinimumError extends ProviderError {
   constructor(
@@ -153,6 +168,9 @@ function toMinimumError(error: unknown): unknown {
   if (error instanceof ProviderError) {
     const match = /try at least (\d+)/i.exec(error.message)
     if (match?.[1]) return new BelowMinimumError(error.provider, error.message, BigInt(match[1]))
+    const usd = /minimum swap amount is \$([\d,.]*\d)/i.exec(error.message)
+    if (usd?.[1])
+      return new BelowUsdMinimumError(error.provider, error.message, Number(usd[1].replace(/,/g, '')))
   }
   return error
 }

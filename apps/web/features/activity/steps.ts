@@ -1,3 +1,5 @@
+import type { Route } from 'next'
+import { formatUnits } from 'viem'
 import type { TimelineStep } from '@/components/kit/step-timeline'
 import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
@@ -64,6 +66,24 @@ export function receiveSide(record: SwapRecord): {
   return bchSide(record.bchAsset)
 }
 
+/** The same swap again, its coins and its amount, as a link's query. */
+export function againQuery(record: SwapRecord): string {
+  const coin = record.stable ? `${record.stable.symbol}.${record.stable.chain}` : undefined
+  const params = new URLSearchParams(
+    record.direction === 'local' || !coin
+      ? { from: record.bchFrom ?? 'BCH', to: record.bchAsset }
+      : record.direction === 'in'
+        ? { from: coin, to: record.bchAsset }
+        : { from: record.bchAsset, to: coin },
+  )
+  params.set('amount', formatUnits(BigInt(record.amountIn), paySide(record).decimals))
+  return params.toString()
+}
+
+export function againHref(record: SwapRecord): Route {
+  return `/swap?${againQuery(record)}` as Route
+}
+
 /** Seconds left on the quoted estimate, counted from the deposit; undefined before it or once done. */
 export function secondsLeft(record: SwapRecord, now: number): number | undefined {
   const sent = record.events.find((e) => e.status === 'deposit-sent')?.at
@@ -113,7 +133,7 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
     })
     steps.push({
       id: 'arrive',
-      title: `${record.bchAsset === 'BCH' ? 'BCH' : BCH_ASSETS[record.bchAsset].name} arrives in your wallet`,
+      title: `${record.bchAsset === 'BCH' ? 'BCH' : BCH_ASSETS[record.bchAsset].name} arrives`,
       ...(record.receivedAmount
         ? {
             detail: `${formatAmount(BigInt(record.receivedAmount), receive.decimals, displayDecimals(receive.symbol))} ${receive.symbol}`,
@@ -155,7 +175,7 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
         ? record.arrival.returnTxid
           ? 'BCH back in your wallet'
           : 'BCH arrives at your swap contract'
-        : 'BCH arrives in your wallet',
+        : 'BCH arrives',
       ...(record.bchSats ? { detail: `${formatAmount(BigInt(record.bchSats), 8, 8)} BCH` } : {}),
       chain: 'bch',
       state: state(reached(record, 'bch-arrived') || (!token && record.status === 'completed'), false),
@@ -329,7 +349,7 @@ export function headline(record: SwapRecord): Headline {
       // Ending on Bitcoin Cash, the last transaction may still be waiting for its block: the tracker says so below.
       return {
         title: 'Swap complete',
-        close: record.direction === 'out' ? 'All done.' : `Sent to your wallet.`,
+        close: `Your ${receiveSide(record).symbol} has arrived.`,
       }
     case 'refunded':
       return { title: 'Refunded', close: 'Your deposit went back to the refund address.' }

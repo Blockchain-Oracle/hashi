@@ -1,24 +1,33 @@
-import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideCoin } from '@/lib/constants/assets'
+import {
+  BCH_ASSETS,
+  type BchAssetId,
+  isDollarCoin,
+  OUTSIDE_COINS,
+  type OutsideCoin,
+} from '@/lib/constants/assets'
+import { CHAINS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import type { Direction, RouteVia } from '@/lib/engine/types'
 
 /**
- * The swap card's state. One side may be a stablecoin on another chain (bridged through NEAR Intents or THORChain),
+ * The swap card's state. One side may be a coin on another chain (bridged through NEAR Intents or THORChain),
  * or both sides may be on Bitcoin Cash (PUSD, MUSD, BCH, traded on Cauldron alone). A pick always stays where the
- * person put it; only a pair Hashi cannot carry (a stablecoin on both sides) changes the other side, and then the
+ * person put it; only a pair Hashi cannot carry (both sides on other chains) changes the other side, and then the
  * card says so (`notice`). Picking the asset already on the other side swaps the two.
  */
 
 export interface SwapState {
   direction: Direction
-  /** The stablecoin side of a bridged pair; remembered while the pair stays on Bitcoin Cash. */
+  /** The other chain's side of a bridged pair; remembered while the pair stays on Bitcoin Cash. */
   coin: OutsideCoin
   /** Bridged: the Bitcoin Cash side. Local: what the person receives. */
   bchAsset: BchAssetId
   /** Local: what the person pays. Otherwise remembered for the next local pair. */
   bchFrom: BchAssetId
-  /** What the person typed, in the paying asset. */
+  /** What the person typed, in the asset `exact` names. */
   amount: string
+  /** Which side they typed it on: what to pay, or what should arrive (the other side is worked out). */
+  exact: Side
   slippageBps: number
   /** A custom destination; empty means the connected wallet. */
   recipient: string
@@ -31,7 +40,7 @@ export interface SwapState {
   payBy: 'wallet' | 'send'
   /** Sending it yourself: where a refund goes, an address of the person's own on the paying chain. */
   refundTo: string
-  /** Out of Bitcoin Cash: the stablecoin lands in a connected wallet, or at an address typed in (`recipient`). */
+  /** Out of Bitcoin Cash: the coin lands in a connected wallet, or at an address typed in (`recipient`). */
   receiveBy: 'wallet' | 'address'
   /** Why the other side just changed, shown on the card until the next change. */
   notice: string | null
@@ -41,7 +50,7 @@ export type PickedAsset = { kind: 'coin'; coin: OutsideCoin } | { kind: 'bch'; i
 export type Side = 'pay' | 'receive'
 
 export type SwapAction =
-  | { type: 'amount'; value: string }
+  | { type: 'amount'; value: string; side?: Side }
   | { type: 'pick'; side: Side; asset: PickedAsset }
   | { type: 'flip'; amount: string }
   | { type: 'slippage'; bps: number }
@@ -50,6 +59,8 @@ export type SwapAction =
   | { type: 'payBy'; value: 'wallet' | 'send' }
   | { type: 'refundTo'; value: string }
   | { type: 'receiveBy'; value: 'wallet' | 'address' }
+  /** A whole swap from outside the card ("Do it again"), read as a link would be. */
+  | { type: 'load'; params: URLSearchParams }
 
 const DEFAULT_COIN = OUTSIDE_COINS[0] as OutsideCoin
 
@@ -59,6 +70,7 @@ export const INITIAL_STATE: SwapState = {
   bchAsset: 'PUSD',
   bchFrom: 'BCH',
   amount: '',
+  exact: 'pay',
   slippageBps: DEFAULT_SLIPPAGE_BPS,
   recipient: '',
   provider: null,
@@ -82,7 +94,7 @@ export function sidesOf(state: SwapState): { pay: PickedAsset; receive: PickedAs
   }
 }
 
-/** The state for a pay and receive asset (never two stablecoins: the pick resolves that first). */
+/** The state for a pay and receive asset (never two from other chains: the pick resolves that first). */
 function withSides(state: SwapState, pay: PickedAsset, receive: PickedAsset): SwapState {
   if (pay.kind === 'coin' && receive.kind === 'bch') {
     return { ...state, direction: 'in', coin: pay.coin, bchAsset: receive.id }
@@ -102,20 +114,18 @@ function sameAsset(a: PickedAsset, b: PickedAsset) {
   return false
 }
 
-/** An amount typed in one dollar asset still means the same in another; BCH does not. */
-function dollarLike(asset: PickedAsset) {
-  return asset.kind === 'coin' || asset.id !== 'BCH'
-}
-
-/** The Bitcoin Cash asset a stablecoin-only pick puts on the other side: the one last on screen. */
-function fallbackBch(state: SwapState): BchAssetId {
-  return state.bchAsset
+/** A typed amount still means the same in another dollar coin, or in the same coin on another chain. */
+function keepsMeaning(a: PickedAsset, b: PickedAsset) {
+  const [from, to] = [a, b].map((x) => (x.kind === 'coin' ? x.coin.symbol : x.id)) as [string, string]
+  return from === to || (isDollarCoin(from) && isDollarCoin(to))
 }
 
 export function swapReducer(state: SwapState, action: SwapAction): SwapState {
   switch (action.type) {
+    case 'load':
+      return { ...stateFromParams(action.params), slippageBps: state.slippageBps }
     case 'amount':
-      return { ...state, amount: cleanAmount(action.value), notice: null }
+      return { ...state, amount: cleanAmount(action.value), exact: action.side ?? 'pay', notice: null }
     case 'slippage':
       return { ...state, slippageBps: action.bps }
     case 'recipient':
@@ -134,6 +144,7 @@ export function swapReducer(state: SwapState, action: SwapAction): SwapState {
       return {
         ...withSides(state, receive, pay),
         amount: action.amount,
+        exact: 'pay',
         recipient: '',
         provider: null,
         notice: null,
@@ -155,8 +166,9 @@ export function swapReducer(state: SwapState, action: SwapAction): SwapState {
         if (side === 'pay') nextPay = asset
         else nextReceive = asset
         if (asset.kind === 'coin' && other.kind === 'coin') {
-          // Stablecoin to stablecoin is not a Hashi route: keep the pick, put Bitcoin Cash on the other side.
-          const fallback: PickedAsset = { kind: 'bch', id: fallbackBch(state) }
+          // Between two other chains is not a Hashi route: keep the pick, put back the Bitcoin Cash asset last on
+          // screen on the other side.
+          const fallback: PickedAsset = { kind: 'bch', id: state.bchAsset }
           if (side === 'pay') nextReceive = fallback
           else nextPay = fallback
           notice = `${side === 'pay' ? 'You receive' : 'You pay'} is now ${fallback.id}: one side of a Hashi swap is always on Bitcoin Cash.`
@@ -164,12 +176,19 @@ export function swapReducer(state: SwapState, action: SwapAction): SwapState {
       }
 
       const next = withSides(state, nextPay, nextReceive)
-      const payChanged = !sameAsset(nextPay, pay)
-      const keepAmount = !payChanged || (dollarLike(pay) && dollarLike(nextPay))
+      // An address belongs to the network it was given for: the same 0x… on another network can be an exchange's
+      // deposit address that never sees the money. A new direction or network asks again.
+      const sameNetwork = next.direction === state.direction && next.coin.chain === state.coin.chain
+      if (!notice && !sameNetwork && state.recipient && next.direction === 'out' && state.direction === 'out')
+        notice = `That address was for ${CHAINS[state.coin.chain].name}. Pick where it goes on ${CHAINS[next.coin.chain].name}.`
+      const keepAmount =
+        state.exact === 'pay' ? keepsMeaning(pay, nextPay) : keepsMeaning(receive, nextReceive)
       return {
         ...next,
-        amount: keepAmount ? state.amount : '',
-        recipient: next.direction === state.direction ? state.recipient : '',
+        ...(keepAmount ? {} : { amount: '', exact: 'pay' as const }),
+        recipient:
+          sameNetwork || (next.direction === 'in' && state.direction === 'in') ? state.recipient : '',
+        refundTo: next.coin.chain === state.coin.chain ? state.refundTo : '',
         provider: null,
         notice,
       }
@@ -198,25 +217,28 @@ function isBchAsset(id: string | null): id is BchAssetId {
 }
 
 /**
- * Reads `?from=USDC.base&to=PUSD&amount=25`, the reverse, or a Bitcoin Cash pair (`?from=PUSD&to=MUSD`); anything
- * unknown falls back to the default.
+ * Reads `?from=USDC.base&to=PUSD&amount=25`, the reverse, or a Bitcoin Cash pair (`?from=PUSD&to=MUSD`); `receive=25`
+ * in place of `amount` is what should arrive. Anything unknown falls back to the default.
  */
 export function stateFromParams(params: URLSearchParams): SwapState {
   const from = params.get('from')
   const to = params.get('to')
-  const amount = cleanAmount(params.get('amount') ?? '')
+  const wanted = cleanAmount(params.get('receive') ?? '')
+  const typed: Pick<SwapState, 'amount' | 'exact'> = wanted
+    ? { amount: wanted, exact: 'receive' }
+    : { amount: cleanAmount(params.get('amount') ?? ''), exact: 'pay' }
   const fromCoin = findCoin(from)
   const toCoin = findCoin(to)
   if (fromCoin && isBchAsset(to)) {
-    return { ...INITIAL_STATE, direction: 'in', coin: fromCoin, bchAsset: to, amount }
+    return { ...INITIAL_STATE, direction: 'in', coin: fromCoin, bchAsset: to, ...typed }
   }
   if (isBchAsset(from) && toCoin) {
-    return { ...INITIAL_STATE, direction: 'out', coin: toCoin, bchAsset: from, amount }
+    return { ...INITIAL_STATE, direction: 'out', coin: toCoin, bchAsset: from, ...typed }
   }
   if (isBchAsset(from) && isBchAsset(to) && from !== to) {
-    return { ...INITIAL_STATE, direction: 'local', bchFrom: from, bchAsset: to, amount }
+    return { ...INITIAL_STATE, direction: 'local', bchFrom: from, bchAsset: to, ...typed }
   }
-  return { ...INITIAL_STATE, amount }
+  return { ...INITIAL_STATE, ...typed }
 }
 
 export function paramsFromState(state: SwapState): string {
@@ -228,6 +250,6 @@ export function paramsFromState(state: SwapState): string {
         ? { from: state.bchAsset, to: coin }
         : { from: state.bchFrom, to: state.bchAsset },
   )
-  if (state.amount) params.set('amount', state.amount)
+  if (state.amount) params.set(state.exact === 'pay' ? 'amount' : 'receive', state.amount)
   return params.toString()
 }

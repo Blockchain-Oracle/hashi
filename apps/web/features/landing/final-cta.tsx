@@ -5,6 +5,10 @@ import { AssetLogo, ChainLogo } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
 import { Meteors } from '@/components/ui/meteors'
 import { EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
+import { cn } from '@/lib/utils'
+
+/** How many networks fit in a phone's row; the rest are counted. */
+const ON_PHONE = 5
 
 /** Each mark seated on a white coin, so the overlapping stack stays legible on ink. */
 const COIN =
@@ -30,11 +34,14 @@ export function FinalCta() {
         <div className="relative z-10 mx-auto flex max-w-2xl flex-col items-center gap-7">
           <div className="flex items-center">
             <span className="flex -space-x-2">
-              {EXTERNAL_CHAIN_IDS.map((id) => (
-                <span key={id} className={COIN}>
+              {EXTERNAL_CHAIN_IDS.map((id, i) => (
+                <span key={id} className={cn(COIN, i >= ON_PHONE && 'max-sm:hidden')}>
                   <ChainLogo chain={id} size={20} />
                 </span>
               ))}
+              <span className={cn(COIN, 'font-medium text-[#121111] text-[0.6875rem] sm:hidden')}>
+                +{EXTERNAL_CHAIN_IDS.length - ON_PHONE}
+              </span>
             </span>
             <Icon icon={ArrowRight01Icon} className="mx-1.5 text-foreground/50 sm:mx-2.5" />
             <span className="flex -space-x-2">

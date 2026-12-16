@@ -13,7 +13,7 @@ export function BlazeBanner() {
   return (
     <aside
       aria-label="BCH BLAZE 2026"
-      className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 bg-[#121111] px-4 py-2 text-[#fffaf5] text-xs"
+      className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 bg-[#121111] px-4 py-2 text-[#fffaf5] text-xs pointer-coarse:gap-y-3.5 pointer-coarse:py-3 [&_a]:thumb-area"
     >
       <a
         href={LINKS.bounty}

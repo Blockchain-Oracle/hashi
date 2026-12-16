@@ -11,21 +11,21 @@ import { ThemeToggle } from './theme-toggle'
  */
 export function SiteHeader() {
   return (
-    <header className="pointer-events-none sticky top-0 z-40 flex justify-center px-4 pt-4">
+    <header className="pointer-events-none sticky top-0 z-40 flex justify-center px-4 pt-4 max-[22.5rem]:px-2">
       <nav className="pointer-events-auto flex h-[3.125rem] max-w-full items-center gap-0.5 rounded-full bg-[#171717] py-2 pr-2 pl-2 text-[#fffaf5] shadow-float sm:gap-1 dark:bg-[#211f1e] dark:ring-1 dark:ring-white/10">
         {/* On a phone the mark stands alone, so the pill fits a 360 px screen with both wallets connected. */}
         {/* The mark goes home, as on the landing page; Swap sits right beside it. */}
         <Link
           href="/"
           aria-label="Hashi home"
-          className="mr-1 flex items-center gap-2 rounded-full font-semibold tracking-tight sm:mr-3 sm:pr-1"
+          className="thumb-area mr-1 flex items-center gap-2 rounded-full font-semibold tracking-tight sm:mr-3 sm:pr-1"
         >
           <HashiMark />
           <span className="hidden sm:inline">Hashi</span>
         </Link>
         <Link
           href="/swap"
-          className="rounded-full px-3 py-1.5 text-[0.9375rem] text-[#fffaf5]/70 transition-colors hover:bg-white/10 hover:text-[#fffaf5] sm:px-3.5"
+          className="thumb-area rounded-full px-3 py-1.5 text-[0.9375rem] text-[#fffaf5]/70 transition-colors hover:bg-white/10 hover:text-[#fffaf5] max-[22.5rem]:px-2.5 sm:px-3.5"
         >
           Swap
         </Link>
@@ -44,8 +44,9 @@ export function SiteHeader() {
         >
           Docs
         </a>
-        <span className="mx-1 h-5 w-px bg-white/10" aria-hidden />
-        <ThemeToggle />
+        {/* On a phone the light and dark switch is in the footer: here it would push "Connect" off the end. */}
+        <span className="mx-1 h-5 w-px shrink-0 bg-white/10 max-sm:hidden" aria-hidden />
+        <ThemeToggle className="shrink-0 max-sm:hidden" />
         <WalletsMenu />
       </nav>
     </header>

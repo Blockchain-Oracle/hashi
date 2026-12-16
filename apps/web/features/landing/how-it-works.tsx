@@ -54,23 +54,25 @@ function RouteVisual({ data }: { data: LandingStats }) {
   const s = data.sample
   const paused = data.status.thorchainPaused?.length
   return (
-    <div className="absolute top-14 left-1/2 w-[30rem] max-w-[92%] -translate-x-[46%] -rotate-[7deg] rounded-[1.75rem] bg-[#fffaf5] p-6 font-mono text-[#121111] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.8)]">
+    <div className="absolute top-14 left-1/2 w-[30rem] max-w-[92%] -translate-x-[46%] -rotate-[7deg] rounded-[1.75rem] bg-[#fffaf5] p-6 max-[24rem]:p-4 font-mono text-[#121111] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.8)]">
       <p className="text-[1.375rem] tracking-[-0.02em]">Routes</p>
       <p className="mt-1 text-[#121111]/50 text-xs">
         {s ? `${s.amountIn} USDC on Base → PUSD` : 'USDC on Base → PUSD'} · live
       </p>
       <div className="mt-5 flex flex-col gap-2.5">
-        <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-[0_1px_0_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.25)] ring-1 ring-[#ff2f00]/40">
+        <div className="flex items-center gap-3 rounded-2xl bg-white p-3 max-[22.5rem]:gap-2 shadow-[0_1px_0_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.25)] ring-1 ring-[#ff2f00]/40">
           <BrandLogo brand="near" size={30} />
-          <span className="flex-1 text-sm">{s ? PROVIDERS[s.provider].name : 'NEAR Intents'}</span>
+          <span className="flex-1 whitespace-nowrap text-sm max-[22.5rem]:text-xs">
+            {s ? PROVIDERS[s.provider].name : 'NEAR Intents'}
+          </span>
           <StatusPill
             tone="vermilion"
             icon={<Icon icon={FlashIcon} />}
-            className="h-6 px-2.5 font-sans text-[0.6875rem]"
+            className="h-6 px-2.5 font-sans text-[0.6875rem] max-[22.5rem]:gap-0 max-[22.5rem]:px-1.5"
           >
-            Best
+            <span className="max-[22.5rem]:sr-only">Best</span>
           </StatusPill>
-          <span className="w-20 text-right text-[0.9375rem]">{s ? s.amountOut.toFixed(2) : '—'}</span>
+          <span className="text-right text-[0.9375rem]">{s ? s.amountOut.toFixed(2) : '—'}</span>
         </div>
         <div className="flex items-center gap-3 rounded-2xl bg-[#f2efeb] p-3 opacity-80">
           <BrandLogo brand="thorchain" size={30} />

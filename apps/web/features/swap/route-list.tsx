@@ -12,7 +12,7 @@ import { BorderBeam } from '@/components/ui/border-beam'
 import { Skeleton } from '@/components/ui/skeleton'
 import { QUOTE_REFETCH_MS } from '@/lib/constants/limits'
 import { PROVIDERS, type Route, type RouteOutcome, type RouteVia } from '@/lib/engine/types'
-import { displayDecimals, formatAmount, formatDuration, formatUsd, minimumToShow } from '@/lib/format'
+import { displayDecimals, formatDuration, formatShort, formatUsd, minimumToShow } from '@/lib/format'
 import { LINKS } from '@/lib/links'
 import { cn } from '@/lib/utils'
 import type { Swap } from './use-swap'
@@ -35,15 +35,26 @@ export function routeLegs(route: Route): RouteVia[] {
   return route.pair.direction === 'in' ? [route.provider, 'cauldron'] : ['cauldron', route.provider]
 }
 
-/** The route's legs as words: "NEAR Intents → Cauldron", or "Cauldron · no bridge". */
-export function RouteName({ route, logos = false }: { route: Route; logos?: boolean }) {
+/**
+ * The route's legs as words: "NEAR Intents → Cauldron", or "Cauldron · no bridge". `brief` names only the carrier on a
+ * phone, where the other leg is the small logo beside it.
+ */
+export function RouteName({
+  route,
+  logos = false,
+  brief = false,
+}: {
+  route: Route
+  logos?: boolean
+  brief?: boolean
+}) {
   const legs = routeLegs(route)
   return (
     <span className="flex flex-wrap items-center gap-x-1.5">
       {legs.map((leg, i) => (
         <Fragment key={leg}>
           {i > 0 ? (
-            <span aria-hidden className="text-muted-foreground">
+            <span aria-hidden className={cn('text-muted-foreground', brief && 'max-sm:hidden')}>
               →
             </span>
           ) : null}
@@ -52,6 +63,7 @@ export function RouteName({ route, logos = false }: { route: Route; logos?: bool
             className={cn(
               'flex items-center gap-1',
               leg !== route.provider && !logos && 'text-muted-foreground',
+              leg !== route.provider && brief && 'max-sm:hidden',
             )}
           >
             {logos ? <BrandLogo brand={leg} size={16} /> : null}
@@ -64,7 +76,6 @@ export function RouteName({ route, logos = false }: { route: Route; logos?: bool
   )
 }
 
-/** Drains over the refresh interval and restarts whenever a fresh quote lands. */
 /** The bridge's minimum as one tap: the amount it shows is the amount it fills in. */
 function UseMinimum({
   amount,
@@ -86,6 +97,12 @@ function UseMinimum({
   )
 }
 
+/** The tag beside a route's name: a word, or on the smallest phones its icon alone. */
+const TAG =
+  'h-6 px-2.5 text-xs max-sm:h-5.5 max-sm:px-2 max-[22.5rem]:size-5.5 max-[22.5rem]:justify-center max-[22.5rem]:gap-0 max-[22.5rem]:p-0'
+const TAG_ICON = 'max-sm:hidden max-[22.5rem]:block'
+
+/** Drains over the refresh interval and restarts whenever a fresh quote lands. */
 function RefreshRing({ updatedAt, fetching }: { updatedAt: number; fetching: boolean }) {
   const still = useReducedMotion()
   return (
@@ -113,11 +130,6 @@ function RefreshRing({ updatedAt, fetching }: { updatedAt: number; fetching: boo
   )
 }
 
-/**
- * Every route for the pair, best return first. Each row says
- * what arrives after every fee, how long it takes, what it costs in dollars including gas on the paying chain,
- * and how many approvals it needs. Routes that cannot run say why; a too-small amount offers the minimum.
- */
 /** Sent yourself, the deposit is no approval in Hashi: only a Bitcoin Cash trade, if any, still counts. */
 function approvalLabel(signatures: number, selfSend: boolean): string {
   const count = selfSend ? signatures - 1 : signatures
@@ -126,6 +138,11 @@ function approvalLabel(signatures: number, selfSend: boolean): string {
   return count > 0 ? `You send it · ${approvals}` : 'You send it'
 }
 
+/**
+ * Every route for the pair, best first. Each row says what arrives after every fee (or what to pay, when the person
+ * typed what should arrive), how long it takes, what it costs in dollars including gas on the paying chain, and how many
+ * approvals it needs. Routes that cannot run say why; a too-small amount offers the minimum.
+ */
 export function RouteList({ swap, onUseMinimum }: { swap: Swap; onUseMinimum: (amount: string) => void }) {
   const { ranked, queries, selected, costs, receive, pay, pair, dispatch, updating } = swap
   // Only the routes that carry this pair: the two bridges, or Cauldron alone on Bitcoin Cash.
@@ -133,7 +150,9 @@ export function RouteList({ swap, onUseMinimum }: { swap: Swap; onUseMinimum: (a
   const pending = carriers.filter((p) => queries[p].isFetching && !queries[p].data)
   const updatedAt = Math.max(...carriers.map((p) => queries[p].dataUpdatedAt))
   const fetching = carriers.some((p) => queries[p].isFetching)
-  const fraction = displayDecimals(receive.symbol)
+  // Typed as what should arrive, every route lands that much: what tells them apart is the price.
+  const toPay = swap.state.exact === 'receive'
+  const shown = toPay ? pay : receive
 
   if (!swap.req) return null
 
@@ -144,7 +163,7 @@ export function RouteList({ swap, onUseMinimum }: { swap: Swap; onUseMinimum: (a
           <span className="label-mono">/ Routes</span>
           <a
             href={LINKS.routes}
-            className="text-muted-foreground text-xs underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:text-foreground"
+            className="thumb-area text-muted-foreground text-xs underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:text-foreground"
           >
             How they're ranked ↗
           </a>
@@ -175,7 +194,7 @@ export function RouteList({ swap, onUseMinimum }: { swap: Swap; onUseMinimum: (a
               >
                 <span
                   className={cn(
-                    'relative flex w-full items-center gap-3 overflow-hidden rounded-[1.25rem] px-3.5 py-3 transition-opacity',
+                    'relative flex w-full items-center gap-3 overflow-hidden rounded-[1.25rem] px-3.5 py-3 transition-opacity max-sm:px-3 max-[24rem]:gap-2.5 max-[24rem]:px-2.5',
                     updating && 'opacity-60',
                   )}
                 >
@@ -190,7 +209,7 @@ export function RouteList({ swap, onUseMinimum }: { swap: Swap; onUseMinimum: (a
                     />
                   ) : null}
                   <span className="relative shrink-0">
-                    <BrandLogo brand={route.provider} size={34} />
+                    <BrandLogo brand={route.provider} size={34} className="max-[24rem]:size-7" />
                     {route.cauldron && route.provider !== 'cauldron' ? (
                       <BrandLogo
                         brand="cauldron"
@@ -199,52 +218,64 @@ export function RouteList({ swap, onUseMinimum }: { swap: Swap; onUseMinimum: (a
                       />
                     ) : null}
                   </span>
+                  {/* Two lines, each with the whole width: the route against its amount, the facts against the coin. */}
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-medium">
-                        <RouteName route={route} />
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate font-medium max-sm:text-[0.9375rem]">
+                        <RouteName route={route} brief />
                       </span>
                       {best ? (
                         <StatusPill
                           tone="vermilion"
-                          icon={<Icon icon={FlashIcon} />}
-                          className="h-6 px-2.5 text-xs"
+                          icon={<Icon icon={FlashIcon} className={TAG_ICON} />}
+                          className={TAG}
                         >
-                          Best return
+                          <span className="max-[22.5rem]:sr-only">
+                            Best<span className="max-sm:hidden"> {toPay ? 'price' : 'return'}</span>
+                          </span>
                         </StatusPill>
                       ) : null}
                       {fastest ? (
                         <StatusPill
                           tone="ink"
-                          icon={<Icon icon={Clock01Icon} />}
-                          className="h-6 px-2.5 text-xs"
+                          icon={<Icon icon={Clock01Icon} className={TAG_ICON} />}
+                          className={TAG}
                         >
-                          Fastest
+                          <span className="max-[22.5rem]:sr-only">Fastest</span>
                         </StatusPill>
                       ) : null}
-                    </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-muted-foreground text-xs">
-                      <span className="flex items-center gap-1">
-                        <Icon icon={Clock01Icon} />
-                        {formatDuration(route.etaSeconds)}
+                      <span className="ml-auto shrink-0 pl-1 font-mono text-[1.0625rem] max-sm:text-[0.9375rem]">
+                        {formatShort(
+                          toPay ? route.amountIn : route.amountOut,
+                          shown.decimals,
+                          displayDecimals(shown.symbol),
+                        )}
                       </span>
-                      {cost ? (
-                        <span className="flex items-center gap-1">
-                          <Icon icon={GasPipeIcon} />
-                          {formatUsd(cost.totalUsd)} in fees
+                    </span>
+                    <span className="mt-1 flex items-center gap-2 text-muted-foreground text-xs">
+                      {/* One line always: on the smallest screens the last fact drops off whole, never mid-word. */}
+                      <span className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-3 overflow-hidden whitespace-nowrap max-sm:gap-x-2">
+                        <span className="flex h-4 items-center gap-1">
+                          <Icon icon={Clock01Icon} className="max-sm:hidden" />
+                          {formatDuration(route.etaSeconds)}
                         </span>
-                      ) : null}
-                      <span className="flex items-center gap-1">
-                        <Icon icon={SignatureIcon} />
-                        {approvalLabel(route.signatures, swap.selfSend && route.provider === 'near')}
+                        {cost ? (
+                          <span className="flex h-4 items-center gap-1">
+                            <Icon icon={GasPipeIcon} className="max-sm:hidden" />
+                            {formatUsd(Math.max(0, cost.totalUsd))}
+                            <span className="-ml-0.5 max-[24rem]:sr-only">fees</span>
+                          </span>
+                        ) : null}
+                        <span className="flex h-4 items-center gap-1">
+                          <Icon icon={SignatureIcon} className="max-sm:hidden" />
+                          {approvalLabel(route.signatures, swap.selfSend && route.provider === 'near')}
+                        </span>
+                      </span>
+                      <span className="shrink-0">
+                        {shown.symbol}
+                        {toPay ? <span className="max-sm:sr-only"> to pay</span> : null}
                       </span>
                     </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block font-mono text-[1.0625rem]">
-                      {formatAmount(route.amountOut, receive.decimals, fraction)}
-                    </span>
-                    <span className="block text-muted-foreground text-xs">{receive.symbol}</span>
                   </span>
                 </span>
               </button>

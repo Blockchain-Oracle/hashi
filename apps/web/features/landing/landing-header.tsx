@@ -23,7 +23,7 @@ export function LandingHeader() {
       <nav className="pointer-events-auto flex h-[3.125rem] items-center gap-1 rounded-full bg-[#171717] py-2 pr-2 pl-2 text-[#fffaf5] shadow-float dark:bg-[#211f1e] dark:ring-1 dark:ring-white/10">
         <Link
           href="/"
-          className="mr-2 flex items-center gap-2 rounded-full pr-1 font-semibold tracking-tight"
+          className="thumb-area mr-2 flex items-center gap-2 rounded-full pr-1 font-semibold tracking-tight"
         >
           <HashiMark />
           Hashi

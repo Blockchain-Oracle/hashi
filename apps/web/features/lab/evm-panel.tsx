@@ -11,7 +11,7 @@ import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { formatAmount } from '@/lib/format'
 
-const EVM_COINS = OUTSIDE_COINS.filter((s) => CHAINS[s.chain].kind === 'evm')
+const EVM_COINS = OUTSIDE_COINS.filter((s) => CHAINS[s.chain].kind === 'evm' && s.address !== null)
 
 /** The EVM and Solana side: connect through Reown AppKit and see the stablecoins the wallet holds. */
 export function EvmWalletCard() {

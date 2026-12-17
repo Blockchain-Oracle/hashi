@@ -20,8 +20,15 @@ export const metadata: Metadata = {
 /** Rendered per request from a ledger the server keeps at most a minute old. */
 export const dynamic = 'force-dynamic'
 
-function usd(value: number) {
-  return value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+/** Everything moved so far, short enough for half a phone: $842, $4,826, $482.6K. */
+function total(value: number) {
+  return value.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    ...(value < 100_000
+      ? { maximumFractionDigits: 0 }
+      : { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }),
+  })
 }
 
 /**
@@ -82,16 +89,16 @@ export default async function ExplorerPage({
         {[
           // Records that did not answer are a dash, never a zero.
           { term: 'Swaps', value: ledger.live ? String(crossings.length) : '—' },
-          { term: 'Moved', value: ledger.live ? usd(moved) : '—' },
+          { term: 'Moved', value: ledger.live ? total(moved) : '—' },
           {
             term: 'Completed',
             value: ended ? `${Math.round((done / ended) * 100)}%` : '—',
           },
           { term: 'Networks used', value: ledger.live ? String(chains.size) : '—' },
         ].map((stat) => (
-          <div key={stat.term} className="rounded-3xl bg-card p-5 shadow-card ring-1 ring-border">
+          <div key={stat.term} className="rounded-3xl bg-card p-4 shadow-card ring-1 ring-border sm:p-5">
             <dt className="label-mono">{stat.term}</dt>
-            <dd className="mt-2 font-medium font-mono text-[2rem] tracking-tight tabular-nums">
+            <dd className="mt-2 font-medium font-mono text-2xl tracking-tight tabular-nums sm:text-[2rem]">
               {stat.value}
             </dd>
           </div>
@@ -178,17 +185,17 @@ export default async function ExplorerPage({
                 </circle>
               ) : null}
             </svg>
-            <div className="flex flex-nowrap justify-center gap-2 font-mono text-xs">
+            <div className="flex flex-nowrap justify-center gap-2 whitespace-nowrap font-mono text-xs">
               <span className="inline-flex items-center gap-2 rounded-full bg-[#ff2f00] px-3 py-1.5 text-[#fffaf5]">
                 {ledger.live ? <b className="font-semibold text-sm">{into.length}</b> : null}
                 <span>
-                  IN<span className="max-sm:hidden">TO BCH</span> →
+                  IN<span className="max-lg:hidden">TO BCH</span> →
                 </span>
               </span>
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5">
                 ←{ledger.live ? <b className="font-semibold text-sm">{out.length}</b> : null}
                 <span>
-                  OUT<span className="max-sm:hidden"> OF BCH</span>
+                  OUT<span className="max-lg:hidden"> OF BCH</span>
                 </span>
               </span>
             </div>

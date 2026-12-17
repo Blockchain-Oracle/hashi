@@ -316,7 +316,7 @@ export function RouteList({ swap, onUseMinimum }: { swap: Swap; onUseMinimum: (a
                 {REASON[outcome.reason]}
               </StatusPill>
             </span>
-            <span className="block truncate text-muted-foreground text-xs">{outcome.message}</span>
+            <span className="block text-pretty text-muted-foreground text-xs">{outcome.message}</span>
           </span>
           {outcome.minimum !== undefined && outcome.reason === 'below-minimum' ? (
             <UseMinimum

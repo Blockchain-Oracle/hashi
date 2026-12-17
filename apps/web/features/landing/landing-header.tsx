@@ -3,6 +3,7 @@ import { HashiMark } from '@/components/kit/hashi-mark'
 import { ThemeToggle } from '@/components/shell/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { env } from '@/lib/env'
+import { cn } from '@/lib/utils'
 
 const LINKS = [
   { href: '/#how', label: 'How it works' },
@@ -32,7 +33,11 @@ export function LandingHeader() {
           <a
             key={link.href}
             href={link.href}
-            className="rounded-full px-3 py-1.5 text-[#fffaf5]/70 text-[0.9375rem] transition-colors hover:bg-white/10 hover:text-[#fffaf5] max-sm:hidden"
+            // Between a phone and a tablet only the links to other pages fit; the sections are a scroll away.
+            className={cn(
+              'whitespace-nowrap rounded-full px-3 py-1.5 text-[#fffaf5]/70 text-[0.9375rem] transition-colors hover:bg-white/10 hover:text-[#fffaf5] max-sm:hidden',
+              link.href.startsWith('/#') && 'max-[46rem]:hidden',
+            )}
           >
             {link.label}
           </a>

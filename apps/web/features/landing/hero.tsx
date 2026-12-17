@@ -146,19 +146,26 @@ function cards(data: LandingStats): FanCard[] {
   ]
 }
 
+/** Where a tablet's short card sits, from the middle: clear of the phone, and whole at 768 px. */
+const NEAR_PX = 268
+
 function TxCard({ card, delay }: { card: FanCard; delay: number }) {
   return (
     <div
       className={cn(
         'absolute left-1/2 flex w-[320px] animate-fan-out items-center gap-3 rounded-[1.25rem] bg-card/95 px-4 py-3.5 font-mono shadow-card ring-1 ring-border max-md:hidden',
+        // A tablet has room for the coin beside the phone, not for its price: a short card, whole, closer in.
+        'max-[70rem]:w-[11.5rem] max-[70rem]:[transform:translateX(calc(-50%+var(--near)))_rotate(var(--turn))] min-[70rem]:[transform:translateX(calc(-50%+var(--far)))_rotate(var(--turn))]',
         card.side === 'left'
-          ? '[mask-image:linear-gradient(to_left,black_72%,transparent_100%)]'
-          : '[mask-image:linear-gradient(to_right,black_72%,transparent_100%)]',
+          ? 'min-[70rem]:[mask-image:linear-gradient(to_left,black_72%,transparent_100%)]'
+          : 'min-[70rem]:[mask-image:linear-gradient(to_right,black_72%,transparent_100%)]',
       )}
       style={
         {
           top: card.top,
-          transform: `translateX(calc(-50% + ${card.x}px)) rotate(${card.rot}deg)`,
+          '--far': `${card.x}px`,
+          '--near': `${Math.sign(card.x) * NEAR_PX}px`,
+          '--turn': `${card.rot}deg`,
           animationDelay: `${delay}s`,
         } as CSSProperties
       }
@@ -168,7 +175,7 @@ function TxCard({ card, delay }: { card: FanCard; delay: number }) {
         <span className="block text-[0.9375rem] text-foreground">{card.title}</span>
         <span className="block truncate text-muted-foreground text-xs">{card.sub}</span>
       </span>
-      <span className="ml-auto shrink-0 whitespace-nowrap text-right">
+      <span className="ml-auto shrink-0 whitespace-nowrap text-right max-[70rem]:hidden">
         <span className="block text-[0.9375rem] text-foreground">{card.value}</span>
         <span className="block text-muted-foreground text-xs">{card.meta}</span>
       </span>

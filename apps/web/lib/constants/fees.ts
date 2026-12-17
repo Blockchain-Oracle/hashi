@@ -1,5 +1,5 @@
 /**
- * Network fees a person pays on top of what the providers quote. Gas per stablecoin lives on its row in ./assets.ts;
+ * Network fees a person pays on top of what the providers quote. Gas per coin lives on its row in ./assets.ts;
  * gas prices, rent and coin prices are read live.
  */
 

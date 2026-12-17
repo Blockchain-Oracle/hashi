@@ -10,7 +10,7 @@ import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatDuration } from '@/lib/format'
 
 /**
- * How a saved swap reads on screen: its steps across both chains (the tracker's spine), a headline, and whether
+ * How a saved swap reads on screen: its steps across both chains (the spine of its page and window), a headline, and whether
  * the tab can be closed. Derived from the record alone, so a reopened swap draws exactly as it was left.
  */
 
@@ -41,7 +41,7 @@ function bchSide(id: BchAssetId) {
   return { symbol: id, decimals: BCH_ASSETS[id].decimals, chain: 'bch' as ChainId }
 }
 
-/** The stablecoin side of a bridged record (a swap that stays on Bitcoin Cash has none). */
+/** The coin on the other chain of a bridged record (a swap that stays on Bitcoin Cash has none). */
 function stableSide(record: SwapRecord) {
   const coin = coinOf(record)
   return coin ? { symbol: coin.symbol, decimals: coin.decimals, chain: coin.chain as ChainId } : undefined
@@ -101,7 +101,7 @@ export function bridgeExplorerUrl(record: SwapRecord): string | undefined {
   return inbound ? thorchainUrl(inbound) : undefined
 }
 
-/** `live`: what the tracker's progress panel says right now ("block 1 of 2", "1:42 left"), for the bridge's row. */
+/** `live`: what the live progress panel says right now ("block 1 of 2", "1:42 left"), for the bridge's row. */
 export function trackerSteps(record: SwapRecord, now: number, live?: string): TimelineStep[] {
   const pay = paySide(record)
   const provider = PROVIDERS[record.provider].name
@@ -243,7 +243,7 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
       ...(timeOf(record, 'deposit-sent') ? { at: timeOf(record, 'deposit-sent') as string } : {}),
       ...(record.bchTxid ? { href: txUrl('bch', record.bchTxid) } : {}),
     })
-    // The refund time and the live wait sit in the tracker's progress panel (live-progress.tsx), not repeated here.
+    // The refund time and the live wait sit in the live progress panel (live-progress.tsx), not repeated here.
     steps.push({
       id: 'bridge',
       title: `${provider} turns it into ${coin.symbol}`,
@@ -359,7 +359,7 @@ export function headline(record: SwapRecord): Headline {
             close: `The BCH is in your wallet. Approve the swap into ${record.bchAsset} whenever you are ready.`,
           }
     case 'completed':
-      // Ending on Bitcoin Cash, the last transaction may still be waiting for its block: the tracker says so below.
+      // Ending on Bitcoin Cash, the last transaction may still be waiting for its block: the swap's page says so below.
       return {
         title: 'Swap complete',
         close: `Your ${receiveSide(record).symbol} has arrived.`,

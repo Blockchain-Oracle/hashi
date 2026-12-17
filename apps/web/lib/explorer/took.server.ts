@@ -2,7 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import { blockTime, transactionHeight } from '@/lib/bch/electrum'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
-import { REOWN_RPC_URL } from '@/lib/constants/providers'
+import { BNB_RPC_URL, REOWN_RPC_URL } from '@/lib/constants/providers'
 import { env } from '@/lib/env'
 import { fetchJson } from '@/lib/http'
 import { getTransactionTime } from '@/lib/solana/rpc'
@@ -18,8 +18,7 @@ const WAIT_MS = 1_500
 
 const rpcResult = z.object({ result: z.record(z.string(), z.unknown()).nullable().optional() })
 
-async function evmRpc(chainId: number, method: string, params: unknown[]) {
-  const url = `${REOWN_RPC_URL}?chainId=eip155:${chainId}&projectId=${env.NEXT_PUBLIC_REOWN_PROJECT_ID}`
+async function evmRpc(url: string, method: string, params: unknown[]) {
   const body = { jsonrpc: '2.0', id: 1, method, params }
   return (await fetchJson('EVM RPC', url, rpcResult, { method: 'POST', body })).result ?? undefined
 }
@@ -33,10 +32,13 @@ async function confirmedAt(chain: ChainId, txid: string): Promise<number | undef
   if (chain === 'solana') return getTransactionTime(txid)
   const network = CHAINS[chain]
   if (network.kind !== 'evm') return undefined
-  const receipt = await evmRpc(network.evmChainId, 'eth_getTransactionReceipt', [txid])
-  if (!receipt) return undefined
-  const block = await evmRpc(network.evmChainId, 'eth_getBlockByNumber', [receipt.blockNumber, false])
-  return block ? Number(block.timestamp) : undefined
+  const reown = `${REOWN_RPC_URL}?chainId=eip155:${network.evmChainId}&projectId=${env.NEXT_PUBLIC_REOWN_PROJECT_ID}`
+  for (const url of chain === 'bsc' ? [reown, BNB_RPC_URL] : [reown]) {
+    const receipt = await evmRpc(url, 'eth_getTransactionReceipt', [txid]).catch(() => undefined)
+    const block = receipt && (await evmRpc(url, 'eth_getBlockByNumber', [receipt.blockNumber, false]))
+    if (block) return Number(block.timestamp)
+  }
+  return undefined
 }
 
 /** A block's time never changes: kept for the life of the server, like the lookups still running. */

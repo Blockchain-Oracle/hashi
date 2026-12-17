@@ -35,6 +35,9 @@ export const STATUS_TROUBLE_MS = 15 * SECOND
 /** The router closes idle sockets after a few minutes; a cheap quote on this interval keeps ours open. */
 export const ROUTER_KEEPALIVE_MS = 10 * SECOND
 
+/** After a reload, a wallet that was connected is called "reconnecting" this long; after that the screen asks again. */
+export const WALLET_RETURN_MS = 20 * SECOND
+
 /** How long Hashi waits for the Bitcoin Cash wallet to answer a signature request before cancelling it there. */
 export const WALLET_SIGN_TIMEOUT_MS = 5 * MINUTE
 
@@ -77,6 +80,11 @@ export const CAULDRON_QUOTE_TTL_MS = HOUR
 
 /** Bitcoin Cash targets one block every 10 minutes. */
 export const BCH_BLOCK_SECONDS = 600
+/**
+ * What THORChain's own estimate leaves out: its nodes signing and sending the payout together, once the swap is made.
+ * Median 30 s over the swaps into Bitcoin Cash timed on 2026-12-16 (18 to 36 s).
+ */
+export const THORCHAIN_PAYOUT_SECONDS = 30
 
 /**
  * Blocks NEAR Intents waits for before it takes a Bitcoin Cash deposit. Measured on a live sale (2026-11-18): still

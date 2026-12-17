@@ -164,7 +164,8 @@ export async function payFromBchWallet(
   const record = await loadSwap(id)
   if (!record) throw new Error('No such swap')
   assertCardKey(record, key)
-  if (record.direction !== 'out') throw new Error('This swap is paid from a stablecoin wallet')
+  if (record.direction !== 'out')
+    throw new Error('This swap is paid from the other network, not from Bitcoin Cash')
   if (paidOrClosed(record)) return record
   if (asks.get(id)?.state === 'asking') return record
   asks.set(id, { state: 'asking' })

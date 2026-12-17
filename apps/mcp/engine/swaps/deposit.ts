@@ -2,7 +2,7 @@
 // wallet sent, a gasless USDC authorisation for hashi.cash's relayer, and a cancel. Plus the check that a THORChain
 // deposit really is this swap's.
 
-import { type Address, decodeEventLog, type Hash, parseAbi } from 'viem'
+import { decodeEventLog, type Hash, parseAbi, zeroAddress } from 'viem'
 import { CHAINS } from '../../../web/lib/constants/chains'
 import { quoteDeadline } from '../../../web/lib/engine/runner'
 import { advance, isTerminal } from '../../../web/lib/engine/swap'
@@ -10,7 +10,7 @@ import { submitNearDeposit } from '../../../web/lib/providers/near'
 import { chainClient } from '../rpc'
 import { siteUrl } from '../site'
 import { walletAsk } from './bch-wallet'
-import { assertCardKey, type CardRecord, findStable, logFor } from './record'
+import { assertCardKey, type CardRecord, findCoin, logFor } from './record'
 import { exclusive, loadSwap, saveSwap } from './store'
 
 const EVM_HASH = /^0x[0-9a-fA-F]{64}$/
@@ -71,8 +71,8 @@ export async function relayDeposit(
   if (record.depositTx) return record
   if (record.status !== 'quoted' || record.cancelledAt) throw new Error('This swap no longer takes a deposit')
   if (pastDeadline(record)) throw new Error('This price ran out. Start a new swap.')
-  const stable = findStable(`${record.stable.symbol}.${record.stable.chain}`)
-  const chain = CHAINS[stable.chain]
+  const coin = findCoin(`${record.stable.symbol}.${record.stable.chain}`)
+  const chain = CHAINS[coin.chain]
   const response = await fetch(siteUrl('/api/relay'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -125,13 +125,13 @@ const ROUTER_EVENTS = parseAbi([
 
 /**
  * THORChain tracks a deposit by its transaction, so the transaction must be this swap's: a router Deposit to this
- * swap's vault, of its token, at least its amount, with its memo. `pending` while it isn't in a block yet.
+ * swap's vault, of its token (the zero address for a network's own coin), at least its amount, with its memo. `pending` while it isn't in a block yet.
  */
 export async function checkThorDeposit(record: CardRecord): Promise<'ok' | 'pending' | 'mismatch'> {
-  const stable = record.stable ? findStable(`${record.stable.symbol}.${record.stable.chain}`) : undefined
-  const chain = stable ? CHAINS[stable.chain] : undefined
+  const coin = record.stable ? findCoin(`${record.stable.symbol}.${record.stable.chain}`) : undefined
+  const chain = coin ? CHAINS[coin.chain] : undefined
   const chainId = chain && 'evmChainId' in chain ? (chain.evmChainId as number) : undefined
-  if (!stable || !chainId || !record.depositTx || !record.router || !record.depositAddress) return 'mismatch'
+  if (!coin || !chainId || !record.depositTx || !record.router || !record.depositAddress) return 'mismatch'
   let receipt: Awaited<ReturnType<ReturnType<typeof chainClient>['getTransactionReceipt']>>
   try {
     receipt = await chainClient(chainId).getTransactionReceipt({ hash: record.depositTx as Hash })
@@ -147,7 +147,7 @@ export async function checkThorDeposit(record: CardRecord): Promise<'ok' | 'pend
       const { to, asset, amount, memo } = event.args
       if (
         same(to, record.depositAddress) &&
-        same(asset, stable.address as Address) &&
+        same(asset, coin.address ?? zeroAddress) &&
         amount >= BigInt(record.amountIn) &&
         memo === record.memo
       )

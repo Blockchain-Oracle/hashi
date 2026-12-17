@@ -61,7 +61,7 @@ async function stepNow(id: string): Promise<void> {
       if (chain) chains.set(id, chain)
     }
 
-    // THORChain follows the transaction itself: trust a stablecoin deposit only once it's seen to be this swap's
+    // THORChain follows the transaction itself: trust a deposit only once it's seen to be this swap's
     // (into Bitcoin Cash; out of it, the server built and sent the BCH payment itself).
     if (
       next.direction === 'in' &&

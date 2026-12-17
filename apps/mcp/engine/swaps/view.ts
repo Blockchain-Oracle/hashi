@@ -7,11 +7,11 @@ import { CHAINS } from '../../../web/lib/constants/chains'
 import { txUrl } from '../../../web/lib/constants/explorers'
 import { quoteDeadline } from '../../../web/lib/engine/runner'
 import { isTerminal } from '../../../web/lib/engine/swap'
-import { displayDecimals, formatAmount } from '../../../web/lib/format'
+import { displayDecimals, formatAmount, minimumToShow } from '../../../web/lib/format'
 import { paymentLink } from '../../../web/lib/pay-link'
 import { siteUrl } from '../site'
 import { walletAsk } from './bch-wallet'
-import { type CardRecord, findStable, isReturned } from './record'
+import { type CardRecord, findCoin, isReturned } from './record'
 import { progressOf, waitingNote } from './worker'
 
 const clockLabel = (at: number) =>
@@ -23,22 +23,22 @@ const deposited = (record: CardRecord) =>
   Boolean(record.depositTx || record.bchTxid) || PAST_DEPOSIT.includes(record.status)
 
 export function publicView(record: CardRecord) {
-  const stable = record.stable ? findStable(`${record.stable.symbol}.${record.stable.chain}`) : undefined
-  const stableId = stable ? `${stable.symbol}.${stable.chain}` : ''
+  const coin = record.stable ? findCoin(`${record.stable.symbol}.${record.stable.chain}`) : undefined
+  const coinId = coin ? `${coin.symbol}.${coin.chain}` : ''
   const asset = record.bchAsset
   const bchDecimals = asset === 'BCH' ? 8 : BCH_ASSETS[asset].decimals
   const out = record.direction === 'out'
-  // The side that is paid and the side that arrives: a stablecoin and a Bitcoin Cash asset, either way round.
+  // The side that is paid and the side that arrives: a coin elsewhere and a Bitcoin Cash asset, either way round.
   const bchSide = { symbol: asset, chain: 'bch', chainName: 'Bitcoin Cash', decimals: bchDecimals }
-  const stableSide = stable
+  const outside = coin
     ? {
-        symbol: stable.symbol,
-        chain: stable.chain,
-        chainName: CHAINS[stable.chain].name,
-        decimals: stable.decimals,
+        symbol: coin.symbol,
+        chain: coin.chain,
+        chainName: CHAINS[coin.chain].name,
+        decimals: coin.decimals,
       }
     : undefined
-  const receive = out && stableSide ? stableSide : bchSide
+  const receive = out && outside ? outside : bchSide
   const amount = (base: string | undefined, decimals: number, symbol: string) =>
     base === undefined
       ? undefined
@@ -46,7 +46,7 @@ export function publicView(record: CardRecord) {
   const quote = record.bridgeQuote as
     | { quote?: { minAmountIn?: string }; quoteRequest?: { deadline?: string }; expiry?: number }
     | undefined
-  const chain = stable ? CHAINS[stable.chain] : undefined
+  const chain = coin ? CHAINS[coin.chain] : undefined
   // send-panel.tsx: NEAR keeps a flexible quote's address open for days, but the price was set for the hour Hashi
   // asked for, so that hour is the time to send.
   const asked = Date.parse(quote?.quoteRequest?.deadline ?? '')
@@ -65,8 +65,8 @@ export function publicView(record: CardRecord) {
     returned,
     provider: record.provider,
     direction: record.direction,
-    from: out ? asset : stableId,
-    to: out ? stableId : asset,
+    from: out ? asset : coinId,
+    to: out ? coinId : asset,
     /** What arrives: its symbol, chain and decimals. */
     receive,
     payBy: record.gasless ? 'gasless' : record.selfSend ? 'send' : 'wallet',
@@ -74,18 +74,23 @@ export function publicView(record: CardRecord) {
     wallet: out ? (walletAsk(record.id) ?? null) : null,
     pay: out
       ? { ...bchSide, amountBase: record.amountIn, amount: amount(record.amountIn, bchDecimals, asset) }
-      : stable
+      : coin
         ? {
-            symbol: stable.symbol,
-            chain: stable.chain,
+            symbol: coin.symbol,
+            chain: coin.chain,
             chainName: chain?.name,
             evmChainId: chain && 'evmChainId' in chain ? chain.evmChainId : undefined,
-            token: stable.address,
-            decimals: stable.decimals,
+            token: coin.address,
+            decimals: coin.decimals,
             amountBase: record.amountIn,
-            amount: amount(record.amountIn, stable.decimals, stable.symbol),
+            amount: amount(record.amountIn, coin.decimals, coin.symbol),
             atLeast: quote?.quote?.minAmountIn
-              ? amount(quote.quote.minAmountIn, stable.decimals, stable.symbol)
+              ? amount(
+                  // Rounded up: sending exactly what is shown is never under the bridge's own least.
+                  minimumToShow(BigInt(quote.quote.minAmountIn), coin.decimals, coin.symbol).toString(),
+                  coin.decimals,
+                  coin.symbol,
+                )
               : undefined,
           }
         : undefined,
@@ -95,8 +100,8 @@ export function publicView(record: CardRecord) {
             address: record.depositAddress,
             deadline: Number.isFinite(asked) ? asked : quoteDeadline(record),
             link:
-              stable && record.provider === 'near'
-                ? paymentLink(stable, record.depositAddress, BigInt(record.amountIn))
+              coin && record.provider === 'near'
+                ? paymentLink(coin, record.depositAddress, BigInt(record.amountIn))
                 : undefined,
             thor:
               record.provider === 'thorchain' && record.router && record.memo
@@ -127,8 +132,8 @@ export function publicView(record: CardRecord) {
         ? record.bchTxid
           ? txUrl('bch', record.bchTxid)
           : undefined
-        : record.depositTx && stable
-          ? txUrl(stable.chain, record.depositTx)
+        : record.depositTx && coin
+          ? txUrl(coin.chain, record.depositTx)
           : undefined,
       bridge: bridgeExplorerUrl(record),
       // Hashi's own explorer lists every swap through NEAR Intents (its search takes the deposit address); THORChain
@@ -145,8 +150,8 @@ export function publicView(record: CardRecord) {
         returned
           ? `/swap?from=BCH&to=${asset}`
           : out
-            ? `/swap?from=${asset}&to=${stableId}`
-            : `/swap?from=${stableId}&to=${asset}`,
+            ? `/swap?from=${asset}&to=${coinId}`
+            : `/swap?from=${coinId}&to=${asset}`,
       ),
     },
     steps: trackerSteps(record, Date.now()).map((s) => ({

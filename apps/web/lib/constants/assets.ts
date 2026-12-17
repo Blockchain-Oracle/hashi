@@ -1,30 +1,68 @@
 import type { ExternalChainId } from './chains'
 
 /**
- * Every asset Hashi shows. The stablecoin rows were read live on 2026-11-16 from NEAR Intents (GET /v0/tokens) and
- * THORChain (GET /thorchain/pools); contract addresses agree between the two. A row lists a provider only if that
+ * Every asset Hashi shows. The stablecoin rows were read live on 2026-11-16 and the networks' own coins, Robinhood,
+ * Tron, TON and Bitcoin on 2026-12-15, from NEAR Intents (GET /v0/tokens) and THORChain (GET /thorchain/pools);
+ * contract addresses agree between the two, and every row was quoted both ways. A row lists a provider only if that
  * provider lists the asset; whether the provider is open right now is checked live, never assumed.
  */
 
-export type StableSymbol = 'USDC' | 'USDT'
+export type OutsideSymbol =
+  | 'USDC'
+  | 'USDT'
+  | 'USDG'
+  | 'ETH'
+  | 'BNB'
+  | 'POL'
+  | 'AVAX'
+  | 'SOL'
+  | 'TRX'
+  | 'GRAM'
+  | 'BTC'
 
-export interface StableAsset {
-  symbol: StableSymbol
+export interface OutsideCoin {
+  symbol: OutsideSymbol
   chain: ExternalChainId
-  /** ERC-20 contract or SPL mint. */
-  address: string
+  /** The token's contract or mint. Null for the network's own coin (ETH, SOL, BTC…), which has none. */
+  address: string | null
   decimals: number
   nearAssetId: string
   /** THORChain pool asset, or null when THORChain has no pool for it. */
   thorchainAsset: string | null
   /**
    * Gas for a transfer to a fresh address (a deposit address holds nothing yet, which costs more) and for an
-   * approval, measured with `eth_estimateGas` on each chain on 2026-11-16. Null on Solana, which has no gas.
+   * approval (none for a network's own coin), measured with `eth_estimateGas` on each chain. Null where a network
+   * has no gas (Solana, Bitcoin) or no wallet connection yet (Tron, TON).
    */
   gas: { transfer: bigint; approve: bigint } | null
 }
 
-export const STABLES: readonly StableAsset[] = [
+/** What each coin is called in full. */
+export const COIN_NAME: Record<OutsideSymbol, string> = {
+  USDC: 'USD Coin',
+  USDT: 'Tether USD',
+  USDG: 'Global Dollar',
+  ETH: 'Ether',
+  BNB: 'BNB',
+  POL: 'Polygon',
+  AVAX: 'Avalanche',
+  SOL: 'Solana',
+  TRX: 'Tronix',
+  GRAM: 'Gram, formerly Toncoin',
+  BTC: 'Bitcoin',
+}
+
+const DOLLAR_COINS: readonly string[] = ['USDC', 'USDT', 'USDG', 'PUSD', 'MUSD']
+
+/** Worth about a dollar each: an amount typed in one means the same in another. */
+export function isDollarCoin(symbol: string): boolean {
+  return DOLLAR_COINS.includes(symbol)
+}
+
+/** A plain send of a network's own coin: 21,000 gas everywhere, a little more where the fee covers Ethereum's too. */
+const NATIVE_GAS = { transfer: 21_500n, approve: 0n }
+
+export const OUTSIDE_COINS: readonly OutsideCoin[] = [
   {
     symbol: 'USDC',
     chain: 'base',
@@ -151,6 +189,143 @@ export const STABLES: readonly StableAsset[] = [
     decimals: 6,
     nearAssetId: 'nep141:sol-c800a4bd850783ccb82c2b2c7e84175443606352.omft.near',
     thorchainAsset: null,
+    gas: null,
+  },
+  // The networks' own coins.
+  {
+    symbol: 'ETH',
+    chain: 'base',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep141:base.omft.near',
+    thorchainAsset: 'BASE.ETH',
+    gas: NATIVE_GAS,
+  },
+  {
+    symbol: 'ETH',
+    chain: 'ethereum',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep141:eth.omft.near',
+    thorchainAsset: 'ETH.ETH',
+    gas: NATIVE_GAS,
+  },
+  {
+    symbol: 'ETH',
+    chain: 'arbitrum',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep141:arb.omft.near',
+    thorchainAsset: null,
+    gas: NATIVE_GAS,
+  },
+  {
+    symbol: 'ETH',
+    chain: 'optimism',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep245:v2_1.omni.hot.tg:10_11111111111111111111',
+    thorchainAsset: null,
+    gas: NATIVE_GAS,
+  },
+  {
+    symbol: 'SOL',
+    chain: 'solana',
+    address: null,
+    decimals: 9,
+    nearAssetId: 'nep141:sol.omft.near',
+    thorchainAsset: 'SOL.SOL',
+    gas: null,
+  },
+  {
+    symbol: 'BNB',
+    chain: 'bsc',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep141:bnb.omdep.near',
+    thorchainAsset: 'BSC.BNB',
+    gas: NATIVE_GAS,
+  },
+  {
+    symbol: 'POL',
+    chain: 'polygon',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep141:pol.omdep.near',
+    thorchainAsset: null,
+    gas: NATIVE_GAS,
+  },
+  {
+    symbol: 'AVAX',
+    chain: 'avalanche',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep141:avax.omdep.near',
+    thorchainAsset: 'AVAX.AVAX',
+    gas: NATIVE_GAS,
+  },
+  {
+    symbol: 'USDG',
+    chain: 'robinhood',
+    address: '0x5fc5360d0400a0fd4f2af552add042d716f1d168',
+    decimals: 6,
+    nearAssetId: 'nep141:hood-0x5fc5360d0400a0fd4f2af552add042d716f1d168.omft.near',
+    thorchainAsset: null,
+    gas: { transfer: 80_456n, approve: 59_121n },
+  },
+  {
+    symbol: 'ETH',
+    chain: 'robinhood',
+    address: null,
+    decimals: 18,
+    nearAssetId: 'nep141:hood.omft.near',
+    thorchainAsset: null,
+    gas: NATIVE_GAS,
+  },
+  // Tron, TON and Bitcoin: paid from an exchange or any wallet, received at an address.
+  {
+    symbol: 'USDT',
+    chain: 'tron',
+    address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+    decimals: 6,
+    nearAssetId: 'nep141:tron-d28a265909efecdcee7c5028585214ea0b96f015.omft.near',
+    thorchainAsset: 'TRON.USDT-TR7NHQJEKQXGTCI8Q8ZY4PL8OTSZGJLJ6T',
+    gas: null,
+  },
+  {
+    symbol: 'TRX',
+    chain: 'tron',
+    address: null,
+    decimals: 6,
+    nearAssetId: 'nep141:tron.omft.near',
+    thorchainAsset: 'TRON.TRX',
+    gas: null,
+  },
+  {
+    symbol: 'USDT',
+    chain: 'ton',
+    address: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs',
+    decimals: 6,
+    nearAssetId: 'nep245:v2_1.omni.hot.tg:1117_3tsdfyziyc7EJbP2aULWSKU4toBaAcN4FdTgfm5W1mC4ouR',
+    thorchainAsset: null,
+    gas: null,
+  },
+  {
+    symbol: 'GRAM',
+    chain: 'ton',
+    address: null,
+    decimals: 9,
+    nearAssetId: 'nep245:v2_1.omni.hot.tg:1117_',
+    thorchainAsset: null,
+    gas: null,
+  },
+  {
+    symbol: 'BTC',
+    chain: 'bitcoin',
+    address: null,
+    decimals: 8,
+    nearAssetId: 'nep141:btc.omft.near',
+    thorchainAsset: 'BTC.BTC',
     gas: null,
   },
 ]

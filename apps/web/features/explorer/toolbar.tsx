@@ -8,7 +8,7 @@ import { Icon } from '@/components/kit/icon'
 import { AssetLogo, ChainLogo } from '@/components/kit/logos'
 import { Panel } from '@/components/kit/panel'
 import { PopoverTrigger } from '@/components/ui/popover'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import type { Crossing } from '@/lib/explorer/crossings.server'
 import { cn } from '@/lib/utils'
@@ -180,7 +180,7 @@ export function ExplorerToolbar({
               setQ('')
               update({ q: undefined })
             }}
-            className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+            className="thumb-area grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"
           >
             <Icon icon={Cancel01Icon} size={14} />
           </button>
@@ -203,7 +203,7 @@ export function ExplorerToolbar({
               aria-selected={dir === f.key}
               onClick={() => update({ dir: f.key || undefined })}
               className={cn(
-                'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium text-sm transition-colors',
+                'thumb-area flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium text-sm transition-colors',
                 dir === f.key
                   ? 'bg-foreground text-background shadow-sm'
                   : 'text-foreground/70 hover:text-foreground',
@@ -238,7 +238,7 @@ export function ExplorerToolbar({
             id: c.id,
             name: c.id,
             n: c.n,
-            logo: <AssetLogo asset={c.id as StableSymbol | BchAssetId} size={22} />,
+            logo: <AssetLogo asset={c.id as OutsideSymbol | BchAssetId} size={22} />,
           }))}
         />
         <Picker

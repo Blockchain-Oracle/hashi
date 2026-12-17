@@ -1,5 +1,5 @@
-// Hashi's MCP server (mcp.hashi.cash). `hashi_swap` prices a swap from a stablecoin into Bitcoin Cash with Hashi's
-// own engine (apps/web/lib) and opens the Hashi card, an MCP App, in hosts that draw them (Claude, ChatGPT, VS Code,
+// Hashi's MCP server (mcp.hashi.cash). `hashi_swap` prices a swap between Bitcoin Cash and a coin on another network with
+// Hashi's own engine (apps/web/lib) and opens the Hashi card, an MCP App, in hosts that draw them (Claude, ChatGPT, VS Code,
 // Cursor, Goose…); the person approves it right there, in their own wallet, and the card tracks it. `hashi_swap_status`
 // reopens a swap by its id. Hosts without cards get the same quote and status as text, with a hashi.cash link.
 //
@@ -29,6 +29,8 @@ import { z } from 'zod'
 import {
   BCH_IDS,
   bchBalances,
+  COIN_IDS,
+  COINS_IN_WORDS,
   cancelSwap,
   checkStorage,
   depositSent,
@@ -39,7 +41,6 @@ import {
   publicView,
   quoteCard,
   relayDeposit,
-  STABLE_IDS,
   startCardSwap,
   startPairing,
   startWorker,
@@ -56,6 +57,8 @@ const DOCS_URL = (process.env.DOCS_URL ?? 'https://docs.hashi.cash').replace(/\/
 const RATE_PER_MINUTE = Number(process.env.RATE_PER_MINUTE ?? 600)
 const LAB_LOG = new URL('./lab.jsonl', import.meta.url)
 const CARD_URI = 'ui://hashi/swap-card'
+/** The most of any coin a quote is asked for; what a route can really take, the route says. */
+const MAX_AMOUNT = 10_000_000
 const ASSETS = new URL('./assets/', import.meta.url)
 const ICON = `data:image/png;base64,${(await readFile(new URL('icon-96.png', ASSETS))).toString('base64')}`
 
@@ -177,8 +180,7 @@ function buildServer(req, path, lab) {
       icons: [{ src: ICON, mimeType: 'image/png', sizes: ['96x96'] }],
     },
     {
-      instructions:
-        'Hashi swaps between stablecoins (USDC and USDT on Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain and Solana) and Bitcoin Cash (BCH, or the dollar tokens PUSD and MUSD), either way. When someone asks to swap, bridge or move dollars into Bitcoin Cash, or BCH, PUSD or MUSD out to a stablecoin, call hashi_swap. The Hashi card shows every route; the person approves the swap in their own wallet.',
+      instructions: `Hashi swaps between Bitcoin Cash (BCH, or the dollar tokens PUSD and MUSD) and coins on other networks, either way: ${COINS_IN_WORDS}. One side is always on Bitcoin Cash. When someone asks to swap, bridge, buy or sell any of these for BCH, PUSD or MUSD, call hashi_swap. The Hashi card shows every route; the person approves the swap in their own wallet.`,
     },
   )
 
@@ -188,20 +190,33 @@ function buildServer(req, path, lab) {
     {
       title: 'Swap with Bitcoin Cash',
       description:
-        'Price a swap between a stablecoin and Bitcoin Cash on every route Hashi has (NEAR Intents and THORChain, with Cauldron for PUSD and MUSD) and show the Hashi card, where the person can change the amount, the tokens, flip the direction or pick the route, and approve it in their own wallet. Into Bitcoin Cash: from a stablecoin to BCH, PUSD or MUSD. Out of it: from BCH, PUSD or MUSD to a stablecoin. Read-only: nothing moves until the person approves in their wallet.',
+        'Price a swap between Bitcoin Cash and a coin on another network, on every route Hashi has (NEAR Intents and THORChain, with Cauldron for PUSD and MUSD), and show the Hashi card, where the person can change the amount and the coins, flip the direction, pick the route and approve it in their own wallet. Exactly one side is BCH, PUSD or MUSD; the other is a coin as SYMBOL.network. Give amount (of the coin paid) or dollars, not both. Read-only: nothing moves until the person approves in their wallet.',
       inputSchema: {
         from: z
-          .enum([...STABLE_IDS, ...BCH_IDS])
+          .enum([...COIN_IDS, ...BCH_IDS])
           .describe(
-            'What the person pays with: a stablecoin as SYMBOL.chain (USDC.base, USDC.ethereum, USDT.solana, …), or BCH, PUSD or MUSD',
+            'What the person pays with: a coin as SYMBOL.network (USDC.base, ETH.ethereum, BTC.bitcoin, USDT.tron, SOL.solana, …), or BCH, PUSD or MUSD',
           ),
         to: z
-          .enum([...BCH_IDS, ...STABLE_IDS])
+          .enum([...BCH_IDS, ...COIN_IDS])
           .default('BCH')
           .describe(
-            'What the person receives: BCH, PUSD or MUSD on Bitcoin Cash, or a stablecoin as SYMBOL.chain. One side is a stablecoin, the other Bitcoin Cash',
+            'What the person receives: BCH, PUSD or MUSD on Bitcoin Cash, or a coin as SYMBOL.network. One side is on Bitcoin Cash, the other is not',
           ),
-        amount: z.number().positive().max(100_000).describe('How much of what is paid (dollars, or BCH)'),
+        amount: z
+          .number()
+          .positive()
+          .max(MAX_AMOUNT)
+          .optional()
+          .describe('How much of the coin paid: 0.05 with ETH.base is 0.05 ETH'),
+        dollars: z
+          .number()
+          .positive()
+          .max(MAX_AMOUNT)
+          .optional()
+          .describe(
+            'Instead of amount, when the person names dollars ("$100 of ETH"): worked out at the live price',
+          ),
       },
       annotations: {
         title: 'Swap with Bitcoin Cash',
@@ -211,9 +226,9 @@ function buildServer(req, path, lab) {
       },
       _meta: { ui: { resourceUri: CARD_URI } },
     },
-    async ({ from, to, amount }) => {
+    async ({ from, to, amount, dollars }) => {
       try {
-        const q = await quoteCard(from, to, String(amount))
+        const q = await quoteCard(from, to, { amount, dollars })
         return { content: [{ type: 'text', text: quoteText(q) }], structuredContent: q }
       } catch (error) {
         return { isError: true, content: [{ type: 'text', text: `No quote: ${error.message}` }] }
@@ -282,8 +297,8 @@ function buildServer(req, path, lab) {
     'swap_start',
     'Start a swap with a real quote',
     {
-      from: z.enum([...STABLE_IDS, ...BCH_IDS]),
-      to: z.enum([...BCH_IDS, ...STABLE_IDS]),
+      from: z.enum([...COIN_IDS, ...BCH_IDS]),
+      to: z.enum([...BCH_IDS, ...COIN_IDS]),
       amount: z
         .string()
         .regex(/^\d+(\.\d+)?$/)

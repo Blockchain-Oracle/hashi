@@ -23,13 +23,13 @@ import {
   BCH_ASSETS,
   type BchAssetId,
   NEAR_BCH_ASSET_ID,
-  STABLES,
+  OUTSIDE_COINS,
   THORCHAIN_BCH_ASSET,
 } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { ARRIVAL_MIN_COIN_SATS, BCH_SEND_FEE_SATS } from '@/lib/constants/fees'
 import { DEFAULT_SLIPPAGE_BPS, NEAR_DEADLINE_MS, NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
-import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferErc20 } from '@/lib/evm/actions'
+import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferCoin } from '@/lib/evm/actions'
 import { displayDecimals, formatAmount } from '@/lib/format'
 import { getRouter, offeredBelowFloor, routerAsset } from '@/lib/providers/cauldron'
 import {
@@ -37,13 +37,14 @@ import {
   getNearStatus,
   type NearQuoteResponse,
   type NearStatusResponse,
+  refundWords,
   submitNearDeposit,
 } from '@/lib/providers/near'
 import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from '@/lib/providers/thorchain'
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
 import { bridgeDeadline, quoteDeadline } from './expiry'
-import { coinKey, findPayout, payoutArrived, watchesPayout } from './payout'
+import { coinKey, findPayout, payoutArrived, payoutCoins, watchesPayout } from './payout'
 import { advance, type PendingSend, type SwapRecord } from './swap'
 import { isLocal, type Pair, PROVIDERS, type RouteVia, type SwapAddresses } from './types'
 
@@ -69,9 +70,9 @@ export interface BchSide {
   receive: WalletAddress
 }
 
-/** The Solana wallet: sends USDC/USDT and resolves to the signature (AppKit's provider, see evm-wallet.tsx). */
+/** The Solana wallet: sends a token, or SOL (`mint` null), and resolves to the signature (see evm-wallet.tsx). */
 export interface SolanaSide {
-  send: (transfer: { mint: string; to: string; amount: bigint; decimals: number }) => Promise<string>
+  send: (transfer: { mint: string | null; to: string; amount: bigint; decimals: number }) => Promise<string>
 }
 
 /** The wallets a deposit may need: the Bitcoin Cash wallet (reverse) or the Solana wallet (forward from Solana). */
@@ -116,21 +117,32 @@ export { quoteDeadline }
 const SEEN_TIMEOUT_MS = 30_000
 const BPS = 10_000n
 
-function stableOf(record: Pick<SwapRecord, 'stable'>) {
-  const stable = STABLES.find((s) => s.chain === record.stable?.chain && s.symbol === record.stable?.symbol)
-  if (!stable) throw new Error('This swap has no stablecoin side')
-  return stable
+function coinOf(record: Pick<SwapRecord, 'stable'>) {
+  const coin = OUTSIDE_COINS.find(
+    (s) => s.chain === record.stable?.chain && s.symbol === record.stable?.symbol,
+  )
+  if (!coin) throw new Error('This swap has no coin on another chain')
+  return coin
 }
 
-/** The person's address on the stablecoin's chain (bridged swaps only). */
+/** The person's address on the other chain (bridged swaps only). */
 function stableSideOf(record: Pick<SwapRecord, 'addresses'>): Address {
   const address = record.addresses.stableSide
-  if (!address) throw new Error('This swap has no address on the stablecoin chain')
+  if (!address) throw new Error('This swap has no address on the other chain')
   return address as Address
 }
 
+const TX_HASH = { bch: /^[0-9a-f]{64}$/i, evm: /^0x[0-9a-f]{64}$/i, solana: /^[1-9A-HJ-NP-Za-km-z]{80,90}$/ }
+
+/** The refund's own transaction, only when the hash reads as one of the chain the deposit was paid on. */
+function refundTxOf(record: SwapRecord, hash: string | undefined): { payoutTx?: string } {
+  const kind = record.direction === 'in' && record.stable ? CHAINS[record.stable.chain].kind : 'bch'
+  const reads = kind in TX_HASH ? TX_HASH[kind as keyof typeof TX_HASH].test(hash ?? '') : false
+  return hash && reads ? { payoutTx: hash } : {}
+}
+
 function evmChainId(record: Pick<SwapRecord, 'stable'>) {
-  const chain = CHAINS[stableOf(record).chain]
+  const chain = CHAINS[coinOf(record).chain]
   if (chain.kind !== 'evm' || !('evmChainId' in chain))
     throw new Error(`${chain.name} deposits are not wired yet`)
   return chain.evmChainId
@@ -157,9 +169,9 @@ function bchText(amount: bigint, asset: BchAssetId) {
   return `${formatAmount(amount, BCH_ASSETS[asset].decimals, displayDecimals(asset))} ${asset}`
 }
 
-function stableText(amount: bigint, record: Pick<SwapRecord, 'stable'>) {
-  const stable = stableOf(record)
-  return `${formatAmount(amount, stable.decimals, displayDecimals(stable.symbol))} ${stable.symbol}`
+function coinText(amount: bigint, record: Pick<SwapRecord, 'stable'>) {
+  const coin = coinOf(record)
+  return `${formatAmount(amount, coin.decimals, displayDecimals(coin.symbol))} ${coin.symbol}`
 }
 
 /** Builds a Cauldron trade; when the Router refuses it for falling under `min_output`, says so as a PriceMovedError. */
@@ -236,7 +248,7 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
   const base: SwapRecord = {
     ...common,
     direction: pair.direction,
-    stable: { chain: pair.stable.chain, symbol: pair.stable.symbol },
+    stable: { chain: pair.coin.chain, symbol: pair.coin.symbol },
     bchAsset: pair.bchAsset,
     ...(params.gasless ? { gasless: true } : {}),
     ...(params.selfSend ? { selfSend: true } : {}),
@@ -269,7 +281,7 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
       dry: false,
       swapType: 'FLEX_INPUT',
       originAsset: NEAR_BCH_ASSET_ID,
-      destinationAsset: pair.stable.nearAssetId,
+      destinationAsset: pair.coin.nearAssetId,
       amount: net,
       recipient: stableSide,
       refundTo: addresses.bchPlain,
@@ -283,7 +295,7 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
     const minOut = BigInt(response.quote.minAmountOut)
     if (promised !== undefined && minOut < promised) {
       throw new Error(
-        `Prices moved: NEAR Intents would now pay at least ${stableText(minOut, base)}, under the ${stableText(promised, base)} shown. Nothing was sent; review the new quote.`,
+        `Prices moved: NEAR Intents would now pay at least ${coinText(minOut, base)}, under the ${coinText(promised, base)} shown. Nothing was sent; review the new quote.`,
       )
     }
     log(
@@ -333,7 +345,7 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
       // Sent from an exchange, the amount can arrive a little short (its withdrawal fee): FLEX_INPUT swaps anything
       // from minAmountIn up, where EXACT_INPUT would refund it.
       swapType: params.selfSend ? 'FLEX_INPUT' : 'EXACT_INPUT',
-      originAsset: pair.stable.nearAssetId,
+      originAsset: pair.coin.nearAssetId,
       destinationAsset: NEAR_BCH_ASSET_ID,
       amount,
       recipient: bchRecipient,
@@ -354,12 +366,12 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
     })
   }
 
-  const thorAsset = pair.stable.thorchainAsset
-  if (!thorAsset) throw new Error('THORChain has no pool for this stablecoin')
+  const thorAsset = pair.coin.thorchainAsset
+  if (!thorAsset) throw new Error('THORChain has no pool for this coin')
   const quote = await getThorQuote({
     fromAsset: thorAsset,
     toAsset: THORCHAIN_BCH_ASSET,
-    amount: toThorUnits(amount, pair.stable.decimals),
+    amount: toThorUnits(amount, pair.coin.decimals),
     destination: bchRecipient,
     // From an EVM chain the refund address fits the memo, so a refund goes where the review says.
     refundAddress: stableSide,
@@ -380,11 +392,11 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
 }
 
 /**
- * A bridge quote for sending `sats` of BCH out to the stablecoin: NEAR's deposit address, or THORChain's vault and
- * memo. `minOut`: the least it pays, in the stablecoin's base units.
+ * A bridge quote for sending `sats` of BCH out to the other chain: NEAR's deposit address, or THORChain's vault and
+ * memo. `minOut`: the least it pays, in the receiving coin's base units.
  */
 async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
-  const stable = stableOf(record)
+  const coin = coinOf(record)
   const stableSide = stableSideOf(record)
   const slippageBps = record.slippageBps ?? DEFAULT_SLIPPAGE_BPS
   if (record.provider === 'near') {
@@ -392,7 +404,7 @@ async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
       dry: false,
       swapType: 'EXACT_INPUT',
       originAsset: NEAR_BCH_ASSET_ID,
-      destinationAsset: stable.nearAssetId,
+      destinationAsset: coin.nearAssetId,
       amount: sats,
       recipient: stableSide,
       refundTo: record.addresses.bchPlain,
@@ -411,8 +423,8 @@ async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
       patch: { depositAddress, bridgeQuote: response, bchSats: response.quote.amountIn },
     }
   }
-  const thorAsset = stable.thorchainAsset
-  if (!thorAsset) throw new Error('THORChain has no pool for this stablecoin')
+  const thorAsset = coin.thorchainAsset
+  if (!thorAsset) throw new Error('THORChain has no pool for this coin')
   // No refund address: it does not fit a Bitcoin Cash memo, so THORChain refunds to the deposit's first input,
   // which sendToBridge makes the person's own receive address.
   const quote = await getThorQuote({
@@ -430,7 +442,7 @@ async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
     `THORChain vault ${quote.inbound_address}; memo ${quote.memo}; expected ${quote.expected_amount_out}`,
   )
   return {
-    minOut: lessSlippage(fromThorUnits(BigInt(quote.expected_amount_out), stable.decimals), record),
+    minOut: lessSlippage(fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals), record),
     patch: {
       depositAddress: normalizeBchAddress(quote.inbound_address),
       memo: quote.memo,
@@ -501,16 +513,16 @@ export async function sendDeposit(
   if (record.direction === 'in') {
     const depositAddress = record.depositAddress
     if (!depositAddress) throw new Error('No deposit address on this swap')
-    const stable = stableOf(record)
-    if (CHAINS[stable.chain].kind === 'solana') {
+    const coin = coinOf(record)
+    if (CHAINS[coin.chain].kind === 'solana') {
       // Solana: NEAR Intents only, one approval in the Solana wallet.
       if (!sides.solana) throw new Error('Connect a Solana wallet first')
-      log('approve', `transfer ${amount} ${stable.symbol} to ${depositAddress} on Solana`)
+      log('approve', `transfer ${amount} ${coin.symbol} to ${depositAddress} on Solana`)
       const signature = await sides.solana.send({
-        mint: stable.address,
+        mint: coin.address,
         to: depositAddress,
         amount,
-        decimals: stable.decimals,
+        decimals: coin.decimals,
       })
       log('sent', signature)
       void submitNearDeposit(signature, depositAddress).catch(() => {})
@@ -520,17 +532,19 @@ export async function sendDeposit(
       })
     }
     const chainId = evmChainId(record)
+    /** The token's contract; null for the chain's own coin. */
+    const token = coin.address as Address | null
     if (record.provider === 'near') {
       const hash = record.gasless
-        ? await relayDeposit(record, chainId, stable.address as Address, log)
+        ? await relayDeposit(record, chainId, token as Address, log)
         : await (async () => {
             log(
               'approve',
-              `transfer ${amount} ${stable.symbol} to ${depositAddress} on ${CHAINS[stable.chain].name}`,
+              `transfer ${amount} ${coin.symbol} to ${depositAddress} on ${CHAINS[coin.chain].name}`,
             )
-            return transferErc20({
+            return transferCoin({
               chainId,
-              token: stable.address as Address,
+              token,
               to: depositAddress as Address,
               amount,
             })
@@ -544,21 +558,24 @@ export async function sendDeposit(
     }
     const quote = record.bridgeQuote as ThorQuote
     if (!record.router || !record.memo) throw new Error('THORChain quote has no router or memo')
-    log('approve', `allow THORChain's router to move ${amount} ${stable.symbol}`)
-    const approval = await approveIfNeeded({
-      chainId,
-      token: stable.address as Address,
-      owner: stableSideOf(record),
-      spender: record.router as Address,
-      amount,
-    })
-    if (approval) log('approved', approval)
+    let approval: Hash | undefined
+    if (token) {
+      log('approve', `allow THORChain's router to move ${amount} ${coin.symbol}`)
+      approval = await approveIfNeeded({
+        chainId,
+        token,
+        owner: stableSideOf(record),
+        spender: record.router as Address,
+        amount,
+      })
+      if (approval) log('approved', approval)
+    }
     log('approve', `depositWithExpiry ${amount} to vault ${depositAddress}`)
     const hash = await thorDeposit({
       chainId,
       router: record.router as Address,
       vault: depositAddress as Address,
-      token: stable.address as Address,
+      token,
       amount,
       memo: record.memo,
       expiry: BigInt(quote.expiry),
@@ -708,7 +725,7 @@ async function sellThenBridge(
   const floor = options.accept?.stage === 'bridge' ? options.accept.floor : promised
   if (floor !== undefined && priced.minOut < floor) {
     throw new PriceMovedError(
-      `Prices moved: ${provider} would now pay at least ${stableText(priced.minOut, current)}, under the ${stableText(floor, current)} you accepted. Your ${asset} was sold; the BCH is in your wallet.`,
+      `Prices moved: ${provider} would now pay at least ${coinText(priced.minOut, current)}, under the ${coinText(floor, current)} you accepted. Your ${asset} was sold; the BCH is in your wallet.`,
       'bridge',
       lessSlippage(priced.minOut, current),
     )
@@ -1015,9 +1032,7 @@ export async function checkBridge(
     if (!record.depositAddress) return record
     // Plain BCH to the person's own address: the chain is read alongside NEAR, whose status only names the payout
     // once it is in a block (lib/engine/payout.ts). The first read is the snapshot of the coins already there.
-    const coins = watchesPayout(record)
-      ? await listUnspent(record.addresses.bchPlain).catch(() => undefined)
-      : undefined
+    const coins = watchesPayout(record) ? await payoutCoins(record.addresses.bchPlain) : undefined
     const current = coins && !record.bchBefore ? { ...record, bchBefore: coins.map(coinKey) } : record
     const payoutIfLanded = (deposited?: string) => {
       const coin = coins && findPayout(current, coins, deposited)
@@ -1080,14 +1095,17 @@ export async function checkBridge(
             ...(details.amountOut && current.bchAsset === 'BCH' ? { receivedAmount: details.amountOut } : {}),
           })
         }
-        return advance(current, 'completed', 'Stablecoin delivered', {
+        return advance(current, 'completed', `${current.stable?.symbol ?? 'Coin'} delivered`, {
           ...(out ? { payoutTx: out } : {}),
           ...(details.amountOut ? { receivedAmount: details.amountOut } : {}),
         })
       }
       case 'REFUNDED':
         log('bridge', `NEAR REFUNDED: ${details.refundReason ?? 'no reason given'}`)
-        return advance(current, 'refunded', details.refundReason ?? 'Refunded by NEAR Intents')
+        return advance(current, 'refunded', refundWords(details.refundReason), {
+          ...refundTxOf(current, details.destinationChainTxHashes[0]?.hash),
+          ...(details.refundedAmount ? { refundedAmount: details.refundedAmount } : {}),
+        })
       case 'FAILED':
         log('bridge', 'NEAR FAILED')
         return advance(current, 'failed', 'NEAR Intents reported a failure')
@@ -1139,7 +1157,7 @@ export async function checkBridge(
         bchTxid: out.id.toLowerCase(),
       })
     }
-    return advance(record, 'completed', 'Stablecoin delivered', { payoutTx: out.id })
+    return advance(record, 'completed', `${record.stable?.symbol ?? 'Coin'} delivered`, { payoutTx: out.id })
   }
   if (status.stages.inbound_observed?.completed && record.status !== 'bridging') {
     return advance(record, 'bridging', 'THORChain saw the deposit')

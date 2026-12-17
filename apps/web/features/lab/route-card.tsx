@@ -43,10 +43,10 @@ export function RouteCard({
   fastest: boolean
 }) {
   const { pair } = req
-  const payDecimals = pair.direction === 'in' ? pair.stable.decimals : BCH_ASSETS[pair.bchAsset].decimals
-  const receiveDecimals = pair.direction === 'in' ? BCH_ASSETS[pair.bchAsset].decimals : pair.stable.decimals
-  const receiveSymbol = pair.direction === 'in' ? pair.bchAsset : pair.stable.symbol
-  const paySymbol = pair.direction === 'in' ? pair.stable.symbol : pair.bchAsset
+  const payDecimals = pair.direction === 'in' ? pair.coin.decimals : BCH_ASSETS[pair.bchAsset].decimals
+  const receiveDecimals = pair.direction === 'in' ? BCH_ASSETS[pair.bchAsset].decimals : pair.coin.decimals
+  const receiveSymbol = pair.direction === 'in' ? pair.bchAsset : pair.coin.symbol
+  const paySymbol = pair.direction === 'in' ? pair.coin.symbol : pair.bchAsset
   const outcome = query.data
 
   return (

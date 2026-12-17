@@ -1,10 +1,11 @@
 // Everything the card holds, and the questions every view asks of it. Views only read this; actions change it and
 // then call render().
 //
-// A swap goes one of two ways, as on hashi.cash: into Bitcoin Cash (a stablecoin pays; BCH, PUSD or MUSD lands in a
-// Bitcoin Cash wallet) or out of it (the Bitcoin Cash wallet pays; a stablecoin lands at an address on its chain).
+// A swap goes one of two ways, as on hashi.cash: into Bitcoin Cash (a coin on another network pays; BCH, PUSD or MUSD
+// lands in a Bitcoin Cash wallet) or out of it (the Bitcoin Cash wallet pays; a coin lands at an address on its network).
 
 import type { Address } from 'viem'
+import { chainKind, feeCoin, looksLikeAddress } from './assets'
 import type { CardQuote, CardRoute, SwapView } from './types'
 
 /**
@@ -28,19 +29,22 @@ export type Busy = '' | 'starting' | 'switch' | 'wallet' | 'approve' | 'deposit'
 
 /** The swap being priced: the pair, the amount, the quote and the chosen route. */
 export const state = {
-  /** What pays: a stablecoin as SYMBOL.chain, or BCH, PUSD or MUSD. */
+  /** What pays: a coin on another network as SYMBOL.chain, or BCH, PUSD or MUSD. */
   from: 'USDC.ethereum',
   /** What lands: the other kind. */
   to: 'MUSD',
   amount: '50',
+  /** Asked for in dollars ("$100 of ETH"): the first quote works out the amount, and clears this. */
+  dollars: null as number | null,
   quote: null as CardQuote | null,
   selected: null as CardRoute['provider'] | null,
   loading: true,
   updating: false,
   view: 'main' as View,
-  /** The token picker's search and chain filter. */
+  /** The coin list's search, its network, and which of its folds are open (a coin's networks, more networks). */
   pickQuery: '',
   pickChain: '',
+  pickFolds: new Set<string>(),
 }
 
 /**
@@ -98,28 +102,30 @@ export const isBchKey = (key: string) => (BCH_KEYS as readonly string[]).include
 export function assetOf(key: string) {
   if (isBchKey(key)) return { symbol: key, chain: 'bch', kind: 'bch' as const }
   const [symbol = 'USDC', chain = 'ethereum'] = key.split('.')
-  return { symbol, chain, kind: 'stable' as const }
+  return { symbol, chain, kind: 'outside' as const }
 }
 
-/** Into Bitcoin Cash (a stablecoin pays) or out of it (BCH, PUSD or MUSD pays). */
+/** Into Bitcoin Cash (a coin on another network pays) or out of it (BCH, PUSD or MUSD pays). */
 export const direction = (): 'in' | 'out' => (isBchKey(state.from) ? 'out' : 'in')
-/** The stablecoin side, whichever way the swap goes. */
-export const stableAsset = () => assetOf(direction() === 'in' ? state.from : state.to)
+/** The side on another network, whichever way the swap goes. */
+export const outsideAsset = () => assetOf(direction() === 'in' ? state.from : state.to)
 /** The Bitcoin Cash side: BCH, PUSD or MUSD. */
 export const bchKey = () => (direction() === 'in' ? state.to : state.from)
-/** Which kind of address the stablecoin side takes. */
-export const stableKind = () => (stableAsset().chain === 'solana' ? 'solana' : 'evm')
+/**
+ * The card connects EVM wallets. On Solana, Tron, TON and Bitcoin the coin is sent by hand, or lands at an address typed.
+ */
+export const connectsOutside = () => chainKind(outsideAsset().chain) === 'evm'
 
 export const selectedRoute = () =>
   state.quote?.routes.find((r) => r.provider === state.selected) ?? state.quote?.routes[0] ?? null
 
 /**
- * Into Bitcoin Cash, pay-by.tsx's two ways to pay, as the route and chain allow: Solana is sent yourself here (the card
- * connects no Solana wallet); THORChain takes a wallet. Out of it, the Bitcoin Cash wallet always pays.
+ * Into Bitcoin Cash, pay-by.tsx's two ways to pay, as the route and network allow: sent yourself where the card connects
+ * no wallet; from a wallet through THORChain. Out of it, the Bitcoin Cash wallet always pays.
  */
 export function payByNow(): 'wallet' | 'send' {
   if (direction() === 'out') return 'wallet'
-  if (stableKind() === 'solana') return 'send'
+  if (!connectsOutside()) return 'send'
   if (selectedRoute()?.provider === 'thorchain') return 'wallet'
   return flow.payBy
 }
@@ -134,13 +140,13 @@ export const gaslessOffered = () =>
 export function needsGasless(): boolean {
   if (!gaslessOffered()) return false
   const gasWei = selectedRoute()?.gasWei
-  const owner = flow.evm?.address
-  const held =
-    owner && flow.evmBalances.owner === owner
-      ? flow.evmBalances.values[`gas.${assetOf(state.from).chain}`]
-      : undefined
+  const held = evmHeld(feeCoin(assetOf(state.from).chain))
   return gasWei != null && held !== undefined && BigInt(held) < BigInt(gasWei)
 }
+
+/** What the connected EVM wallet holds of a coin, in base units, once read. */
+export const evmHeld = (key: string) =>
+  flow.evm && flow.evmBalances.owner === flow.evm.address ? flow.evmBalances.values[key] : undefined
 
 /** Pay no gas is on: switched on, or locked on by a wallet with no gas. */
 export const payNoGas = () => gaslessOffered() && (flow.gasless || needsGasless())
@@ -148,8 +154,8 @@ export const payNoGas = () => gaslessOffered() && (flow.gasless || needsGasless(
 /** Paused: swaps into PUSD or MUSD need hashi.cash's swap-contract keeper, which isn't running. */
 export const tokensPaused = () => direction() === 'in' && state.to !== 'BCH' && !state.quote?.contracts
 
-/** Out of Bitcoin Cash, where the stablecoin goes: a wallet connected here, or an address typed (always on Solana). */
-export const receiveByNow = (): 'wallet' | 'paste' => (stableKind() === 'solana' ? 'paste' : flow.payoutMode)
+/** Out of Bitcoin Cash, where the coin goes: a wallet connected here, or an address typed. */
+export const receiveByNow = (): 'wallet' | 'paste' => (connectsOutside() ? flow.payoutMode : 'paste')
 
 /** Into plain BCH, the address typed in settings, when there is one (PUSD and MUSD land in the wallet that trades). */
 export const customBch = () => (direction() === 'in' && state.to === 'BCH' ? flow.pasted.trim() : '')
@@ -166,15 +172,11 @@ export function destinationAddress() {
   return state.to === 'BCH' ? flow.dest.address : (flow.dest.token ?? flow.dest.address)
 }
 
-/** Shortest real addresses: legacy Bitcoin Cash (34), Solana (32). The server checks them properly. */
-const MIN_BCH_ADDRESS = 34
-const MIN_STABLE_ADDRESS = 32
-
-export const pastedReady = () => flow.pasted.trim().length >= MIN_BCH_ADDRESS
-export const payoutReady = () => flow.payoutPasted.trim().length >= MIN_STABLE_ADDRESS
-/** Sent yourself, where a refund goes: the address typed, else the connected wallet's (pay-by.tsx's default). */
-export const refundAddress = () => flow.refund.trim() || flow.evm?.address || ''
-export const refundReady = () => refundAddress().length >= MIN_STABLE_ADDRESS
+export const pastedReady = () => looksLikeAddress('bch', flow.pasted)
+export const payoutReady = () => looksLikeAddress(outsideAsset().chain, flow.payoutPasted)
+/** Sent yourself, where a refund goes: the address typed, else the connected wallet's where it is on that network. */
+export const refundAddress = () => flow.refund.trim() || (connectsOutside() && flow.evm?.address) || ''
+export const refundReady = () => looksLikeAddress(outsideAsset().chain, refundAddress())
 
 /** Where it lands is known: a wallet, or a typed address. */
 export function hasDestination() {

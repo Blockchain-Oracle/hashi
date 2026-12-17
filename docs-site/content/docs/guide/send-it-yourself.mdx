@@ -1,54 +1,74 @@
 ---
-title: Send from an exchange or wallet
-description: "Pay from an exchange or any wallet, or receive into one: Hashi shows where to send your USDC or USDT and watches for it. No wallet to connect on that side."
+title: Send it yourself, or to an address
+description: "Pay from an exchange or any wallet, and receive at any address. No wallet to connect on that side."
 icon: QrCode
 ---
 
-<Shot src="/shots/wide/send-it-yourself.webp" alt="Hashi's tracker for a swap paid from outside: the Base network pill and a countdown, 1.00 USDC, a payment QR that fills in the coin, network and amount, NEAR Intents' deposit address in groups of four over two rows, Copy address and copy-amount buttons, the chips Base only, Min 0.99 and Refund 0x4812…3210, and Watching for your USDC" caption="A swap waiting for its USDC: scan the QR, or copy the address and amount." />
+<Shot src="/shots/wide/send-it-yourself.webp" alt="Send your USDC: the Base network and a countdown, 50.00 USDC, a QR code, the deposit address in groups of four, Copy address and a button for the amount, the notes Base only, Min 49.5 and the refund address, and Watching for your USDC" caption="A swap waiting for its USDC. Scan the code, or copy the address and the amount. (The code in this picture opens this page.)" />
 
-Into Bitcoin Cash, the USDC or USDT can come from anywhere that sends tokens: an exchange withdrawal, a hardware wallet, a wallet with no WalletConnect. Nothing to connect on that side. A wallet that connects (a browser extension, a phone wallet) is still the quickest way: one approval.
+## Paying from an exchange or any wallet
 
-## How it works
+Into Bitcoin Cash, the coins can come from anywhere: an exchange withdrawal, a hardware wallet, a friend. On **Tron, TON and Bitcoin** this is how every swap starts, as there is no wallet to connect.
 
 <Steps>
 <Step>
-On the swap card, switch **Connect wallet** to **Send from exchange or wallet**, and paste a **refund address** on the chain you pay from: your exchange's deposit address for that coin, or a wallet (on Solana, a wallet).
+Above the big button, choose **Send it yourself**, and give a **refund address** on the network you pay from.
 </Step>
 <Step>
-**Review swap**, then **Start swap**. NEAR Intents gives this swap its own deposit address.
+**Review swap**, then **Show the address**. NEAR Intents makes a deposit address for this swap alone.
 </Step>
 <Step>
-Send the amount shown, **on the network shown**. From an exchange, paste the address and the amount into its withdrawal form. From a phone wallet, scan the QR: it carries the coin, the network and the amount.
+Send the amount shown, **on the network shown**. From an exchange, paste the address and the amount into its withdrawal form. From a phone wallet, scan the code: it carries the coin, the network and the amount.
 </Step>
 <Step>
-Hashi checks NEAR Intents every 5 seconds. Once the deposit is seen, the swap runs like any other: into BCH, or on through the swap contract into PUSD or MUSD.
+Hashi checks every 5 seconds and carries on by itself once it arrives.
 </Step>
 </Steps>
 
 <Phones>
-  <Phone src="/shots/phone/send-it-yourself-card.webp" alt="The swap card on a phone: USDC on Base to PUSD, the switch set to Send from exchange or wallet instead of Connect wallet, the NEAR Intents route marked You send it, THORChain not offered (needs a connected wallet), and the refund address on Base" caption="Send from exchange or wallet, with a refund address." />
-  <Phone src="/shots/phone/send-it-yourself-send.webp" alt="The send screen on a phone: Base and a countdown, 1.00 USDC, the payment QR, the deposit address in two rows of groups, Copy address, and the chips Base only, Min 0.99 and the refund address" caption="Then send it: paste, or scan the QR." />
+  <Phone src="/shots/phone/send-it-yourself-card.webp" alt="The swap card on a phone: 50 USDC on Base, marked Sent by you, to PUSD; NEAR Intents marked You send it; THORChain not offered, it needs a connected wallet; Send it yourself chosen, and the refund address below" caption="Send it yourself, with a refund address." />
+  <Phone src="/shots/phone/send-it-yourself-send.webp" alt="Send your USDC on a phone: Base and a countdown, 50.00 USDC, the QR code, the deposit address, Copy address, the amount to copy, and the notes Base only, Min 49.5 and the refund address" caption="Then send it: paste, or scan the code." />
 </Phones>
 
-## Before you send
+### Before you send
 
 | Check | Why |
 |---|---|
-| Only the coin and network shown | The address takes that coin on that network. The same address on another network, or another coin, does not reach the swap. |
-| At least the minimum shown | Anything from the minimum up is swapped (NEAR Intents' flexible amount), so an exchange's withdrawal fee is fine. Less than the minimum is refunded. |
-| Within the countdown | The price was set for an hour. NEAR Intents keeps the address open for 72 hours, but a deposit after the hour comes back as a refund if the price has moved past your slippage. |
-| A refund address that takes the coin | A refund goes back on the chain you paid from. On Base and the other EVM chains it is a plain token transfer, so your exchange's deposit address for that coin works, above its minimum deposit. On Solana it comes from NEAR Intents' own program, which some exchanges miss: use a wallet. |
+| Only the coin and network shown | The address takes that coin on that network. Another coin, or the same address on another network, does not reach the swap. |
+| At least the minimum shown | Anything from the minimum up is swapped, so an exchange's withdrawal fee is fine. Less than the minimum is refunded. |
+| Within the countdown | The price was set for an hour. The address stays open for 72 hours, but after the hour the coins come back if the price has moved past your slippage. |
 
-## Coming out of Bitcoin Cash
+## Receiving at an address
 
-The other way needs no wallet on the other chain either: switch **Connect wallet** to **Send to exchange or wallet** and paste the **receiving address**: a wallet, or your exchange's deposit address for that coin and network. On Base and the other EVM chains NEAR Intents pays out with a plain token transfer from an ordinary account, which an exchange credits like any withdrawal above its minimum deposit. On Solana the payout comes from NEAR Intents' own program, so a wallet address is the safe choice there. Your Bitcoin Cash wallet still approves the sale.
-
-<Callout title="Checked on chain, 21 November 2026">On Base, five NEAR Intents refunds of USDC (3.99 to 807.91 USDC) and a payout were each a plain `transfer` call on the USDC contract from one ordinary account to the address given. On Solana, three refunds and three payouts of USDC were token transfers made inside NEAR Intents' program.</Callout>
+Out of Bitcoin Cash, choose **Paste address** and give the address it goes to: a wallet, or an exchange's deposit address. On Ethereum-style networks a name such as `name.eth` works too. Going in, plain **BCH** can go to an address as well; PUSD and MUSD always land in your connected wallet, because the swap contract pays only there.
 
 <Phones>
-  <Phone src="/shots/phone/receive-to-address.webp" alt="The swap card on a phone, PUSD to USDC on Base: the switch set to Send to exchange or wallet instead of Connect wallet, the field Receiving address on Base with an address filled in, and the receive side showing to 0x4812…3210" caption="Out of Bitcoin Cash: Send to exchange or wallet, with the receiving address." />
+  <Phone src="/shots/phone/receive-to-address.webp" alt="The swap card on a phone, 20 PUSD to 19.8463 USDC on Base: Paste address chosen, and the receive side marked to 0x5aAe…eAed in amber" caption="An address you gave stays amber, so it is never mistaken for your own wallet." />
 </Phones>
+
+Give it a name and it is there next time: addresses you used stay in this browser, under **Receive to**. Hashi checks each one before it reaches the swap:
+
+| Refused | What it says |
+|---|---|
+| An address from another network | which network it belongs to, and what this side needs |
+| A typo | the address is not valid (checksums are read on every network that has them) |
+| A coin's own contract | "That is a token contract. Funds sent there are lost." |
+| The zero address | "That is the zero address." |
+
+## Exchange deposit addresses
+
+Most exchanges credit a plain transfer. Some coins reach an address through a contract, and some exchanges don't credit that. The address window tells you which kind yours is, for a payout and for a refund:
+
+| How it arrives | Coins | Use |
+|---|---|---|
+| A plain transfer | USDC, USDT and USDG on Ethereum-style networks; ETH on Arbitrum and Robinhood; TRX and USDT on Tron; BTC | a wallet, or an exchange's deposit address for that coin |
+| Paid out by a contract | everything on Solana; ETH on Base, Ethereum and Optimism; BNB, POL, AVAX | a wallet you own |
+| Needs a memo at an exchange | everything on TON | a wallet you own: a swap can't carry a memo |
+
+An exchange also skips amounts under its own minimum deposit.
+
+<Callout title="Read from the chains, 15 December 2026">Four recent NEAR Intents payouts of each coin. ETH on Base and Ethereum left NEAR as a plain transfer, but THORChain pays a network's own coin through its router, so Hashi asks for a wallet there too.</Callout>
 
 ## Where it works
 
-Every swap into Bitcoin Cash through NEAR Intents, from all eight chains: Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain and Solana. THORChain shows as **Not offered** in this mode: a token deposit there goes through its router contract, which a plain transfer cannot call. The Bitcoin Cash wallet stays connected: WizardConnect gives Hashi the address the BCH, PUSD or MUSD goes to.
+Sending it yourself goes through NEAR Intents, from all twelve networks. THORChain shows **Not offered**: it needs a connected wallet. Your Bitcoin Cash wallet is still what tells Hashi where PUSD or MUSD goes; plain BCH can go to an address, so that swap needs no wallet at all.

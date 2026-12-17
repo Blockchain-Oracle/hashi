@@ -1,5 +1,4 @@
 import {
-  CheckmarkCircle02Icon,
   Coins01Icon,
   FlashIcon,
   NotificationSquareIcon,
@@ -14,6 +13,7 @@ import { AssetLogo, BrandLogo } from '@/components/kit/logos'
 import { StatusPill } from '@/components/kit/status-pill'
 import { StepTimeline } from '@/components/kit/step-timeline'
 import { Button } from '@/components/ui/button'
+import { Crossing } from '@/features/swap/crossing'
 import { PROVIDERS } from '@/lib/engine/types'
 import type { LandingStats } from '@/lib/landing/stats'
 import { cn } from '@/lib/utils'
@@ -34,13 +34,14 @@ function Card({
   return (
     <article
       className={cn(
-        'relative flex flex-col justify-end overflow-hidden rounded-[2.25rem] bg-white/[0.035] ring-1 ring-white/[0.08] sm:min-h-[34rem]',
+        '@container relative flex flex-col overflow-hidden rounded-[2.25rem] bg-white/[0.035] ring-1 ring-white/[0.08] min-h-[34rem]',
         className,
       )}
     >
-      {/* On a phone the picture takes its own space above the words; wider, the words sit over its lower part. */}
-      <div className="relative h-[19rem] sm:absolute sm:inset-x-0 sm:top-0 sm:h-[64%]">{children}</div>
-      <div className="relative flex flex-col gap-3 p-7 sm:p-9">
+      {/* In a narrow card (a phone, or two beside each other on a tablet) the picture has its own space above the words;
+          in a wide one the words sit over its lower part. So everything inside measures the card, not the screen. */}
+      <div className="relative h-[19rem] @lg:absolute @lg:inset-x-0 @lg:top-0 @lg:h-[64%]">{children}</div>
+      <div className="relative mt-auto flex flex-col gap-3 p-7 @lg:p-9">
         <Icon icon={icon} size={28} strokeWidth={1.5} />
         <h3 className="font-medium text-[1.75rem] tracking-[-0.035em]">{title}</h3>
         <p className="max-w-md text-[1.0625rem] text-foreground/60 leading-relaxed">{body}</p>
@@ -54,23 +55,27 @@ function RouteVisual({ data }: { data: LandingStats }) {
   const s = data.sample
   const paused = data.status.thorchainPaused?.length
   return (
-    <div className="absolute top-14 left-1/2 w-[30rem] max-w-[92%] -translate-x-[46%] -rotate-[7deg] rounded-[1.75rem] bg-[#fffaf5] p-6 font-mono text-[#121111] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.8)]">
+    <div className="absolute top-14 left-1/2 w-[30rem] max-w-[92%] -translate-x-[46%] @max-lg:-translate-x-1/2 -rotate-[7deg] rounded-[1.75rem] bg-[#fffaf5] p-6 @max-[21rem]:p-4 font-mono text-[#121111] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.8)]">
       <p className="text-[1.375rem] tracking-[-0.02em]">Routes</p>
       <p className="mt-1 text-[#121111]/50 text-xs">
         {s ? `${s.amountIn} USDC on Base → PUSD` : 'USDC on Base → PUSD'} · live
       </p>
       <div className="mt-5 flex flex-col gap-2.5">
-        <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-[0_1px_0_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.25)] ring-1 ring-[#ff2f00]/40">
+        <div className="flex items-center gap-3 rounded-2xl bg-white p-3 @max-[24rem]:gap-2 @max-[19.5rem]:gap-1.5 @max-[19.5rem]:p-2.5 shadow-[0_1px_0_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.25)] ring-1 ring-[#ff2f00]/40">
           <BrandLogo brand="near" size={30} />
-          <span className="flex-1 text-sm">{s ? PROVIDERS[s.provider].name : 'NEAR Intents'}</span>
+          <span className="flex-1 whitespace-nowrap text-sm @max-[19.5rem]:text-xs">
+            {s ? PROVIDERS[s.provider].name : 'NEAR Intents'}
+          </span>
           <StatusPill
             tone="vermilion"
             icon={<Icon icon={FlashIcon} />}
-            className="h-6 px-2.5 font-sans text-[0.6875rem]"
+            className="h-6 px-2.5 font-sans text-[0.6875rem] @max-[24rem]:gap-0 @max-[24rem]:px-1.5"
           >
-            Best
+            <span className="@max-[24rem]:sr-only">Best</span>
           </StatusPill>
-          <span className="w-20 text-right text-[0.9375rem]">{s ? s.amountOut.toFixed(2) : '—'}</span>
+          <span className="text-right text-[0.9375rem] @max-[19.5rem]:text-sm">
+            {s ? s.amountOut.toFixed(2) : '—'}
+          </span>
         </div>
         <div className="flex items-center gap-3 rounded-2xl bg-[#f2efeb] p-3 opacity-80">
           <BrandLogo brand="thorchain" size={30} />
@@ -118,12 +123,12 @@ function CoinsVisual({ data }: { data: LandingStats }) {
       <div className="absolute inset-0 animate-drift">
         <Coin
           asset="MUSD"
-          className="top-[24%] left-[50%] w-36 sm:w-44"
+          className="top-[24%] left-[50%] w-36 @lg:w-44"
           style={{ transform: 'perspective(900px) rotateY(24deg) rotateX(10deg) rotate(10deg)' }}
         />
         <Coin
           asset="PUSD"
-          className="top-[10%] left-[14%] w-44 sm:w-56"
+          className="top-[10%] left-[14%] w-44 @lg:w-56"
           style={{ transform: 'perspective(900px) rotateY(-22deg) rotateX(12deg) rotate(-8deg)' }}
         />
       </div>
@@ -139,32 +144,36 @@ function CoinsVisual({ data }: { data: LandingStats }) {
   )
 }
 
-/** Hashi's tracker as lock-screen notifications: a tilted dark device with the steps and the toast. */
-function TrackerVisual() {
+/** The swap window on its way across, tilted on a dark device: the coin on the arch, the clock, and each step. */
+function TrackerVisual({ data }: { data: LandingStats }) {
+  const out = data.sample?.amountOut.toFixed(2) ?? '—'
   return (
-    <>
-      <div className="absolute top-20 left-1/2 w-[17rem] -translate-x-1/2 rotate-[-6deg] sm:w-[19rem] sm:-translate-x-[62%] rounded-[2.25rem] bg-[#0b0a0a] p-6 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9)] ring-1 ring-white/10">
-        <p className="mb-5 font-mono text-[0.625rem] text-foreground/50 uppercase tracking-[0.08em]">
-          USDC (Base) → PUSD
-        </p>
+    <div className="absolute top-5 left-1/2 w-[19rem] max-w-[92%] origin-top -translate-x-1/2 rotate-[-5deg] scale-90 rounded-[2.25rem] bg-[#1c1a19] p-5 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9)] ring-1 ring-white/10 @lg:top-8 @lg:w-[21rem] @lg:scale-100">
+      <p className="mb-3 font-medium text-lg tracking-[-0.02em]">On its way</p>
+      <div className="rounded-3xl bg-white/[0.05] p-3.5">
+        <Crossing
+          pay={{ symbol: 'USDC', chain: 'base', amount: '100' }}
+          receive={{ symbol: 'PUSD', chain: 'bch', amount: out }}
+          state="moving"
+          crossed={0.62}
+        >
+          <span className="text-center">
+            <span className="block font-medium font-mono text-xl leading-none tracking-[-0.03em]">1:12</span>
+            <span className="text-foreground/50 text-xs">left</span>
+          </span>
+        </Crossing>
+      </div>
+      <div className="mt-4">
         <StepTimeline
+          compact
           steps={[
-            { id: 'deposit', title: 'Deposit on Base', chain: 'base', state: 'done' },
-            { id: 'bridge', title: 'NEAR Intents → BCH', chain: 'bch', state: 'done' },
-            { id: 'swap', title: 'Swap into PUSD', chain: 'bch', state: 'done' },
+            { id: 'deposit', title: 'Deposit 100 USDC', chain: 'base', state: 'done' },
+            { id: 'bridge', title: 'NEAR Intents turns it into BCH', chain: 'bch', state: 'active' },
+            { id: 'swap', title: 'Cauldron turns it into PUSD', chain: 'bch', state: 'pending' },
           ]}
         />
       </div>
-      <div className="absolute top-5 right-4 flex w-[15.5rem] rotate-[3deg] sm:right-auto sm:left-1/2 sm:w-[17rem] sm:translate-x-[-4%] items-center gap-3 rounded-2xl bg-[#fffaf5] p-3.5 text-[#121111] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.8)]">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl candy-green text-white shadow-gloss">
-          <Icon icon={CheckmarkCircle02Icon} />
-        </span>
-        <span className="min-w-0">
-          <span className="block font-medium text-sm">Swap complete</span>
-          <span className="block truncate text-[#121111]/60 text-xs">PUSD arrived in your wallet</span>
-        </span>
-      </div>
-    </>
+    </div>
   )
 }
 
@@ -204,7 +213,7 @@ export function HowItWorks({ data }: { data: LandingStats }) {
           </h2>
           <div className="flex max-w-sm flex-col items-start gap-6">
             <p className="font-medium text-[1.0625rem] text-foreground/60 leading-relaxed">
-              Hashi does the routing. NEAR Intents or THORChain carries the dollars to Bitcoin Cash, and
+              Hashi does the routing. NEAR Intents or THORChain carries your coin to Bitcoin Cash, and
               Cauldron turns the BCH into PUSD or MUSD. Coming back works the same way in reverse.
             </p>
             <Button
@@ -229,7 +238,7 @@ export function HowItWorks({ data }: { data: LandingStats }) {
           <Card
             icon={Coins01Icon}
             title="Bitcoin Cash’s own dollars"
-            body="PUSD and MUSD are stablecoins native to Bitcoin Cash. Hashi lands your dollars in either, or in plain BCH, in your own wallet."
+            body="PUSD and MUSD are stablecoins native to Bitcoin Cash. Hashi lands your money in either, or in plain BCH, in your own wallet."
           >
             <CoinsVisual data={data} />
           </Card>
@@ -239,7 +248,7 @@ export function HowItWorks({ data }: { data: LandingStats }) {
             title="Both chains, to the last block"
             body="Every step with its explorer link and the time left. Close the tab when you like: the swap picks up where it stopped."
           >
-            <TrackerVisual />
+            <TrackerVisual data={data} />
           </Card>
         </div>
         <p className="mx-auto mt-6 flex max-w-6xl items-center justify-center gap-2 px-2 pb-2 text-center text-foreground/45 text-sm">

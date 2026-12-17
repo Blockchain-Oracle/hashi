@@ -1,13 +1,28 @@
 // Quotes for the card from Hashi's own engine (apps/web/lib), run on the server: the same routes, ranking, fee
 // lines, approval counts and number formats hashi.cash shows. Bundled for Node by build.mjs.
 
-import { BCH_ASSETS, type BchAssetId, STABLES, type StableAsset } from '../../web/lib/constants/assets'
+import { formatUnits } from 'viem'
+import { COIN_GROUPS, coinId } from '../../web/lib/coins'
+import {
+  BCH_ASSETS,
+  type BchAssetId,
+  isDollarCoin,
+  OUTSIDE_COINS,
+  type OutsideCoin,
+} from '../../web/lib/constants/assets'
 import { CHAINS } from '../../web/lib/constants/chains'
-import { depositGas, routeCosts } from '../../web/lib/engine/costs'
+import { costInReceiveUnits, depositGas, routeCosts } from '../../web/lib/engine/costs'
 import { quoteRoute } from '../../web/lib/engine/quote'
-import { rankRoutes } from '../../web/lib/engine/rank'
-import { PROVIDERS, type ProviderId } from '../../web/lib/engine/types'
-import { displayDecimals, formatAmount, formatDuration, formatUsd } from '../../web/lib/format'
+import { type OutsideCosts, rankRoutes } from '../../web/lib/engine/rank'
+import { PROVIDERS, type ProviderId, type RouteOutcome } from '../../web/lib/engine/types'
+import {
+  displayDecimals,
+  formatAmount,
+  formatDuration,
+  formatUsd,
+  minimumToShow,
+  plainNumber,
+} from '../../web/lib/format'
 import { gasPrice } from './rpc'
 import { contractsReady, relayerFunded, sponsorFunded, usdPrices } from './site'
 
@@ -18,8 +33,13 @@ import { contractsReady, relayerFunded, sponsorFunded, usdPrices } from './site'
 const FLOOR_MARGIN_BPS = 50n
 const reviewFloor = (minimum: bigint) => (minimum * (10_000n - FLOOR_MARGIN_BPS)) / 10_000n
 
-export const STABLE_IDS = STABLES.map((s) => `${s.symbol}.${s.chain}`)
+export const COIN_IDS = OUTSIDE_COINS.map(coinId)
+/** "USDC (Base, Ethereum, …), USDT (…)": the coins on other networks, for the model. */
+export const COINS_IN_WORDS = COIN_GROUPS.map(
+  ({ symbol, coins }) => `${symbol} (${coins.map((c) => CHAINS[c.chain].name).join(', ')})`,
+).join(', ')
 export const BCH_IDS = Object.keys(BCH_ASSETS) as BchAssetId[]
+const PRICED = ['BCH', ...new Set(OUTSIDE_COINS.map((c) => c.symbol))]
 
 export interface CardRoute {
   provider: ProviderId
@@ -46,7 +66,10 @@ export interface CardRoute {
   feeTotalGasless: string | null
   /** The paying chain's gas in dollars, which Pay no gas takes off the total. */
   networkUsd: number | null
-  /** The deposit's gas in the paying chain's coin (wei): a wallet holding less can't send it, so Pay no gas stays on. */
+  /**
+   * The deposit's gas in the paying chain's coin (wei): a wallet holding less can't send it (Pay no gas stays on where
+   * it's offered), and Max on that coin itself keeps it back.
+   */
   gasWei: string | null
 }
 
@@ -63,30 +86,38 @@ export interface CardQuote {
   from: string
   to: string
   amount: string
-  /** Into Bitcoin Cash (a stablecoin pays), or out of it (BCH, PUSD or MUSD pays). */
+  /** Into Bitcoin Cash (a coin elsewhere pays), or out of it (BCH, PUSD or MUSD pays). */
   direction: 'in' | 'out'
   pay: { symbol: string; chain: string; chainName: string; caption: string }
   receive: { symbol: string; chain: string; chainName: string; caption: string }
   routes: CardRoute[]
-  unavailable: { provider: ProviderId; name: string; reason: string; label: string; message: string }[]
+  unavailable: {
+    provider: ProviderId
+    name: string
+    reason: string
+    label: string
+    message: string
+    /** Too small for it: the least it takes, as typed into the amount. */
+    minimum?: string
+  }[]
   /** One-approval PUSD/MUSD (hashi.cash's swap-contract keeper is running): the card can start token swaps. */
   contracts: boolean
   /** Pay no gas is offered (USDC on Base through NEAR, while the relayer is funded). */
   gasless: boolean
   /** Gas on us: hashi.cash's fee wallet pays the Bitcoin Cash network fee of what the paired wallet signs. */
   bchGasPaid: boolean
-  /** Live dollar prices of BCH, USDC and USDT, so the token picker can value what the wallets hold. */
+  /** Live dollar prices of every coin Hashi moves, so the coin list can value what the wallets hold. */
   prices: Record<string, number>
   quotedAt: number
 }
 
-function findStable(id: string): StableAsset {
-  const stable = STABLES.find((s) => `${s.symbol}.${s.chain}` === id)
-  if (!stable) throw new Error(`Hashi doesn't take ${id}`)
-  return stable
+function findCoin(id: string): OutsideCoin {
+  const coin = OUTSIDE_COINS.find((s) => `${s.symbol}.${s.chain}` === id)
+  if (!coin) throw new Error(`Hashi doesn't take ${id}`)
+  return coin
 }
 
-/** One side of a swap: a stablecoin on its chain, or BCH, PUSD or MUSD on Bitcoin Cash. */
+/** One side of a swap: a coin on its network, or BCH, PUSD or MUSD on Bitcoin Cash. */
 export function sideOf(id: string) {
   if (id in BCH_ASSETS) {
     const asset = id as BchAssetId
@@ -101,15 +132,15 @@ export function sideOf(id: string) {
       caption: asset === 'BCH' ? 'on Bitcoin Cash' : `${BCH_ASSETS[asset].name} on Bitcoin Cash`,
     }
   }
-  const stable = findStable(id)
-  const chainName = CHAINS[stable.chain].name
+  const coin = findCoin(id)
+  const chainName = CHAINS[coin.chain].name
   return {
-    kind: 'stable' as const,
-    stable,
-    symbol: stable.symbol,
-    chain: stable.chain,
+    kind: 'outside' as const,
+    coin,
+    symbol: coin.symbol,
+    chain: coin.chain,
     chainName,
-    decimals: stable.decimals,
+    decimals: coin.decimals,
     caption: `on ${chainName}`,
   }
 }
@@ -135,20 +166,51 @@ function rateText(
   return `1 ${inSymbol} = ${per.toLocaleString('en-US', { maximumFractionDigits: digits })} ${outSymbol}`
 }
 
+const ONE_OF_EACH = 'Hashi swaps between Bitcoin Cash and a coin on another network: pick one of each.'
+
+/** "$100 of ETH" as ETH, at the live price: a dollar coin is a dollar, as the quick amounts on hashi.cash count it. */
+async function worthOf(dollars: number | undefined, side: { symbol: string; decimals: number }) {
+  if (dollars === undefined) throw new Error('Say how much: an amount of the coin, or dollars.')
+  if (isDollarCoin(side.symbol)) return plainNumber(dollars)
+  const price = (await usdPrices())[side.symbol]
+  if (!price)
+    throw new Error(`No live price for ${side.symbol} right now: give the amount in ${side.symbol}.`)
+  const places = Math.min(side.decimals, displayDecimals(side.symbol))
+  return plainNumber(Number((dollars / price).toFixed(places)))
+}
+
+/** An amount cut to the places its coin is shown in, never rounded up; dollars always show their cents. */
+function shown(base: bigint, side: { symbol: string; decimals: number }) {
+  if (!isDollarCoin(side.symbol)) return formatAmount(base, side.decimals, displayDecimals(side.symbol))
+  const [whole, cents = ''] = formatAmount(base, side.decimals, 2).split('.')
+  return `${whole}.${cents.padEnd(2, '0')}`
+}
+
+/** THORChain takes a deposit only through a wallet's own call, which a coin sent by hand can't make. */
+const SENT_BY_HAND: RouteOutcome = {
+  ok: false,
+  provider: 'thorchain',
+  reason: 'unsupported',
+  message: 'Needs a connected wallet',
+}
+
 /**
- * Every route for one swap, priced by Hashi's engine: into Bitcoin Cash (a stablecoin pays) or out of it (BCH, PUSD or
- * MUSD pays a stablecoin, as hashi.cash's flip does).
+ * Every route for one swap, priced by Hashi's engine: into Bitcoin Cash (a coin elsewhere pays) or out of it (BCH, PUSD
+ * or MUSD pays, as hashi.cash's flip does). `asked` is how much of what is paid, or that many dollars' worth of it.
  */
-export async function quoteCard(from: string, to: string, amount: string): Promise<CardQuote> {
+export async function quoteCard(
+  from: string,
+  to: string,
+  asked: { amount?: number | undefined; dollars?: number | undefined },
+): Promise<CardQuote> {
   const pay = sideOf(from)
   const receive = sideOf(to)
-  if (pay.kind === receive.kind)
-    throw new Error('Hashi swaps between a stablecoin and Bitcoin Cash: pick one of each.')
-  const direction: 'in' | 'out' = pay.kind === 'stable' ? 'in' : 'out'
-  const stable = pay.kind === 'stable' ? pay.stable : receive.kind === 'stable' ? receive.stable : undefined
+  const amount = asked.amount === undefined ? await worthOf(asked.dollars, pay) : plainNumber(asked.amount)
+  const direction: 'in' | 'out' = pay.kind === 'outside' ? 'in' : 'out'
+  const coin = pay.kind === 'outside' ? pay.coin : receive.kind === 'outside' ? receive.coin : undefined
   const bchAsset = pay.kind === 'bch' ? pay.asset : receive.kind === 'bch' ? receive.asset : undefined
-  if (!stable || !bchAsset) throw new Error('Hashi swaps between a stablecoin and Bitcoin Cash')
-  const chain = CHAINS[stable.chain]
+  if (!coin || !bchAsset) throw new Error(ONE_OF_EACH)
+  const chain = CHAINS[coin.chain]
   // Approvals are counted as hashi.cash counts them: into PUSD or MUSD, one with a swap contract (keeper running).
   const tokenIn = direction === 'in' && bchAsset !== 'BCH'
   const [contracts, funded, bchGasPaid] = await Promise.all([
@@ -158,7 +220,7 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
     direction === 'out' ? sponsorFunded() : false,
   ])
   const req = {
-    pair: { direction, stable, bchAsset },
+    pair: { direction, coin, bchAsset },
     amount: toBase(amount, pay.decimals),
     slippageBps: 100,
     swapContract: contracts,
@@ -167,40 +229,41 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
   const evmChainId =
     direction === 'in' && 'evmChainId' in chain ? (chain.evmChainId as number | undefined) : undefined
   const [outcomes, usd, gas] = await Promise.all([
-    Promise.all((['near', 'thorchain'] as const).map((p) => quoteRoute(p, req))),
+    Promise.all([
+      quoteRoute('near', req),
+      // The card connects EVM wallets; from any other network the coin is sent by hand.
+      direction === 'in' && chain.kind !== 'evm' ? SENT_BY_HAND : quoteRoute('thorchain', req),
+    ]),
     usdPrices(),
     evmChainId ? gasPrice(evmChainId) : Promise.resolve(undefined),
   ])
-  const ranked = rankRoutes(outcomes)
   const nativeUsd = usd[chain.nativeSymbol]
-  /** Dollars always show their cents (48.90 MUSD, 48.90 USDC, as the swap screen does); BCH keeps up to 8 places. */
-  const out = (base: bigint) =>
-    receive.symbol === 'BCH'
-      ? formatAmount(base, receive.decimals, displayDecimals('BCH'))
-      : (Number(base) / 10 ** receive.decimals).toLocaleString('en-US', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })
-
-  /** The least, rounded down: never shows more than the floor the server holds the swap to. */
-  const least = (base: bigint) =>
-    receive.symbol === 'BCH' || receive.decimals <= 2
-      ? out(base)
-      : out((base / 10n ** BigInt(receive.decimals - 2)) * 10n ** BigInt(receive.decimals - 2))
-
+  const gasUnits = (provider: ProviderId) => (direction === 'in' ? depositGas(provider, coin) : undefined)
+  /** The deposit's gas in dollars, which the person pays on top of the quote. */
+  const gasUsd = (provider: ProviderId) => {
+    const units = gasUnits(provider)
+    return units !== undefined && gas !== undefined && nativeUsd !== undefined
+      ? (Number(units * gas) / 1e18) * nativeUsd
+      : undefined
+  }
+  // As hashi.cash ranks them: gas counts against a route, so the best return is what the person really keeps.
+  const onTop: OutsideCosts = {}
+  for (const outcome of outcomes) {
+    if (!outcome.ok) continue
+    const fee = gasUsd(outcome.route.provider as ProviderId)
+    const units = fee === undefined ? undefined : costInReceiveUnits(outcome.route, usd, fee)
+    if (units !== undefined) onTop[outcome.route.provider] = units
+  }
+  const ranked = rankRoutes(outcomes, onTop)
   const routes = ranked.routes.map((route): CardRoute => {
     const provider = route.provider as ProviderId
-    const gasUnits = direction === 'in' ? depositGas(provider, stable) : undefined
-    const depositUsd =
-      gasUnits !== undefined && gas !== undefined && nativeUsd !== undefined
-        ? (Number(gasUnits * gas) / 1e18) * nativeUsd
-        : undefined
-    const costs = routeCosts(route, usd, depositUsd, { bchFeePaid: bchGasPaid })
+    const units = gasUnits(provider)
+    const costs = routeCosts(route, usd, gasUsd(provider), { bchFeePaid: bchGasPaid })
     return {
       provider,
       name: PROVIDERS[provider].name,
       via: route.cauldron ? PROVIDERS.cauldron.name : null,
-      amountOut: out(route.amountOut),
+      amountOut: shown(route.amountOut, receive),
       unit: receive.symbol,
       eta: formatDuration(route.etaSeconds),
       fees: costs ? `${formatUsd(costs.totalUsd)} in fees` : null,
@@ -209,7 +272,7 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
       usdOut: costs ? formatUsd(costs.valueOutUsd) : null,
       best: ranked.bestReturn === provider,
       fastest: ranked.fastest === provider,
-      atLeast: least(reviewFloor(route.minAmountOut)),
+      atLeast: shown(reviewFloor(route.minAmountOut), receive),
       atLeastBase: reviewFloor(route.minAmountOut).toString(),
       rate: rateText(
         route.amountIn,
@@ -232,7 +295,7 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
           )
         : null,
       networkUsd: costs?.lines.find((line) => line.id === 'network')?.usd ?? null,
-      gasWei: gasUnits !== undefined && gas !== undefined ? (gasUnits * gas).toString() : null,
+      gasWei: units !== undefined && gas !== undefined ? (units * gas).toString() : null,
     }
   })
 
@@ -256,13 +319,14 @@ export async function quoteCard(from: string, to: string, amount: string): Promi
       reason: u.reason,
       label: REASON[u.reason],
       message: u.message,
+      ...(u.reason === 'below-minimum' && u.minimum !== undefined
+        ? { minimum: formatUnits(minimumToShow(u.minimum, pay.decimals, pay.symbol), pay.decimals) }
+        : {}),
     })),
     contracts: !tokenIn || contracts,
-    gasless: funded && stable.chain === 'base' && stable.symbol === 'USDC',
+    gasless: funded && coin.chain === 'base' && coin.symbol === 'USDC',
     bchGasPaid,
-    prices: Object.fromEntries(
-      ['BCH', 'USDC', 'USDT'].flatMap((s) => (usd[s] === undefined ? [] : [[s, usd[s] as number]])),
-    ),
+    prices: Object.fromEntries(PRICED.flatMap((s) => (usd[s] === undefined ? [] : [[s, usd[s] as number]]))),
     quotedAt: Date.now(),
   }
 }

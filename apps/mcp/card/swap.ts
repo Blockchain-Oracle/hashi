@@ -3,6 +3,7 @@
 // card asks the wallet and shows where it is. Every change it asks of the server carries the key from the start.
 
 import type { Address, Hash } from 'viem'
+import { plainNumber } from '../../web/lib/format'
 import { GASLESS_VALIDITY_SECONDS, RESUME_DONE_MS, WATCH_MS } from './config'
 import { callCard, errText, report, tell } from './host'
 import {
@@ -45,10 +46,18 @@ const PRICE_MOVED = /^Prices moved/
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** What Start sends: into Bitcoin Cash, the paying wallet or refund address and where it lands; out of it, where the
- * stablecoin lands and the Bitcoin Cash wallet paired here, which pays. */
+/**
+ * What Start sends: into Bitcoin Cash, the paying wallet or refund address and where it lands; out of it, where the coin
+ * lands and the Bitcoin Cash wallet paired here, which pays.
+ */
 function startArgs(provider: string, minOut: string) {
-  const common = { from: state.from, to: state.to, amount: String(Number(state.amount)), provider, minOut }
+  const common = {
+    from: state.from,
+    to: state.to,
+    amount: plainNumber(Number(state.amount)),
+    provider,
+    minOut,
+  }
   if (direction() === 'out')
     return { ...common, payBy: 'wallet', stableAddress: destinationAddress(), pairingId: flow.bchSession?.id }
   const payBy = payByNow()
@@ -156,7 +165,7 @@ const MAYBE_SENT =
 
 /**
  * Whether nothing left the paying wallet since an ask whose answer never came (true when there was none): its
- * transaction count and token balance are as they were before. Anything else, or a read that fails, means it may
+ * transaction count and balance are as they were before. Anything else, or a read that fails, means it may
  * have paid, so it is not asked again.
  */
 async function nothingLeft(id: string) {
@@ -164,7 +173,11 @@ async function nothingLeft(id: string) {
   if (!before) return true
   try {
     const evm = await wallet()
-    const now = await evm.walletSnapshot(before.chainId, before.token as Address, before.owner as Address)
+    const now = await evm.walletSnapshot(
+      before.chainId,
+      before.token as Address | null,
+      before.owner as Address,
+    )
     if (now.nonce > before.nonce || now.balance < BigInt(before.balance)) return false
   } catch {
     return false
@@ -182,8 +195,9 @@ export function payAgain() {
 
 /**
  * lib/engine/runner.ts, the deposit leg, run from the card with hashi.cash's own wallet actions: a NEAR Intents
- * deposit is one ERC-20 transfer; with Pay no gas it's an EIP-3009 signature that hashi.cash's relayer sends;
- * THORChain lets its router move the coins (only if it may not already), then deposits with the memo.
+ * deposit is one transfer; with Pay no gas it's an EIP-3009 signature that hashi.cash's relayer sends; THORChain lets
+ * its router move the coins (only if it may not already, and never for a network's own coin, which goes in with the
+ * call), then deposits with the memo.
  *
  * A deposit the wallet made is kept before Hashi is told, so if telling fails, trying again reports that same
  * deposit and never pays twice. Before the wallet is asked, the swap is read again: still unpaid, price still good.
@@ -230,7 +244,8 @@ export async function payFromWallet() {
     walletError = evm.walletError
     refused = evm.isRefusal
     const chainId = s.pay.evmChainId
-    const token = s.pay.token as Address
+    /** Null for the network's own coin. */
+    const token = s.pay.token as Address | null
     const amount = BigInt(s.pay.amountBase)
     const to = s.deposit.address as Address
     if (flow.evm?.chainId !== chainId) {
@@ -259,6 +274,7 @@ export async function payFromWallet() {
 
     let made: PendingDeposit
     if (s.payBy === 'gasless') {
+      if (token === null) throw new Error('Pay no gas is for USDC on Base.')
       asking('sign')
       const unix = Math.floor(Date.now() / 1000)
       const validAfter = BigInt(unix - 60)
@@ -287,17 +303,19 @@ export async function payFromWallet() {
       }
     } else if (s.provider === 'near') {
       asking('wallet')
-      made = { hash: await send(() => evm.transferErc20({ chainId, token, to, amount })) }
+      made = { hash: await send(() => evm.transferCoin({ chainId, token, to, amount })) }
     } else {
       const thor = s.deposit.thor
       if (!thor) throw new Error('This THORChain quote has no router. Start a new swap.')
-      asking('approve')
-      await evm.approveIfNeeded({ chainId, token, owner, spender: thor.router as Address, amount })
-      // The allowance can take a while; the vault and its price must still be good for the deposit itself.
-      const late = await notDue()
-      if (late) {
-        flow.error = late
-        return
+      if (token !== null) {
+        asking('approve')
+        await evm.approveIfNeeded({ chainId, token, owner, spender: thor.router as Address, amount })
+        // The allowance can take a while; the vault and its price must still be good for the deposit itself.
+        const late = await notDue()
+        if (late) {
+          flow.error = late
+          return
+        }
       }
       asking('deposit')
       made = {

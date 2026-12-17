@@ -7,11 +7,11 @@ import { Icon } from '@/components/kit/icon'
 import { AssetOnChain, ChainLogo } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
 import { useEvmWallet } from '@/features/wallets/evm-wallet'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { formatAmount } from '@/lib/format'
 
-const EVM_STABLES = STABLES.filter((s) => CHAINS[s.chain].kind === 'evm')
+const EVM_COINS = OUTSIDE_COINS.filter((s) => CHAINS[s.chain].kind === 'evm' && s.address !== null)
 
 /** The EVM and Solana side: connect through Reown AppKit and see the stablecoins the wallet holds. */
 export function EvmWalletCard() {
@@ -72,7 +72,7 @@ function short(address: string) {
 function EvmBalances({ address }: { address: Address }) {
   const balances = useReadContracts({
     allowFailure: true,
-    contracts: EVM_STABLES.map((s) => ({
+    contracts: EVM_COINS.map((s) => ({
       chainId: (CHAINS[s.chain] as { evmChainId: number }).evmChainId,
       address: s.address as Address,
       abi: erc20Abi,
@@ -81,7 +81,7 @@ function EvmBalances({ address }: { address: Address }) {
     })),
     query: { refetchInterval: 30_000 },
   })
-  const held = EVM_STABLES.map((s, i) => ({
+  const held = EVM_COINS.map((s, i) => ({
     s,
     value: balances.data?.[i]?.result as bigint | undefined,
   })).filter((h) => h.value && h.value > 0n)

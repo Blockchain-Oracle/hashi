@@ -4,7 +4,7 @@
 import { BCH_WALLETS, chainName } from '../assets'
 import { logo } from '../config'
 import { ICONS } from '../icons'
-import { backFrom, direction, flow, session, stableAsset } from '../state'
+import { backFrom, direction, flow, outsideAsset, session } from '../state'
 import { stepHead } from '../ui/controls'
 import { esc, frame, spinner } from '../ui/html'
 import { brandQr } from '../ui/qr'
@@ -15,10 +15,9 @@ export function renderConnect(kind: 'bch' | 'evm') {
   const value = kind === 'bch' ? flow.bchPairing?.qrUri : (flow.evmQr ?? undefined)
   const out = (session.swap?.direction ?? direction()) === 'out'
   const chain = chainName(
-    session.swap ? (out ? session.swap.receive.chain : session.swap.pay.chain) : stableAsset().chain,
+    session.swap ? (out ? session.swap.receive.chain : session.swap.pay.chain) : outsideAsset().chain,
   )
-  // Into Bitcoin Cash the Bitcoin Cash wallet is where it lands and the stablecoin wallet pays; out of it, the
-  // stablecoin wallet is where it lands and the Bitcoin Cash wallet pays.
+  // Into Bitcoin Cash the Bitcoin Cash wallet is where it lands and the EVM wallet pays; out of it, the other way round.
   const head =
     kind === 'bch'
       ? stepHead(
@@ -31,7 +30,7 @@ export function renderConnect(kind: 'bch' | 'evm') {
           out ? `Connect the ${chain} wallet that receives` : `Connect your ${chain} wallet`,
           'Scan with MetaMask, Rainbow, Trust or any WalletConnect wallet.',
         )
-  const logos = (kind === 'bch' ? BCH_WALLETS.map((w) => w.icon) : EVM_WALLETS)
+  const logos = (kind === 'bch' ? BCH_WALLETS : EVM_WALLETS)
     .map((name) => `<img src="${logo(name)}" alt="">`)
     .join('')
   const ids = kind === 'bch' ? { open: 'openBch', copy: 'copyBch' } : { open: 'openEvm', copy: 'copyEvm' }

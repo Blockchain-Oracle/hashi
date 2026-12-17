@@ -107,10 +107,17 @@ describe('tracker steps', () => {
 
   it('marks where a refunded swap stopped and says why', () => {
     const sent = advance({ ...base, depositTx: '0xabc' }, 'deposit-sent', 'sent')
-    const refunded = advance(sent, 'refunded', 'Deadline passed')
-    const steps = trackerSteps(refunded, 0)
-    expect(steps.find((s) => s.id === 'bridge')?.state).toBe('failed')
-    expect(steps.at(-1)).toMatchObject({ id: 'end', state: 'failed', detail: 'Deadline passed' })
+    const refunded = advance(sent, 'refunded', 'Deadline passed', { refundedAmount: '24990000' })
+    // Where it stopped, then the money back: nothing that never happened is listed between them.
+    expect(states(refunded)).toEqual([
+      ['deposit', 'done'],
+      ['bridge', 'failed'],
+      ['end', 'done'],
+    ])
+    expect(trackerSteps(refunded, 0).at(-1)).toMatchObject({
+      title: '24.99 USDC back with you',
+      detail: 'Deadline passed',
+    })
   })
 
   it('walks a reverse swap of plain BCH without a Cauldron step', () => {

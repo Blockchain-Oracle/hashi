@@ -6,66 +6,99 @@ import {
   Wallet01Icon,
 } from '@hugeicons/core-free-icons'
 import { useCallback, useState } from 'react'
+import { formatUnits, parseUnits } from 'viem'
 import { Glow } from '@/components/kit/glow'
 import { Icon } from '@/components/kit/icon'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { askOf } from '@/features/activity/asks'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
-import { BCH_ASSETS } from '@/lib/constants/assets'
-import { CHAINS } from '@/lib/constants/chains'
+import { NAMESPACE, useEvmWallet } from '@/features/wallets/evm-wallet'
+import { coinId, type PickedAsset } from '@/lib/coins'
+import { isDollarCoin } from '@/lib/constants/assets'
+import type { WalletKind } from '@/lib/constants/chains'
+import type { UsdPrices } from '@/lib/engine/costs'
 import type { SideAsset } from '@/lib/engine/pair'
-import { displayDecimals, formatAmount, shortAddress } from '@/lib/format'
-import { cn } from '@/lib/utils'
-import { type PanelAsset, PayPanel, ReceivePanel } from './asset-panel'
+import { displayDecimals, formatAmount, formatShort, minimumToShow } from '@/lib/format'
+import { AddressWindow } from './address-window'
+import { type Preset, Presets, SidePanel } from './asset-panel'
 import { PayBy } from './pay-by'
-import { ReviewDialog } from './review-dialog'
 import { RouteList } from './route-list'
 import { SettingsPopover } from './settings-popover'
-import { type PickedAsset, type Side, sidesOf, stableId } from './state'
+import { SideMenu } from './side-menu'
+import { type Side, sidesOf } from './state'
 import { StatusPopover } from './status-popover'
+import { SwapWindow } from './swap-window'
 import { TokenPicker } from './token-picker'
 import { type SwapStep, useSwap } from './use-swap'
 
-const DOLLAR_PRESETS = ['10', '50', '100']
-const BCH_PRESETS = ['0.01', '0.05', '0.1']
+const PRESET_DOLLARS = [10, 50, 100]
+const SHARES = [20, 50]
 
-/** How a side reads in its panel: the chain for a stablecoin, the token's name on Bitcoin Cash. */
-function panelAsset(side: SideAsset): PanelAsset {
-  const caption = side.stable
-    ? `on ${CHAINS[side.chain].name}`
-    : side.symbol === 'BCH'
-      ? 'on Bitcoin Cash'
-      : `${BCH_ASSETS[side.symbol as 'PUSD' | 'MUSD'].name} on Bitcoin Cash`
-  return { symbol: side.symbol, chain: side.chain, caption }
-}
-
-function pickedKey(asset: PickedAsset) {
-  return asset.kind === 'stable' ? stableId(asset.stable) : asset.id
+/** Units cut down to the places shown, so "20%" fills in an amount someone can read. */
+function tidy(units: bigint, side: SideAsset): string {
+  const places = Math.min(side.decimals, isDollarCoin(side.symbol) ? 2 : 6)
+  const step = 10n ** BigInt(side.decimals - places)
+  return formatUnits(units >= step ? units - (units % step) : units, side.decimals)
 }
 
 /**
- * The swap card: stacked pay and receive panels, the route pick, and the glossy button, on a vermilion glow. Prices appear from the first keystroke; the button walks the person through what is missing, one thing
- * at a time, until the review.
+ * The quick amounts. With a balance: a fifth, half, all of it. Without one: dollars as they are, or that many dollars'
+ * worth of any other coin at its live price.
+ */
+function presetsFor(side: SideAsset, prices: UsdPrices | undefined, max: bigint | undefined): Preset[] {
+  if (max !== undefined)
+    return max > 0n
+      ? [
+          ...SHARES.map((share) => ({
+            label: `${share}%`,
+            amount: tidy((max * BigInt(share)) / 100n, side),
+          })),
+          { label: 'Max', amount: formatUnits(max, side.decimals) },
+        ]
+      : []
+  if (isDollarCoin(side.symbol)) return PRESET_DOLLARS.map((d) => ({ label: `$${d}`, amount: String(d) }))
+  const price = prices?.[side.symbol]
+  if (!price) return []
+  return PRESET_DOLLARS.map((d) => {
+    const units = parseUnits((d / price).toFixed(side.decimals), side.decimals)
+    const shown = minimumToShow(units, side.decimals, side.symbol)
+    return {
+      label: `$${d}`,
+      amount: formatAmount(shown, side.decimals, side.decimals).replace(/,/g, ''),
+    }
+  })
+}
+
+const WALLET_LABEL: Record<WalletKind, string> = { evm: 'an EVM', solana: 'a Solana' }
+
+function pickedKey(asset: PickedAsset) {
+  return asset.kind === 'coin' ? coinId(asset.coin) : asset.id
+}
+
+/**
+ * The swap card: stacked pay and receive panels (an amount goes in on either), the route pick, and the glossy button,
+ * on a vermilion glow. Prices appear from the first keystroke; the button walks the person through what is missing,
+ * one thing at a time, until the swap's own window takes over (review, approval, crossing, receipt).
  */
 export function SwapCard({
   initialQuery,
   syncUrl = true,
-  onConfirm,
-  confirming = false,
 }: {
   initialQuery: string
   /** Keep the address bar in step with the swap (off when the card is shown somewhere else, like /dev). */
   syncUrl?: boolean
-  onConfirm?: (swap: ReturnType<typeof useSwap>, options: { gasless: boolean }) => void
-  confirming?: boolean
 }) {
   const swap = useSwap(new URLSearchParams(initialQuery), { syncUrl })
   const { state, dispatch, pay, receive, selected, step, balances, prices } = swap
   const evm = useEvmWallet()
+  const outsideReturning = swap.wallet !== undefined && evm.returning[swap.wallet] === true
   const bch = useBchWallet()
   const [picker, setPicker] = useState<Side | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
+  /** The swap the window started, until another one begins. */
+  const [started, setStarted] = useState<string>()
+  const [asking, setAsking] = useState<'receive' | 'refund' | null>(null)
   // Stable callbacks, so the (memoised) picker skips the re-render on every keystroke.
   const closePicker = useCallback((open: boolean) => {
     if (!open) setPicker(null)
@@ -77,14 +110,25 @@ export function SwapCard({
     [picker, dispatch],
   )
 
-  const payAsset = panelAsset(pay)
-  const receiveAsset = panelAsset(receive)
   const onSides = sidesOf(state)
+  const presets = presetsFor(swap.pay, prices, swap.selfSend ? undefined : swap.max)
+  // Dollars stand in for a coin that is not one itself.
+  const priceOf = (side: SideAsset) => (isDollarCoin(side.symbol) ? undefined : prices?.[side.symbol])
+  const loading =
+    Boolean(swap.req) &&
+    !selected &&
+    (swap.queries.near.isFetching || swap.queries.thorchain.isFetching || swap.queries.cauldron.isFetching)
 
   const flip = () => {
-    const amount = selected
-      ? formatAmount(selected.amountOut, receive.decimals, displayDecimals(receive.symbol)).replace(/,/g, '')
-      : ''
+    const amount =
+      state.exact === 'receive'
+        ? state.amount
+        : selected
+          ? formatAmount(selected.amountOut, receive.decimals, displayDecimals(receive.symbol)).replace(
+              /,/g,
+              '',
+            )
+          : ''
     dispatch({ type: 'flip', amount })
   }
 
@@ -100,17 +144,33 @@ export function SwapCard({
           </div>
         </div>
 
-        <PayPanel
+        <SidePanel
           label="You pay"
-          asset={payAsset}
-          amount={state.amount}
+          id="pay-amount"
+          asset={pay}
+          typed={state.exact === 'pay' ? state.amount : undefined}
+          worked={selected?.amountIn}
+          decimals={pay.decimals}
+          fraction={displayDecimals(pay.symbol)}
           onAmount={(value) => dispatch({ type: 'amount', value })}
           onPick={() => setPicker('pay')}
+          price={priceOf(pay)}
           usd={swap.payUsd}
-          balance={swap.payBalance}
-          decimals={pay.decimals}
-          onMax={swap.maxText ? () => dispatch({ type: 'amount', value: swap.maxText as string }) : undefined}
-          presets={pay.symbol === 'BCH' ? BCH_PRESETS : DOLLAR_PRESETS}
+          loading={loading && state.exact === 'receive'}
+          updating={swap.updating}
+          corner={<SideMenu swap={swap} side="pay" onAddress={setAsking} />}
+          note={
+            <span className="flex min-w-0 items-center gap-2">
+              {swap.payBalance !== undefined && !swap.selfSend ? (
+                <span className="truncate font-mono text-xs max-[22.5rem]:hidden" title="In your wallet">
+                  {formatShort(swap.payBalance, pay.decimals, displayDecimals(pay.symbol))}
+                </span>
+              ) : null}
+              {state.amount && swap.max === undefined ? null : (
+                <Presets presets={presets} onAmount={(value) => dispatch({ type: 'amount', value })} />
+              )}
+            </span>
+          }
         />
 
         <div className="relative z-10 -my-[1.15rem] flex justify-center">
@@ -128,23 +188,31 @@ export function SwapCard({
           </button>
         </div>
 
-        <ReceivePanel
+        <SidePanel
           label="You receive"
-          asset={receiveAsset}
-          onPick={() => setPicker('receive')}
-          amount={selected?.amountOut}
+          id="receive-amount"
+          asset={receive}
+          typed={state.exact === 'receive' ? state.amount : undefined}
+          worked={selected?.amountOut}
           decimals={receive.decimals}
           fraction={displayDecimals(receive.symbol)}
+          onAmount={(value) => dispatch({ type: 'amount', value, side: 'receive' })}
+          onPick={() => setPicker('receive')}
+          price={priceOf(receive)}
           usd={swap.receiveUsd}
-          loading={
-            Boolean(swap.req) &&
-            !selected &&
-            (swap.queries.near.isFetching ||
-              swap.queries.thorchain.isFetching ||
-              swap.queries.cauldron.isFetching)
-          }
+          loading={loading && state.exact === 'pay'}
           updating={swap.updating}
-          destination={<Destination swap={swap} />}
+          corner={<SideMenu swap={swap} side="receive" onAddress={setAsking} />}
+          note={
+            selected ? (
+              <span className="truncate text-xs">
+                at least{' '}
+                <span className="font-mono">
+                  {formatShort(selected.minAmountOut, receive.decimals, displayDecimals(receive.symbol))}
+                </span>
+              </span>
+            ) : null
+          }
         />
 
         {state.notice ? (
@@ -162,12 +230,14 @@ export function SwapCard({
         </div>
 
         <div className="flex flex-col gap-3 p-1 pt-3">
-          <PayBy swap={swap} />
+          <PayBy swap={swap} onAddress={setAsking} />
           <StepButton
             step={step}
             onUseMinimum={(value) => dispatch({ type: 'amount', value })}
-            onConnectStable={(ns) => evm.connect(ns)}
+            onConnectOutside={(wallet) => evm.connect(NAMESPACE[wallet])}
             onConnectBch={bch.openConnect}
+            onAddress={setAsking}
+            outsideWaiting={evm.checking ? 'checking' : outsideReturning ? 'restoring' : null}
             bchWaiting={
               bch.checking
                 ? 'checking'
@@ -177,7 +247,11 @@ export function SwapCard({
                     ? 'reading'
                     : null
             }
-            onReview={() => setReviewOpen(true)}
+            onReview={() => {
+              // A wallet still being asked comes back as it was; anything else is a new swap.
+              if (!started || !askOf(started).busy) setStarted(undefined)
+              setReviewOpen(true)
+            }}
           />
         </div>
       </div>
@@ -193,61 +267,31 @@ export function SwapCard({
         balances={balances}
         prices={prices}
       />
-      <ReviewDialog
+      <AddressWindow swap={swap} purpose={asking} onClose={() => setAsking(null)} />
+      <SwapWindow
         swap={swap}
-        open={reviewOpen && step.kind === 'review'}
+        open={reviewOpen && (started !== undefined || step.kind === 'review')}
         onOpenChange={setReviewOpen}
-        onConfirm={(options) => onConfirm?.(swap, options)}
-        confirming={confirming || !onConfirm}
+        id={started}
+        onStarted={setStarted}
       />
     </div>
   )
 }
 
-/** Where the money lands: the connected wallet, a custom address, or a prompt to connect one. */
-function Destination({ swap }: { swap: ReturnType<typeof useSwap> }) {
-  const { pair, recipient, stableAddress, stableKind } = swap
-  const evm = useEvmWallet()
-  const bch = useBchWallet()
-  const custom = recipient?.ok ? recipient.address : undefined
-  const chip =
-    'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-xs'
+const WAITING = { checking: null, restoring: 'Reconnecting to your wallet…', reading: 'Reading your wallet…' }
 
-  if (custom) {
-    return <span className={cn(chip, 'bg-primary/10 text-primary')}>to {shortAddress(custom)}</span>
-  }
-  if (pair.direction !== 'out') {
-    // Into Bitcoin Cash, or staying on it: the Bitcoin Cash wallet (its token address for PUSD and MUSD).
-    const received = pair.direction === 'local' ? pair.to : pair.bchAsset
-    const address = received === 'BCH' ? bch.receive?.plain : bch.receive?.token
-    return address ? (
-      <span className={cn(chip, 'text-muted-foreground')}>
-        <Icon icon={Wallet01Icon} />
-        {shortAddress(address)}
-      </span>
-    ) : (
-      <button
-        type="button"
-        onClick={bch.openConnect}
-        className={cn(chip, 'thumb-area bg-card font-sans font-medium shadow-card')}
-      >
-        Connect BCH wallet
-      </button>
-    )
-  }
-  return stableAddress ? (
-    <span className={cn(chip, 'text-muted-foreground')}>
-      <Icon icon={Wallet01Icon} />
-      {shortAddress(stableAddress)}
-    </span>
-  ) : (
-    <button
-      type="button"
-      onClick={() => evm.connect(stableKind === 'solana' ? 'solana' : 'eip155')}
-      className={cn(chip, 'bg-card font-sans font-medium shadow-card')}
+function WaitingButton({ on }: { on: keyof typeof WAITING }) {
+  return (
+    <Button
+      size="xl"
+      variant="secondary"
+      disabled
+      {...(WAITING[on] ? {} : { 'aria-label': 'Loading your wallet' })}
     >
-      Connect {stableKind === 'solana' ? 'Solana' : 'EVM'} wallet
-    </button>
+      <Spinner className="size-4" />
+      {WAITING[on]}
+    </Button>
   )
 }
 
@@ -255,17 +299,22 @@ function Destination({ swap }: { swap: ReturnType<typeof useSwap> }) {
 export function StepButton({
   step,
   onUseMinimum,
-  onConnectStable,
+  onConnectOutside,
   onConnectBch,
+  onAddress,
   bchWaiting = null,
+  outsideWaiting = null,
   onReview,
 }: {
   step: SwapStep
   onUseMinimum: (amount: string) => void
-  onConnectStable: (namespace: 'eip155' | 'solana') => void
+  onConnectOutside: (wallet: WalletKind) => void
   onConnectBch: () => void
+  onAddress: (purpose: 'receive' | 'refund') => void
   /** Not known yet (first paint), a paired wallet coming back after a refresh, or one whose addresses are being read. */
   bchWaiting?: 'checking' | 'restoring' | 'reading' | null
+  /** The same for the wallet on the other network. */
+  outsideWaiting?: 'checking' | 'restoring' | null
   onReview: () => void
 }) {
   switch (step.kind) {
@@ -275,50 +324,35 @@ export function StepButton({
           Enter an amount
         </Button>
       )
-    case 'connect-stable':
+    case 'connect-outside':
+      if (outsideWaiting) return <WaitingButton on={outsideWaiting} />
       return (
-        <Button size="xl" variant="secondary" onClick={() => onConnectStable(step.namespace)}>
+        <Button size="xl" variant="secondary" onClick={() => onConnectOutside(step.wallet)}>
           <Icon icon={Wallet01Icon} />
-          Connect {step.namespace === 'solana' ? 'a Solana' : 'an EVM'} wallet
+          Connect {WALLET_LABEL[step.wallet]} wallet
         </Button>
       )
     case 'connect-bch':
       // A paired wallet coming back after a refresh, or whose addresses are still being read, is not asked to connect.
-      if (bchWaiting === 'checking')
-        return (
-          <Button size="xl" variant="secondary" disabled aria-label="Loading your wallet">
-            <Spinner className="size-4" />
-          </Button>
-        )
-      if (bchWaiting)
-        return (
-          <Button size="xl" variant="secondary" disabled>
-            <Spinner className="size-4" />
-            {bchWaiting === 'restoring' ? 'Reconnecting to your wallet…' : 'Reading your wallet…'}
-          </Button>
-        )
+      if (bchWaiting) return <WaitingButton on={bchWaiting} />
       return (
         <Button size="xl" variant="secondary" onClick={onConnectBch}>
           <Icon icon={Wallet01Icon} />
-          Connect a Bitcoin Cash wallet
+          <span>
+            Connect <span className="max-[22.5rem]:hidden">a </span>Bitcoin Cash wallet
+          </span>
         </Button>
       )
     case 'needs-recipient':
       return (
-        <Button size="xl" disabled>
+        <Button size="xl" variant="secondary" onClick={() => onAddress('receive')}>
           Add the address it goes to
         </Button>
       )
     case 'needs-refund':
       return (
-        <Button size="xl" disabled>
-          {step.message ? 'Check the refund address' : 'Add your refund address'}
-        </Button>
-      )
-    case 'fix-recipient':
-      return (
-        <Button size="xl" disabled>
-          Check the recipient address
+        <Button size="xl" variant="secondary" onClick={() => onAddress('refund')}>
+          Add your refund address
         </Button>
       )
     case 'insufficient':

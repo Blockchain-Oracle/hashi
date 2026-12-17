@@ -15,6 +15,10 @@ const TX_URL: Record<ChainId, string> = {
   avalanche: 'https://snowtrace.io/tx/',
   bsc: 'https://bscscan.com/tx/',
   solana: 'https://solscan.io/tx/',
+  robinhood: 'https://robinhoodchain.blockscout.com/tx/',
+  tron: 'https://tronscan.org/#/transaction/',
+  ton: 'https://tonviewer.com/transaction/',
+  bitcoin: 'https://mempool.space/tx/',
 }
 
 export function txUrl(chain: ChainId, hash: string): string {

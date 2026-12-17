@@ -104,6 +104,15 @@ describe('the BCH payout, read from the chain', () => {
     expect(next.status).toBe('bridging')
   })
 
+  it('leaves a crowded address (an exchange’s) to NEAR: the right-sized payment there can be anyone’s', async () => {
+    const exchange = { ...record, addresses: { ...record.addresses, bchPlain: 'bitcoincash:qqexchange' } }
+    chain.coins = Array.from({ length: 250 }, (_, i) => coin(`c${i}`, 1_000 + i))
+    const watching = await checkBridge(exchange, () => {})
+    expect(watching.bchBefore).toBeUndefined()
+    chain.coins = [...chain.coins, PAYOUT]
+    expect((await checkBridge(watching, () => {})).status).toBe('bridging')
+  })
+
   it('never takes a payment of another size, or a coin before NEAR saw the deposit', () => {
     const watching = { ...record, bchBefore: EARLIER.map(coinKey) }
     expect(findPayout(watching, [...EARLIER, coin('dust', 5_000)])).toBeUndefined()

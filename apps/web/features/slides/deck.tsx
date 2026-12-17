@@ -9,6 +9,7 @@ import {
 import type React from 'react'
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
+import { EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import { cn } from '@/lib/utils'
 
 /**
@@ -231,8 +232,8 @@ const SLIDES: readonly Slide[] = [
             Hashi<b>!</b>
           </h2>
           <p style={{ fontSize: pt(35), marginTop: pt(35 * 1.15) }}>
-            Dollars in, dollars out: USDC and USDT from eight chains to PUSD, MUSD or BCH on Bitcoin Cash, and
-            back.
+            Dollars in, dollars out: coins from {EXTERNAL_CHAIN_IDS.length} networks to PUSD, MUSD or BCH on
+            Bitcoin Cash, and back.
           </p>
           <p style={{ fontSize: pt(23), fontWeight: 700, marginTop: pt(35 * 1.15) }}>
             <A href="https://github.com/Blockchain-Oracle/hashi">github.com/Blockchain-Oracle/hashi</A>
@@ -285,7 +286,7 @@ const SLIDES: readonly Slide[] = [
         </div>
         <Pic
           src="/slides/swap-card.webp"
-          alt="Hashi's swap card: 50 USDC on Ethereum to 48.95 MUSD, every route priced"
+          alt="Hashi's swap card: 0.05 ETH on Base to MUSD, every route priced"
           className="absolute"
           style={{ left: u(1155), top: u(215.3), width: u(529.4), height: u(688.4) }}
         />
@@ -312,8 +313,8 @@ const SLIDES: readonly Slide[] = [
         <Bullets
           style={at(812.9, 110.3, 1004.3, 816.8, { paddingTop: u(36) })}
           items={[
-            [0, 'Eight chains in, Bitcoin Cash out'],
-            [1, 'USDC or USDT in'],
+            [0, `${EXTERNAL_CHAIN_IDS.length} networks in, Bitcoin Cash out`],
+            [1, 'USDC, USDT, ETH, SOL, BTC and more in'],
             [1, 'PUSD, MUSD or BCH out, and back'],
             [0, 'Every fee shown before you sign'],
             [0, 'One approval each way'],
@@ -403,9 +404,9 @@ const SLIDES: readonly Slide[] = [
         <Bullets
           style={at(812.9, 110.3, 1004.3, 816.8, { paddingTop: u(36) })}
           items={[
-            [0, 'Any dollar into Bitcoin Cash, in a few taps'],
+            [0, 'Any coin into Bitcoin Cash, in a few taps'],
             [1, 'One approval through THORChain too'],
-            [1, 'More chains and carriers'],
+            [1, 'More coins and carriers'],
             [0, 'New Bitcoin Cash dollars as they launch'],
             [0, 'Target: USDC to PUSD in under 5 min'],
           ]}

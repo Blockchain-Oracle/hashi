@@ -37,7 +37,7 @@ function Tile({
 }
 
 /**
- * The bridge in one picture (Magic UI's animated beam): eight chains flow into Hashi, and out as PUSD, MUSD or
+ * The bridge in one picture (Magic UI's animated beam): every network flows into Hashi, and out as PUSD, MUSD or
  * BCH on Bitcoin Cash. Each beam is one small animated gradient; with reduced motion they hold still.
  */
 export function BridgeDiagram() {
@@ -62,10 +62,10 @@ export function BridgeDiagram() {
     <div
       ref={container}
       role="img"
-      aria-label="USDC and USDT on eight chains flow through Hashi into PUSD, MUSD or BCH on Bitcoin Cash, and back."
+      aria-label={`Coins on ${EXTERNAL_CHAIN_IDS.length} networks flow through Hashi into PUSD, MUSD or BCH on Bitcoin Cash, and back.`}
       className="relative mx-auto grid w-full max-w-3xl grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-y-3"
     >
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
         {EXTERNAL_CHAIN_IDS.map((id) => (
           <Tile key={id} tileRef={chainRefs[id]} label={CHAINS[id].name}>
             <ChainLogo chain={id} size={26} className="sm:size-8" />

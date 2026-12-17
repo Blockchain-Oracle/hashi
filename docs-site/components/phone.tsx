@@ -29,9 +29,9 @@ export function Phone({
   className?: string
 }) {
   return (
-    <figure className={`not-prose m-0 flex flex-col items-center gap-3 ${className}`}>
+    <figure className={`not-prose m-0 mx-auto flex w-full max-w-[17rem] flex-col items-center gap-3 ${className}`}>
       <div
-        className="relative w-full max-w-[17rem] rounded-[3.1rem] p-[3.2%] shadow-[0_24px_60px_-18px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.2)]"
+        className="relative w-full rounded-[3.1rem] p-[3.2%] shadow-[0_24px_60px_-18px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.2)]"
         style={{ background: FRAME }}
       >
         {/* A status bar sized from the width, holding the island, so it never covers the
@@ -51,7 +51,7 @@ export function Phone({
         </div>
       </div>
       {caption ? (
-        <figcaption className="max-w-[17rem] text-center text-[13px] leading-snug text-fd-muted-foreground">
+        <figcaption className="text-center text-[13px] leading-snug text-fd-muted-foreground">
           {caption}
         </figcaption>
       ) : null}
@@ -59,11 +59,11 @@ export function Phone({
   )
 }
 
-/** Phones side by side; on a phone they scroll sideways instead of shrinking to nothing. */
+/** Phones side by side; on a phone they scroll sideways instead of shrinking to nothing. One alone is centred. */
 export function Phones({ children }: { children: ReactNode }) {
   return (
     <div className="not-prose -mx-4 my-8 overflow-x-auto px-4 [scrollbar-width:none]">
-      <div className="grid min-w-[36rem] auto-cols-fr grid-flow-col gap-5 sm:min-w-0">
+      <div className="grid auto-cols-fr grid-flow-col gap-5 max-sm:has-[>:nth-child(2)]:min-w-[36rem]">
         {children}
       </div>
     </div>
@@ -125,7 +125,7 @@ export function Sheet({
         loading="lazy"
         decoding="async"
         style={{ width: "100%", maxWidth: width }}
-        className="h-auto rounded-[1.6rem] border border-fd-border shadow-[0_24px_60px_-30px_rgb(0_0_0/0.45)]"
+        className="h-auto rounded-[1.9rem] border border-fd-border shadow-[0_24px_60px_-30px_rgb(0_0_0/0.45)]"
       />
       {caption ? (
         <figcaption className="max-w-md text-center text-[13px] leading-snug text-fd-muted-foreground">{caption}</figcaption>

@@ -3,7 +3,15 @@ import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from '@/co
 const QUESTIONS: { q: string; a: string }[] = [
   {
     q: 'What is Hashi?',
-    a: 'A bridge for dollars between other chains and Bitcoin Cash. Bring USDC or USDT from Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain or Solana and receive PUSD, MUSD or BCH on Bitcoin Cash, or go the other way.',
+    a: 'A bridge between other networks and Bitcoin Cash. Pay with USDC, USDT, ETH, SOL, BNB, TRX, BTC and more, and receive PUSD, MUSD or BCH on Bitcoin Cash, or go the other way.',
+  },
+  {
+    q: 'Which networks and coins work?',
+    a: 'Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain, Robinhood, Solana, Tron, TON and Bitcoin: their dollars (USDC, USDT or USDG) and their own coins (ETH, BNB, POL, AVAX, SOL, TRX, Gram and BTC). One side of every swap is on Bitcoin Cash.',
+  },
+  {
+    q: 'Can I pay from an exchange?',
+    a: 'Yes. Choose Send from exchange or wallet, give an address of your own for refunds, and Hashi shows where to send and watches for it. Tron, TON and Bitcoin always work this way, so there is nothing to connect.',
   },
   {
     q: 'Does Hashi hold my money?',
@@ -15,11 +23,11 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: 'How long does a swap take?',
-    a: 'Into Bitcoin Cash: usually a few minutes once your deposit confirms, plus seconds for the Cauldron swap. Out of Bitcoin Cash: the bridge waits for one Bitcoin Cash block, about 10 minutes on average, then pays out. Each route shows its own estimate.',
+    a: 'Into Bitcoin Cash: usually a few minutes once your deposit confirms, plus seconds for the Cauldron swap. Out of Bitcoin Cash: NEAR Intents waits for two Bitcoin Cash blocks, about 20 minutes on average, then pays out. Each route shows its own estimate.',
   },
   {
     q: 'Why do I need two wallets?',
-    a: 'Your dollars live on one chain and PUSD or MUSD on Bitcoin Cash, so each side has its own wallet. WalletConnect connects the first (MetaMask, Phantom, Rabby, Coinbase Wallet and hundreds more); WizardConnect connects the second (Selene, Paytaca, Cashonize, or Electron Cash with its plugin).',
+    a: 'Your coin lives on one network and PUSD, MUSD or BCH on another, so each side has its own wallet. WalletConnect connects the first (MetaMask, Phantom, Rabby, Coinbase Wallet and hundreds more); WizardConnect connects the second (Selene, Paytaca, Cashonize, or Electron Cash with its plugin).',
   },
   {
     q: 'What are PUSD and MUSD?',
@@ -35,11 +43,11 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: 'Can the money arrive at a different address?',
-    a: 'Yes, for plain BCH and when coming out of Bitcoin Cash: paste the address in settings, and Hashi checks it belongs to the right chain and is not a token contract. PUSD and MUSD arrive in your connected Bitcoin Cash wallet, because that wallet signs the Cauldron swap.',
+    a: 'Yes, for plain BCH and when coming out of Bitcoin Cash: open the menu on You receive and paste an address or an ENS name. Hashi checks it belongs to the right network and is not a token contract. PUSD and MUSD arrive in your connected Bitcoin Cash wallet, because that wallet signs the Cauldron swap.',
   },
   {
-    q: 'Do I need ETH to pay for gas?',
-    a: 'Usually, yes: a small amount of the paying chain’s coin. For USDC on Base through NEAR Intents, Hashi can pay the gas for you when its relayer is funded: you sign an authorisation instead of sending a transaction.',
+    q: 'Do I need gas?',
+    a: 'Usually, yes: a little of the paying network’s own coin. When you pay with that coin itself, Max keeps the fee back for you. For USDC on Base, Hashi can pay the gas: switch on Pay no gas at the review.',
   },
 ]
 

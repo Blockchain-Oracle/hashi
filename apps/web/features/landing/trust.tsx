@@ -1,7 +1,7 @@
 'use client'
 
 import { Coins01Icon, RefreshIcon, ShieldKeyIcon, UserBlock01Icon } from '@hugeicons/core-free-icons'
-import { WalletWalletConnect } from '@web3icons/react'
+import { WalletMetamask } from '@web3icons/react'
 import { useReducedMotion } from 'motion/react'
 import Image from 'next/image'
 import { type ReactNode, useState } from 'react'
@@ -27,7 +27,7 @@ function Approval({ logo, wallet, what }: { logo: ReactNode; wallet: string; wha
       {logo}
       <span className="min-w-0 flex-1">
         <span className="block font-medium text-sm">{wallet}</span>
-        <span className="block truncate text-muted-foreground text-xs">{what}</span>
+        <span className="block text-balance text-muted-foreground text-xs">{what}</span>
       </span>
       <span className="rounded-full bg-primary px-3 py-1 font-medium text-primary-foreground text-xs shadow-gloss">
         Approve
@@ -45,14 +45,14 @@ const POINTS: Point[] = [
     visual: (
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Approval
-          logo={<WalletWalletConnect size={32} variant="branded" />}
-          wallet="Your Base wallet"
-          what="Send USDC to the NEAR Intents deposit"
+          logo={<WalletMetamask size={32} variant="branded" />}
+          wallet="Going in: MetaMask"
+          what="Pay 0.02 ETH, get PUSD"
         />
         <Approval
-          logo={<Image src="/brands/wizardconnect.png" alt="" width={32} height={32} />}
-          wallet="Your Bitcoin Cash wallet"
-          what="Swap the arrived BCH into PUSD"
+          logo={<Image src="/wallets/selene.png" alt="" width={32} height={32} className="rounded-lg" />}
+          wallet="Coming out: Selene"
+          what="Pay 25 PUSD, get USDC"
         />
       </div>
     ),
@@ -85,14 +85,14 @@ const POINTS: Point[] = [
     id: 'account',
     icon: UserBlock01Icon,
     title: 'No account, no sign-up',
-    body: 'No email, no password, no custody. Your swap history stays in your own browser, and any swap can be reopened from it.',
+    body: 'No email, no password, no custody. Connect your wallet on another device and your NEAR Intents swaps are there too.',
     visual: (
       <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-card p-6 text-center shadow-card ring-1 ring-border">
         <span className="flex size-12 items-center justify-center rounded-2xl bg-muted">
           <Icon icon={UserBlock01Icon} size={24} />
         </span>
         <p className="font-medium">Connect, swap, done.</p>
-        <p className="text-muted-foreground text-sm">History lives in this browser, nowhere else.</p>
+        <p className="text-muted-foreground text-sm">Your wallet is all you bring to another device.</p>
       </div>
     ),
   },
@@ -206,7 +206,7 @@ export function Trust({ sample }: { sample: LandingSample | undefined }) {
             <span>
               / 0{active + 1} — {point?.title}
             </span>
-            <span>
+            <span className="whitespace-nowrap max-[22.5rem]:hidden">
               {active + 1} / {POINTS.length}
             </span>
           </div>

@@ -34,6 +34,8 @@ export const ELECTRUM_WSS_PORT = 50004
  * balances and rent through it (checked live on 2026-11-16: `getTokenAccountsByOwner`, `getBalance`).
  */
 export const REOWN_RPC_URL = 'https://rpc.walletconnect.org/v1/'
+/** BNB Chain's own node: it keeps receipts that Reown's forgets after about a day. */
+export const BNB_RPC_URL = 'https://bsc-dataseed.bnbchain.org'
 
 /** Solana mainnet, as a CAIP-2 chain id. */
 export const SOLANA_MAINNET_CAIP2 = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'

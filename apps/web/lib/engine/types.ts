@@ -1,4 +1,4 @@
-import type { BchAssetId, StableAsset } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideCoin } from '@/lib/constants/assets'
 
 /** The bridges: they carry value between another chain and Bitcoin Cash. */
 export type ProviderId = 'near' | 'thorchain'
@@ -12,7 +12,7 @@ export const PROVIDERS: Record<RouteVia, { name: string; short: string }> = {
   cauldron: { name: 'Cauldron', short: 'Cauldron' },
 }
 
-/** `in`: a stablecoin elsewhere → the Bitcoin Cash side. `out`: the Bitcoin Cash side → a stablecoin elsewhere. */
+/** `in`: a coin elsewhere → the Bitcoin Cash side. `out`: the Bitcoin Cash side → a coin elsewhere. */
 export type BridgeDirection = 'in' | 'out'
 
 /** `local`: both sides on Bitcoin Cash (PUSD, MUSD, BCH), traded on Cauldron alone; no bridge. */
@@ -20,7 +20,7 @@ export type Direction = BridgeDirection | 'local'
 
 export interface BridgePair {
   direction: BridgeDirection
-  stable: StableAsset
+  coin: OutsideCoin
   bchAsset: BchAssetId
 }
 
@@ -38,8 +38,10 @@ export function isLocal(pair: Pair): pair is LocalPair {
 
 export interface QuoteRequest<P extends Pair = Pair> {
   pair: P
-  /** What the person pays, in the paying asset's base units. */
+  /** What the person pays, in the paying asset's base units, or what they want to receive (`exact`). */
   amount: bigint
+  /** `receive`: `amount` is what should arrive, and the pay amount is worked back from it (lib/engine/receive.ts). */
+  exact?: 'pay' | 'receive'
   slippageBps: number
   /** Real addresses once wallets are connected; without them the quote is a price only (dry). */
   addresses?: SwapAddresses
@@ -50,7 +52,10 @@ export interface QuoteRequest<P extends Pair = Pair> {
   swapContract?: boolean
 }
 
-/** The person's addresses. A swap that stays on Bitcoin Cash has no stablecoin side. */
+/**
+ * The person's addresses. `stableSide` is the one on the other chain, whatever the coin (saved swaps in people's
+ * browsers carry that name). A swap that stays on Bitcoin Cash has none.
+ */
 export interface SwapAddresses {
   stableSide?: string
   bchPlain: string
@@ -105,4 +110,13 @@ export type Unavailable = 'halted' | 'below-minimum' | 'unsupported' | 'no-liqui
 
 export type RouteOutcome =
   | { ok: true; route: Route }
-  | { ok: false; provider: RouteVia; reason: Unavailable; message: string; minimum?: bigint }
+  | {
+      ok: false
+      provider: RouteVia
+      reason: Unavailable
+      message: string
+      /** In the paying asset's base units. */
+      minimum?: bigint
+      /** A minimum the provider states in dollars. */
+      minimumUsd?: number
+    }

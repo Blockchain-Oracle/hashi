@@ -1,6 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
-import { BCH_ASSETS, STABLES, type StableAsset } from '@/lib/constants/assets'
+import { BCH_ASSETS, OUTSIDE_COINS, type OutsideCoin } from '@/lib/constants/assets'
 import { CAULDRON_INDEXER_URL } from '@/lib/constants/providers'
 import { routeCosts } from '@/lib/engine/costs'
 import { quoteRoute } from '@/lib/engine/quote'
@@ -36,7 +36,7 @@ export interface TokenMarket {
 }
 
 export interface LandingSample {
-  stable: Pick<StableAsset, 'symbol' | 'chain'>
+  stable: Pick<OutsideCoin, 'symbol' | 'chain'>
   amountIn: number
   amountOut: number
   bchAsset: 'PUSD'
@@ -89,11 +89,11 @@ async function market(id: 'PUSD' | 'MUSD', bchUsd: number): Promise<TokenMarket>
 
 /** One real route right now: 100 USDC on Base to PUSD (price only; nothing is sent). */
 async function sample(prices: Record<string, number>): Promise<LandingSample | undefined> {
-  const stable = STABLES.find((s) => s.chain === 'base' && s.symbol === 'USDC')
+  const stable = OUTSIDE_COINS.find((s) => s.chain === 'base' && s.symbol === 'USDC')
   if (!stable) return undefined
   const outcome = await withTimeout(
     quoteRoute('near', {
-      pair: { direction: 'in', stable, bchAsset: 'PUSD' },
+      pair: { direction: 'in', coin: stable, bchAsset: 'PUSD' },
       amount: 100n * 10n ** BigInt(stable.decimals),
       slippageBps: 100,
     }),

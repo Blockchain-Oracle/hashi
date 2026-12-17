@@ -6,7 +6,7 @@ import { Panel } from '@/components/kit/panel'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { type Health, useProviderHealth } from '@/features/routes/use-provider-health'
 import { BCH_ASSETS } from '@/lib/constants/assets'
-import { formatAmount } from '@/lib/format'
+import { formatShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const DOT: Record<Health, string> = {
@@ -36,7 +36,7 @@ export const StatusPopover = memo(function StatusPopover() {
       bodyClassName="px-3"
       trigger={
         <PopoverTrigger
-          className="flex h-8 items-center gap-2 rounded-full px-3 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+          className="thumb-area flex h-8 items-center gap-2 rounded-full px-3 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
           aria-label={`Services: ${WORD[overall]}`}
         >
           <span className={cn('relative size-2 rounded-full', DOT[overall])}>
@@ -68,7 +68,7 @@ export const StatusPopover = memo(function StatusPopover() {
           health={state.cauldron}
           detail={
             router.data
-              ? `1 PUSD = ${formatAmount(router.data.sats, BCH_ASSETS.BCH.decimals, 8)} BCH · ${router.data.ms} ms`
+              ? `1 PUSD = ${formatShort(router.data.sats, BCH_ASSETS.BCH.decimals, 8)} BCH`
               : 'PUSD and MUSD trades'
           }
         />

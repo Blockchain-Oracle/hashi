@@ -12,9 +12,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
 import { AssetLogo, AssetOnChain } from '@/components/kit/logos'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import type { PublicCrossing, Side } from '@/lib/explorer/crossings.server'
+import { formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { STATUS } from './status'
 
@@ -29,6 +30,9 @@ function ago(at: number, now: number) {
   return `${Math.round(hours / 24)} d ago`
 }
 
+/** A time that was measured, so without the "~" of an estimate. */
+const took = (seconds: number) => formatDuration(seconds).replace('~', '')
+
 function amount(value: string) {
   const n = Number(value)
   if (!Number.isFinite(n)) return value
@@ -37,7 +41,7 @@ function amount(value: string) {
 
 /** One side of a crossing: the coin with its chain, the whole amount, and the chain's name under it. */
 function Leg({ side }: { side: Side }) {
-  const asset = side.asset as StableSymbol | BchAssetId
+  const asset = side.asset as OutsideSymbol | BchAssetId
   return (
     <span className="flex items-center gap-2.5">
       {side.chain === 'bch' ? (
@@ -183,16 +187,21 @@ export function CrossingList({
                   aria-hidden
                 />
                 <span className="font-medium">{STATUS[c.status].label}</span>
+                {c.tookSeconds ? (
+                  <span title="From the quote to the block that holds the delivery">
+                    in {took(c.tookSeconds)}
+                  </span>
+                ) : null}
                 <span className="text-muted-foreground">· {ago(c.at, now)}</span>
               </span>
-              <div className="flex flex-wrap gap-1.5 lg:justify-end">
+              <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3.5 lg:justify-end">
                 {c.links.map((link) => (
                   <a
                     key={link.href}
                     href={link.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-medium text-xs transition-colors hover:bg-primary hover:text-primary-foreground"
+                    className="thumb-area inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-medium text-xs transition-colors hover:bg-primary hover:text-primary-foreground"
                   >
                     {link.label}
                     <Icon icon={ArrowUpRight01Icon} size={12} />

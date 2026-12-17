@@ -1,95 +1,157 @@
-// What the paying wallet holds, as hashi.cash shows it above "You pay" (asset-panel.tsx, use-balances.ts): the
-// balance with Max, and "Not enough …" instead of going on. A stablecoin wallet's balance is read on its chain through
-// the card's own WalletConnect setup; the Bitcoin Cash wallet is paired on Hashi's server, which scans its coins.
+// What the paying wallet holds, as hashi.cash shows it beside "You pay" (asset-panel.tsx, use-balances.ts): the balance
+// with 20%, 50% and Max, and "Not enough …" instead of going on. An EVM wallet is read on its networks through the
+// card's own WalletConnect setup; the Bitcoin Cash wallet is paired on Hashi's server, which scans its coins.
 
 import { formatUnits, parseUnits } from 'viem'
-import { BCH_ASSETS, STABLES } from '../../web/lib/constants/assets'
-import { BCH_SEND_FEE_SATS } from '../../web/lib/constants/fees'
-import { formatAmount } from '../../web/lib/format'
+import { ALL_COINS } from '../../web/lib/coins'
+import { isDollarCoin } from '../../web/lib/constants/assets'
+import { BCH_SEND_FEE_SATS, NATIVE_FEE_HEADROOM } from '../../web/lib/constants/fees'
+import { displayDecimals, formatShort, formatUsd, minimumToShow } from '../../web/lib/format'
+import { chainName, coinOf, feeCoin } from './assets'
 import { callCard } from './host'
-import { assetOf, direction, flow, isBchKey, payByNow, state } from './state'
+import { assetOf, direction, evmHeld, flow, isBchKey, payByNow, selectedRoute, state } from './state'
 import { render } from './views'
 
 const wallet = () => import('./wallets/evm')
+const SHARES = [20, 50]
+const PRESET_DOLLARS = [10, 50, 100]
 
-/** Decimals of an asset key: `USDC.base` (6; USDT on BNB Chain has 18), BCH (8), PUSD and MUSD (2). */
-export function decimalsOf(key: string): number {
-  if (key === 'BCH') return 8
-  if (key === 'PUSD' || key === 'MUSD') return BCH_ASSETS[key].decimals
-  const { symbol, chain } = assetOf(key)
-  return STABLES.find((s) => s.symbol === symbol && s.chain === chain)?.decimals ?? 6
-}
+const decimalsOf = (key: string) => coinOf(key)?.decimals ?? 6
 
 /**
- * What the connected wallets hold of an asset, once read: the stablecoin wallet for USDC and USDT, the paired Bitcoin
+ * What the connected wallets hold of a coin, once read: the EVM wallet for coins on its networks, the paired Bitcoin
  * Cash wallet for BCH, PUSD and MUSD. Undefined while that wallet isn't connected or hasn't answered.
  */
 export function heldOf(key: string): bigint | undefined {
-  const [book, owner] = isBchKey(key)
-    ? [flow.bchBalances, flow.bchSession?.id]
-    : [flow.evmBalances, flow.evm?.address]
-  const value = owner && book.owner === owner ? book.values[key] : undefined
+  const value = isBchKey(key)
+    ? flow.bchSession && flow.bchBalances.owner === flow.bchSession.id
+      ? flow.bchBalances.values[key]
+      : undefined
+    : evmHeld(key)
   return value === undefined ? undefined : BigInt(value)
 }
 
 /** The paying wallet's balance of what's paid, once read; undefined while no paying wallet is connected. */
 export function payBalance(): bigint | undefined {
-  if (direction() === 'out') return heldOf(state.from)
   return payByNow() === 'wallet' ? heldOf(state.from) : undefined
 }
 
+/** Paying with the network's own coin, which its fee is paid in too. */
+const paysOwnCoin = () => {
+  const asset = coinOf(state.from)?.asset
+  return asset?.kind === 'coin' && asset.coin.address === null
+}
+
 /**
- * Max (use-swap.ts): the whole balance, except that a BCH send to a bridge keeps back its network fee, which the
- * server works out from the coins it spends (`BCHMax`). A server from before it did keeps back the flat estimate.
+ * Max (use-swap.ts): the whole balance, except that a network's own coin keeps back its sending fee with room to spare,
+ * on whichever route asks for more, and a BCH send keeps back its network fee, which the server works out from the
+ * coins it spends (`BCHMax`). A server from before it did keeps back the flat estimate.
  */
-export function payMax(): bigint | undefined {
+function payMax(): bigint | undefined {
   const balance = payBalance()
   if (balance === undefined) return undefined
+  if (paysOwnCoin()) {
+    let dearest = 0n
+    for (const { gasWei } of state.quote?.routes ?? []) {
+      const fee = BigInt(gasWei ?? 0)
+      if (fee > dearest) dearest = fee
+    }
+    if (dearest === 0n) return undefined
+    const keep = dearest * NATIVE_FEE_HEADROOM
+    return balance > keep ? balance - keep : 0n
+  }
   if (state.from !== 'BCH') return balance
   const max = flow.bchBalances.values.BCHMax
   if (max !== undefined) return BigInt(max)
   return balance > BCH_SEND_FEE_SATS ? balance - BCH_SEND_FEE_SATS : 0n
 }
 
-/**
- * Max as typed into the amount: rounded down to 6 decimals (8 for BCH), so the quote's round trip through a number
- * gives back exactly this text and it never exceeds the balance (USDT on BNB Chain has 18 decimals).
- */
-export const maxText = () => {
-  const max = payMax()
-  if (max === undefined) return undefined
+/** Cut down to `places`, never rounded up, so an amount filled in is never more than the wallet holds. */
+function cut(units: bigint, places: number) {
   const decimals = decimalsOf(state.from)
-  const step = 10n ** BigInt(Math.max(0, decimals - (state.from === 'BCH' ? 8 : 6)))
-  return formatUnits(max - (max % step), decimals)
+  const step = 10n ** BigInt(Math.max(0, decimals - places))
+  return formatUnits(units >= step ? units - (units % step) : units, decimals)
 }
 
-/** A balance as hashi.cash shows it (asset-panel.tsx, token-picker.tsx): 4 places, 2 for PUSD and MUSD. */
-export const balanceText = (balance: bigint, key = state.from) => {
-  const decimals = decimalsOf(key)
-  return formatAmount(balance, decimals, decimals > 2 ? 4 : 2)
-}
-
-/** The amount typed is more than the wallet can pay. Unknown balances never block. */
-export function notEnough(): boolean {
+/**
+ * swap-card.tsx presetsFor: a fifth, half, all of what the wallet can pay. With no wallet and nothing typed yet, round
+ * dollars, or that many dollars' worth of the coin at its live price.
+ */
+export function presets(): { label: string; amount: string }[] {
+  const { symbol } = assetOf(state.from)
   const max = payMax()
-  if (max === undefined) return false
+  if (max !== undefined) {
+    if (max === 0n) return []
+    const places = isDollarCoin(symbol) ? 2 : 6
+    return [
+      ...SHARES.map((share) => ({ label: `${share}%`, amount: cut((max * BigInt(share)) / 100n, places) })),
+      { label: 'Max', amount: cut(max, state.from === 'BCH' ? 8 : 6) },
+    ]
+  }
+  if (state.amount || state.dollars) return []
+  if (isDollarCoin(symbol)) return PRESET_DOLLARS.map((d) => ({ label: `$${d}`, amount: String(d) }))
+  const price = state.quote?.prices?.[symbol]
+  if (!price) return []
+  const decimals = decimalsOf(state.from)
+  return PRESET_DOLLARS.map((d) => ({
+    label: `$${d}`,
+    amount: formatUnits(
+      minimumToShow(parseUnits((d / price).toFixed(decimals), decimals), decimals, symbol),
+      decimals,
+    ),
+  }))
+}
+
+/** What the typed amount is worth at the live price, for while no route has said it. */
+export function typedUsd(): string | null {
+  const price = state.quote?.prices?.[assetOf(state.from).symbol]
+  const amount = Number(state.amount)
+  return price && amount > 0 ? formatUsd(price * amount) : null
+}
+
+/** A balance in about six figures, as hashi.cash shows it. */
+export const balanceText = (balance: bigint, key = state.from) =>
+  formatShort(balance, decimalsOf(key), displayDecimals(assetOf(key).symbol))
+
+/** What's typed, in base units. */
+function typed(): bigint {
   try {
-    return parseUnits(state.amount || '0', decimalsOf(state.from)) > max
+    return parseUnits(state.amount || '0', decimalsOf(state.from))
   } catch {
-    return false
+    return 0n
   }
 }
 
 /**
- * Reads every USDC and USDT the stablecoin wallet holds, on all seven EVM chains (the pay panel shows one, the token
- * picker all of them). The wallet is taken before the read, so an answer for an account since replaced is dropped.
+ * The amount typed is more than the wallet can pay. Unknown balances never block. A network's own coin may go past Max,
+ * down to its real fee (`shortOnGas`): Max only leaves room for a busy hour.
  */
-async function readStables() {
+export function notEnough(): boolean {
+  const spendable = paysOwnCoin() ? payBalance() : payMax()
+  return spendable !== undefined && typed() > spendable
+}
+
+/** The wallet can't pay the deposit's gas: the coin it's short of, and where. */
+export function shortOnGas(): { symbol: string; chain: string } | undefined {
+  const gasWei = selectedRoute()?.gasWei
+  if (direction() === 'out' || payByNow() === 'send' || !gasWei) return undefined
+  const { chain } = assetOf(state.from)
+  const key = feeCoin(chain)
+  const held = heldOf(key)
+  if (held === undefined || held >= BigInt(gasWei) + (paysOwnCoin() ? typed() : 0n)) return undefined
+  return { symbol: assetOf(key).symbol, chain: chainName(chain) }
+}
+
+/**
+ * Reads every coin the EVM wallet holds, on all its networks (the pay panel shows one, the coin list all of them). The
+ * wallet is taken before the read, so an answer for an account since replaced is dropped.
+ */
+async function readCoins() {
   const owner = flow.evm?.address
   if (!owner) return false
-  const values = await (await wallet()).tokenBalances(owner)
+  const values = await (await wallet()).coinBalances(owner)
   if (flow.evm?.address !== owner) return false
-  // A chain that didn't answer this time keeps what it said last time.
+  // A network that didn't answer this time keeps what it said last time.
   const kept = flow.evmBalances.owner === owner ? flow.evmBalances.values : {}
   const next = { ...kept, ...values }
   const changed = JSON.stringify(next) !== JSON.stringify(kept)
@@ -109,12 +171,12 @@ async function readBch() {
 }
 
 let reading = false
-/** Asked again while a read was out (another token picked, a wallet connected): one more read follows it. */
+/** Asked again while a read was out (another coin picked, a wallet connected): one more read follows it. */
 let again = false
 
 /**
- * Reads the connected wallets again, both at once (the stablecoin wallet on its chains, the Bitcoin Cash wallet by
- * Hashi's scan); redraws only when something changed. Quiet on failure (the swap still works).
+ * Reads the connected wallets again, both at once (the EVM wallet on its networks, the Bitcoin Cash wallet by Hashi's
+ * scan); redraws only when something changed. Quiet on failure (the swap still works).
  */
 export async function refreshBalances() {
   if (reading) {
@@ -126,7 +188,7 @@ export async function refreshBalances() {
     do {
       again = false
       const reads = await Promise.all([
-        flow.evm ? readStables().catch(() => false) : false,
+        flow.evm ? readCoins().catch(() => false) : false,
         flow.bchSession ? readBch().catch(() => false) : false,
       ])
       if (reads.some(Boolean)) render()
@@ -134,4 +196,14 @@ export async function refreshBalances() {
   } finally {
     reading = false
   }
+}
+
+/** Every balance read so far, for the coin list (lib/coins heldCoins). */
+export function heldNow() {
+  const assets = new Map<string, bigint>()
+  for (const { key } of ALL_COINS) {
+    const held = heldOf(key)
+    if (held !== undefined) assets.set(key, held)
+  }
+  return { assets }
 }

@@ -12,7 +12,7 @@ import { Area, Arrows, Caps, Chip, Coin, Dot, Ground, HashiTile, KeyTile, Leg, L
 
 const LOOP = 8
 const STEPS = [
-  "You approve in your wallet, on any of eight chains (Reown AppKit)",
+  "You approve in your wallet, or send it yourself, from any of twelve networks",
   "NEAR Intents or THORChain carry it to your swap contract",
   "Hashi, in your browser, trades it on Cauldron with the swap's own key",
   "PUSD or MUSD to your wallet (WizardConnect); Hashi's server only returns unfinished BCH",

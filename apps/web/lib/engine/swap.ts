@@ -1,6 +1,6 @@
 import { del, entries, get, set } from 'idb-keyval'
 import type { ArrivalTerms } from '@/lib/bch/arrival/contract'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import type { ExternalChainId } from '@/lib/constants/chains'
 import type { Direction, RouteVia, SwapAddresses } from './types'
 
@@ -59,7 +59,7 @@ export interface SwapRecord {
   provider: RouteVia
   direction: Direction
   /** The stablecoin side of a bridged swap; absent when the swap stays on Bitcoin Cash. */
-  stable?: { chain: ExternalChainId; symbol: StableSymbol }
+  stable?: { chain: ExternalChainId; symbol: OutsideSymbol }
   /** Bridged: the Bitcoin Cash side. Staying on Bitcoin Cash (`local`): what the person receives. */
   bchAsset: BchAssetId
   /** `local` only: the Bitcoin Cash asset the person pays. */
@@ -111,6 +111,8 @@ export interface SwapRecord {
   sending?: PendingSend
   /** The stablecoin payout (reverse). */
   payoutTx?: string
+  /** Refunded: what came back, base units of the asset the bridge was paid in (BCH, for a sale). */
+  refundedAmount?: string
   /** What actually arrived, base units of the receiving asset, once known. */
   receivedAmount?: string
   /** What the review showed when the person started: base units of the receiving asset, and the timing. */

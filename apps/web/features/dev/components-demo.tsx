@@ -46,7 +46,7 @@ import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { headline, trackerSteps } from '@/features/activity/steps'
 import { useRouteQuote } from '@/features/routes/use-route-quotes'
-import { BCH_ASSETS, type BchAssetId, STABLES } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import { rankRoutes } from '@/lib/engine/rank'
@@ -55,7 +55,7 @@ import { PROVIDERS, type QuoteRequest, type RouteOutcome } from '@/lib/engine/ty
 import { formatAmount, formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-/** Every asset the picker offers: the 14 stablecoins elsewhere, and the Bitcoin Cash side. */
+/** Every asset the picker offers: the coins on other chains, and the Bitcoin Cash side. */
 type PickerItem = { id: string; label: string; detail: string; asset: string; chain: keyof typeof CHAINS }
 const PICKER_ITEMS: PickerItem[] = [
   ...(['PUSD', 'MUSD', 'BCH'] as BchAssetId[]).map((id) => ({
@@ -65,7 +65,7 @@ const PICKER_ITEMS: PickerItem[] = [
     asset: id,
     chain: 'bch' as const,
   })),
-  ...STABLES.map((s) => ({
+  ...OUTSIDE_COINS.map((s) => ({
     id: `${s.symbol}-${s.chain}`,
     label: s.symbol,
     detail: CHAINS[s.chain].name,
@@ -195,10 +195,10 @@ export function ControlsDemo() {
           </TabsTab>
         </TabsList>
         <TabsPanel value="in" className="pt-3 text-muted-foreground text-sm">
-          USDC or USDT from 8 chains, into PUSD, MUSD or BCH.
+          Any coin from another network, into PUSD, MUSD or BCH.
         </TabsPanel>
         <TabsPanel value="out" className="pt-3 text-muted-foreground text-sm">
-          PUSD, MUSD or BCH, out to USDC or USDT on 8 chains.
+          PUSD, MUSD or BCH, out to any coin on another network.
         </TabsPanel>
       </Tabs>
       <div className="space-y-2">
@@ -218,7 +218,7 @@ export function ControlsDemo() {
 const LIVE_REQUEST: QuoteRequest = {
   pair: {
     direction: 'in',
-    stable: STABLES.find((s) => s.chain === 'ethereum' && s.symbol === 'USDC') as never,
+    coin: OUTSIDE_COINS.find((s) => s.chain === 'ethereum' && s.symbol === 'USDC') as never,
     bchAsset: 'PUSD',
   },
   amount: 100_000_000n,

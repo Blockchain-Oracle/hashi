@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { BCH_SEND_FEE_SATS, THORCHAIN_DEPOSIT_GAS } from '@/lib/constants/fees'
 import { costInReceiveUnits, depositGas, routeCosts } from './costs'
 import type { BridgePair, Pair, Route } from './types'
 
-const usdcBase = STABLES.find((s) => s.symbol === 'USDC' && s.chain === 'base') as BridgePair['stable']
-const usdcSolana = STABLES.find((s) => s.symbol === 'USDC' && s.chain === 'solana') as BridgePair['stable']
+const usdcBase = OUTSIDE_COINS.find((s) => s.symbol === 'USDC' && s.chain === 'base') as BridgePair['coin']
+const usdcSolana = OUTSIDE_COINS.find(
+  (s) => s.symbol === 'USDC' && s.chain === 'solana',
+) as BridgePair['coin']
 // Round numbers: BCH at $200 makes 1 sat = $0.000002, and 5,000 sats per 0.01 PUSD makes PUSD exactly $1.
 const prices = { USDC: 1, BCH: 200 }
 
@@ -28,7 +30,7 @@ function route(pair: Pair, over: Partial<Route>): Route {
 describe('route costs', () => {
   it('splits USDC → PUSD into bridge, Cauldron and gas', () => {
     const r = route(
-      { direction: 'in', stable: usdcBase, bchAsset: 'PUSD' },
+      { direction: 'in', coin: usdcBase, bchAsset: 'PUSD' },
       {
         amountIn: 10_000_000n, // 10 USDC
         bridgeSats: 4_950_000n, // $9.90 crossed
@@ -55,7 +57,7 @@ describe('route costs', () => {
 
   it('charges the Bitcoin Cash send when paying out with BCH', () => {
     const r = route(
-      { direction: 'out', stable: usdcBase, bchAsset: 'BCH' },
+      { direction: 'out', coin: usdcBase, bchAsset: 'BCH' },
       { amountIn: 5_000_000n, bridgeSats: 5_000_000n, amountOut: 9_900_000n },
     )
     const costs = routeCosts(r, prices)
@@ -65,13 +67,13 @@ describe('route costs', () => {
   })
 
   it('cannot price a route without the coin prices', () => {
-    const r = route({ direction: 'in', stable: usdcBase, bchAsset: 'BCH' }, { amountIn: 1n, amountOut: 1n })
+    const r = route({ direction: 'in', coin: usdcBase, bchAsset: 'BCH' }, { amountIn: 1n, amountOut: 1n })
     expect(routeCosts(r, {})).toBeUndefined()
   })
 
   it('restates gas in the receiving asset', () => {
     const r = route(
-      { direction: 'in', stable: usdcBase, bchAsset: 'BCH' },
+      { direction: 'in', coin: usdcBase, bchAsset: 'BCH' },
       { amountIn: 1_000_000n, amountOut: 495_000n },
     )
     // $0.50 of gas at $200/BCH is 250,000 sats.

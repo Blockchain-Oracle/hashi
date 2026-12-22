@@ -37,7 +37,7 @@ import { DevSection } from '@/features/dev/section'
 import { SwapPreview } from '@/features/dev/swap-preview'
 import { StepButtonDemo, SwapScreenDemo } from '@/features/dev/swap-screen-demo'
 import { CANDIES, SWATCHES } from '@/features/dev/tokens'
-import { BCH_ASSETS, STABLES } from '@/lib/constants/assets'
+import { BCH_ASSETS, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 
 export const metadata: Metadata = {
@@ -287,7 +287,7 @@ export default function DevPage() {
             ))}
           </div>
           <div className="mt-4 flex flex-wrap gap-4">
-            {STABLES.map((s) => (
+            {OUTSIDE_COINS.map((s) => (
               <span key={`${s.symbol}-${s.chain}`} className="flex items-center gap-2 text-sm">
                 <AssetOnChain asset={s.symbol} chain={s.chain} size={28} />
                 <span>
@@ -323,7 +323,7 @@ export default function DevPage() {
             </MeshCard>
             <MeshCard palette="violet" tilt={4} className="flex h-64 w-56 flex-col justify-end p-6">
               <p className="font-mono text-white/80 text-xs uppercase tracking-[0.08em]">Stablecoins in</p>
-              <p className="text-6xl text-amount">{STABLES.length}</p>
+              <p className="text-6xl text-amount">{OUTSIDE_COINS.length}</p>
             </MeshCard>
             <MeshCard palette="green" tilt={-3} className="flex h-64 w-56 flex-col justify-end p-6">
               <p className="font-mono text-white/80 text-xs uppercase tracking-[0.08em]">BCH stablecoins</p>

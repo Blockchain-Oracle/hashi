@@ -54,6 +54,19 @@ describe('tracker steps', () => {
   it('says a cancelled swap was cancelled, not that its quote expired', () => {
     const cancelled = advance(base, 'expired', CANCELLED_NOTE)
     expect(headline(cancelled)).toEqual({ title: 'Swap cancelled', close: 'Nothing was sent.' })
+    expect(trackerSteps(cancelled, 0).at(-1)).toMatchObject({
+      id: 'end',
+      title: 'You cancelled it',
+      detail: 'Nothing was sent.',
+    })
+  })
+
+  it('links the bridge only once a deposit is out: before that there is no transaction to view', () => {
+    const bridge = (record: SwapRecord) => trackerSteps(record, 0).find((s) => s.id === 'bridge')
+    expect(bridge(base)?.href).toBeUndefined()
+    expect(bridge(advance({ ...base, depositTx: '0xabc' }, 'deposit-sent', 'sent'))?.href).toContain(
+      '0xdeposit',
+    )
   })
 
   it('never says nothing was sent while a send is unresolved', () => {
@@ -63,6 +76,23 @@ describe('tracker steps', () => {
     }
     expect(headline(sending).title).toBe('Checking your last approval')
     expect(headline(sending).close).not.toContain('Nothing')
+  })
+
+  it('waits for a wallet that sends by itself, and never says its payment did not happen', () => {
+    const asked: SwapRecord = {
+      ...base,
+      stable: { chain: 'ton', symbol: 'USDT' },
+      sending: {
+        stage: 'deposit',
+        raw: '',
+        status: 'deposit-sent',
+        note: 'x',
+        patch: {},
+        outside: { kind: 'asked', until: 1 },
+      },
+    }
+    expect(headline(asked).title).toBe('Waiting for your TON wallet')
+    expect(headline(asked).close).not.toContain('Nothing')
   })
 
   it('after selling PUSD, asks only for sending the BCH on', () => {
@@ -107,10 +137,17 @@ describe('tracker steps', () => {
 
   it('marks where a refunded swap stopped and says why', () => {
     const sent = advance({ ...base, depositTx: '0xabc' }, 'deposit-sent', 'sent')
-    const refunded = advance(sent, 'refunded', 'Deadline passed')
-    const steps = trackerSteps(refunded, 0)
-    expect(steps.find((s) => s.id === 'bridge')?.state).toBe('failed')
-    expect(steps.at(-1)).toMatchObject({ id: 'end', state: 'failed', detail: 'Deadline passed' })
+    const refunded = advance(sent, 'refunded', 'Deadline passed', { refundedAmount: '24990000' })
+    // Where it stopped, then the money back: nothing that never happened is listed between them.
+    expect(states(refunded)).toEqual([
+      ['deposit', 'done'],
+      ['bridge', 'failed'],
+      ['end', 'done'],
+    ])
+    expect(trackerSteps(refunded, 0).at(-1)).toMatchObject({
+      title: '24.99 USDC back with you',
+      detail: 'Deadline passed',
+    })
   })
 
   it('walks a reverse swap of plain BCH without a Cauldron step', () => {

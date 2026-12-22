@@ -1,5 +1,5 @@
 """The README banner, drawn as SVG in light and dark from Hashi's own type, mark, colours and a real capture of the
-swap card (.github/assets/captures/swap-card-{light,dark}.png, a live quote of 18 Nov 2026, 19:13 UTC).
+swap card (.github/assets/captures/swap-card-{light,dark}.png, a live quote of 16 Dec 2026, 22:52 UTC).
 
     python3 .github/assets/banner/banner.py           # writes banner-{light,dark}.svg beside this file
     uv run --with playwright python .github/render_svg.py .github/assets/banner/banner-light.svg .github/assets/banner-light.png
@@ -20,14 +20,14 @@ THEMES = {
 def svg(theme: str) -> str:
     t = THEMES[theme]
     font = lambda name: f"../../../docs-site/assets/fonts/{name}"  # noqa: E731  (relative to this folder)
-    # The card: 1072 x 1394 px at 2x, shown 430 px wide on the right, bleeding off the bottom edge.
+    # The card: 1072 x 1460 px at 2x, shown 430 px wide on the right, bleeding off the bottom edge.
     card_w = 430
-    card_h = card_w * 1394 / 1072
-    card_x, card_y = W - card_w - 96, 64
-    # The capture carries its page background; only the card itself is shown: 28 px of page around a 480 x 641 card
-    # (2x), corners 2rem.
+    card_h = card_w * 1460 / 1072
+    card_x, card_y = W - card_w - 96, 28
+    # The capture carries its page background; only the card itself is shown: 28 px of page around a 480 x 674 card
+    # (2x), corners 2.25rem.
     k = card_w / 1072
-    cx, cy, cw, ch, cr = card_x + 56 * k, card_y + 56 * k, 960 * k, 1282 * k, 64 * k
+    cx, cy, cw, ch, cr = card_x + 56 * k, card_y + 56 * k, 960 * k, 1348 * k, 72 * k
     # The drum bridge of the mark, drawn wide under the words: the one vermilion line.
     arch = f'M 80 {H - 38} C 270 {H - 128}, 560 {H - 128}, 750 {H - 38}'
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
@@ -60,8 +60,8 @@ def svg(theme: str) -> str:
   </g>
   <text x="96" y="262" class="hero">Dollars in,</text>
   <text x="96" y="346" class="hero">dollars out.</text>
-  <text x="98" y="402" class="sub">USDC and USDT from eight chains to PUSD, MUSD</text>
-  <text x="98" y="436" class="sub">or BCH on Bitcoin Cash, and back.</text>
+  <text x="98" y="402" class="sub">USDC, ETH, SOL, BTC and more from twelve networks</text>
+  <text x="98" y="436" class="sub">to PUSD, MUSD or BCH on Bitcoin Cash, and back.</text>
   <text x="98" y="490" class="label">NEAR INTENTS · THORCHAIN · CAULDRON · WIZARDCONNECT</text>
 
   <rect x="{cx:.1f}" y="{cy:.1f}" width="{cw:.1f}" height="{ch:.1f}" rx="{cr:.1f}" fill="{t['bg']}" filter="url(#lift)"/>

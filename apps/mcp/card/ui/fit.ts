@@ -1,8 +1,8 @@
 // Big amounts shrink to fit their row, so a long BCH amount or a narrow chat never cuts a number short ("48.…").
-// The size its length class sets (styles/swap.ts) is the most it takes; it only ever gets smaller from there.
+// The size its stylesheet sets is the most it takes; it only ever gets smaller from there.
 
-/** The least an amount shrinks to (a ten-digit BCH amount in the narrowest chat). */
-const MIN_PX = 18
+/** The least an amount shrinks to: under 16 px, an iPhone zooms the page into the field. */
+const MIN_PX = 16
 /** A hair of room, so rounding never leaves the last digit clipped. */
 const SLACK = 0.97
 
@@ -17,4 +17,4 @@ export function fitAmount(el: HTMLElement) {
 }
 
 export const fitAmounts = (root: ParentNode = document) =>
-  root.querySelectorAll<HTMLElement>('.amount').forEach(fitAmount)
+  root.querySelectorAll<HTMLElement>('.amount,.la,.fit').forEach(fitAmount)

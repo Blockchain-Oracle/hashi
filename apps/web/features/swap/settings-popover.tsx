@@ -6,7 +6,6 @@ import { Icon } from '@/components/kit/icon'
 import { Panel } from '@/components/kit/panel'
 import { Button } from '@/components/ui/button'
 import { PopoverTrigger } from '@/components/ui/popover'
-import { CHAINS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import { cn } from '@/lib/utils'
 import type { Swap } from './use-swap'
@@ -14,16 +13,11 @@ import type { Swap } from './use-swap'
 const PRESETS = [50, 100, 200, 300] as const
 const MAX_BPS = 5000
 
-/**
- * Swap settings: how far the price may move before the swap refunds instead of filling,
- * and an optional recipient on the destination chain, checked as it is typed.
- */
+/** Swap settings: how far the price may move before the swap refunds instead of filling. */
 export function SettingsPopover({ swap }: { swap: Swap }) {
-  const { state, dispatch, pair, recipientAllowed, recipient } = swap
+  const { state, dispatch } = swap
   const custom = !PRESETS.includes(state.slippageBps as (typeof PRESETS)[number])
   const [customText, setCustomText] = useState(custom ? String(state.slippageBps / 100) : '')
-  const destination = pair.direction === 'out' ? CHAINS[pair.stable.chain].name : 'Bitcoin Cash'
-  const received = pair.direction === 'local' ? pair.to : pair.bchAsset
 
   return (
     <Panel
@@ -33,7 +27,7 @@ export function SettingsPopover({ swap }: { swap: Swap }) {
       trigger={
         <PopoverTrigger
           render={<Button variant="ghost" size="icon-sm" aria-label="Swap settings" />}
-          className={cn(state.slippageBps !== DEFAULT_SLIPPAGE_BPS && 'text-primary')}
+          className={cn('thumb-area', state.slippageBps !== DEFAULT_SLIPPAGE_BPS && 'text-primary')}
         >
           <Icon icon={Settings02Icon} />
         </PopoverTrigger>
@@ -95,44 +89,6 @@ export function SettingsPopover({ swap }: { swap: Swap }) {
               </span>
             ) : null}
           </p>
-        </div>
-
-        <div className="flex flex-col gap-2.5 border-border border-t pt-4">
-          <span className="font-medium">Send to another address</span>
-          {recipientAllowed ? (
-            <>
-              <input
-                value={state.recipient}
-                onChange={(e) => dispatch({ type: 'recipient', value: e.target.value })}
-                placeholder={`Your connected ${destination} wallet`}
-                aria-label={`Recipient on ${destination}`}
-                spellCheck={false}
-                autoComplete="off"
-                className={cn(
-                  'h-11 w-full rounded-xl bg-muted px-3 font-mono text-sm outline-none pointer-coarse:text-base focus:shadow-[inset_0_0_0_1.5px_var(--ring)]',
-                  recipient && !recipient.ok && 'shadow-[inset_0_0_0_1.5px_var(--destructive)]',
-                )}
-              />
-              <p
-                className={cn(
-                  'text-xs leading-relaxed',
-                  recipient && !recipient.ok ? 'text-destructive' : 'text-muted-foreground',
-                )}
-              >
-                {recipient && !recipient.ok
-                  ? recipient.error
-                  : recipient?.ok
-                    ? `Funds arrive at this ${destination} address, not your wallet.`
-                    : `Optional. An address on ${destination}; leave it empty to use your wallet.`}
-              </p>
-            </>
-          ) : (
-            <p className="text-muted-foreground text-xs leading-relaxed">
-              {pair.direction === 'local'
-                ? `${received} arrives in your connected Bitcoin Cash wallet: that wallet approves the Cauldron swap.`
-                : `${received} arrives in your connected Bitcoin Cash wallet: that wallet approves the Cauldron swap that turns the bridged BCH into ${received}.`}
-            </p>
-          )}
         </div>
       </div>
     </Panel>

@@ -43,7 +43,8 @@ export function Panel({
     <>
       <Popover open={open && !phone} onOpenChange={setOpen}>
         {trigger}
-        <PopoverPopup className={className} {...place}>
+        {/* Too tall for the screen, it scrolls under its button: never beside it, over the page's own bar. */}
+        <PopoverPopup className={className} collisionAvoidance={{ fallbackAxisSide: 'none' }} {...place}>
           {children}
         </PopoverPopup>
       </Popover>

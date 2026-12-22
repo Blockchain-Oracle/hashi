@@ -3,7 +3,7 @@
 // where it lands are chosen on the swap itself (pay-by.tsx), so nothing here asks a question of its own.
 
 import { report } from './host'
-import { direction, flow, selectedRoute, session, stableAsset, state, type View } from './state'
+import { direction, flow, outsideAsset, selectedRoute, session, state, type View } from './state'
 import { payFromBch, payFromWallet } from './swap'
 import { render } from './views'
 import { pairBch } from './wallets/bch'
@@ -16,8 +16,8 @@ export function go(view: View) {
   render()
 }
 
-/** The chain of the stablecoin wallet: the running swap's, or the one being priced. */
-const stableChain = () => session.swap?.pay.chain ?? stableAsset().chain
+/** The network of the EVM wallet: the running swap's, or the one being priced. */
+const outsideChain = () => session.swap?.pay.chain ?? outsideAsset().chain
 
 /** The Bitcoin Cash wallet, by its code: where it lands going in, what pays coming out. Back to the swap once paired. */
 export function connectBchWallet() {
@@ -25,14 +25,11 @@ export function connectBchWallet() {
   if (!flow.bchPairing) void pairBch(() => state.view === 'connect-bch' && go('main'))
 }
 
-/** The stablecoin wallet, by WalletConnect's code: what pays going in, where it lands coming out. */
+/** The EVM wallet, by WalletConnect's code: what pays going in, where it lands coming out. */
 export function connectEvmWallet() {
   go('connect-evm')
-  void wallet().then((w) => w.pairWallet(stableChain(), () => state.view === 'connect-evm' && go('main')))
+  void wallet().then((w) => w.pairWallet(outsideChain(), () => state.view === 'connect-evm' && go('main')))
 }
-
-/** The receive panel's Connect chip: the wallet that receives (Bitcoin Cash going in, the stablecoin coming out). */
-export const connectDestination = () => (direction() === 'in' ? connectBchWallet() : connectEvmWallet())
 
 /** Review swap: the last look before any wallet is asked. */
 export function openReview() {
@@ -40,7 +37,7 @@ export function openReview() {
   go('review')
 }
 
-/** pay-by.tsx's switches: how it's paid going in, where the stablecoin goes coming out. */
+/** pay-by.tsx's switches: how it's paid going in, where the coin goes coming out. */
 export function setPayBy(value: 'wallet' | 'send') {
   flow.payBy = value
   render()
@@ -54,7 +51,7 @@ export function setReceiveBy(value: 'wallet' | 'paste') {
 export function connectPayingWallet() {
   go('connect-evm')
   void wallet().then((w) =>
-    w.pairWallet(stableChain(), () => {
+    w.pairWallet(outsideChain(), () => {
       go('track')
       void payFromWallet()
     }),

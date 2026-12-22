@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { STABLES } from '@/lib/constants/assets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { rankRoutes } from './rank'
 import type { BridgePair, ProviderId, Route, RouteOutcome } from './types'
 
-const pair: BridgePair = { direction: 'in', stable: STABLES[0] as BridgePair['stable'], bchAsset: 'PUSD' }
+const pair: BridgePair = { direction: 'in', coin: OUTSIDE_COINS[0] as BridgePair['coin'], bchAsset: 'PUSD' }
 
 function route(provider: ProviderId, amountOut: bigint, etaSeconds: number): RouteOutcome {
   const r: Route = {

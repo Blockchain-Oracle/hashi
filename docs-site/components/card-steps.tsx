@@ -31,7 +31,8 @@ export function CardStep({
       <div className="max-w-sm">
         <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-(--vermilion-text)">{eyebrow}</span>
         <h3 className="mt-2 font-medium text-xl tracking-[-0.02em] text-fd-foreground">{title}</h3>
-        <p className="mt-2 text-[15px] leading-relaxed text-fd-muted-foreground">{children}</p>
+        {/* MDX wraps the words in their own <p>. */}
+        <div className="mt-2 text-[15px] leading-relaxed text-fd-muted-foreground">{children}</div>
       </div>
       <div className="w-full max-w-[26rem] justify-self-center">
         {/* biome-ignore lint/performance/noImgElement: a static export; the file is pre-sized */}

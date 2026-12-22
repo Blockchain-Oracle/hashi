@@ -9,7 +9,6 @@ import {
   Wallet01Icon,
 } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
-import type { Route } from 'next'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { CopyButton } from '@/components/kit/copy-button'
@@ -22,19 +21,29 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { transactionHeight } from '@/lib/bch/electrum'
-import { CHAINS } from '@/lib/constants/chains'
+import { CHAINS, connects } from '@/lib/constants/chains'
 import { STATUS_TROUBLE_MS } from '@/lib/constants/limits'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
-import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
+import { wasCancelled } from '@/lib/engine/expiry'
+import { STILL_OPEN } from '@/lib/engine/outside-pay'
+import { isAsked, looksFirst, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
-import { displayDecimals, formatAmount, shortAddress } from '@/lib/format'
+import { displayDecimals, formatAmount, formatShort, shortAddress } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { LiveProgressPanel } from './live-progress'
 import { liveProgress, shortProgress } from './progress'
 import { SendPanel } from './send-panel'
-import { bridgeExplorerUrl, headline, paySide, receiveSide, secondsLeft, trackerSteps } from './steps'
+import {
+  againHref,
+  bridgeExplorerUrl,
+  headline,
+  paySide,
+  receiveSide,
+  secondsLeft,
+  trackerSteps,
+} from './steps'
 import { useSwapRunner } from './use-swap-runner'
 
 export const STATUS_PILL: Record<SwapStatus, { tone: PillTone; label: string }> = {
@@ -52,6 +61,7 @@ export const STATUS_PILL: Record<SwapStatus, { tone: PillTone; label: string }> 
 /** The status pill for a swap: a swap contract trading by itself is "Swapping", not "One approval left". */
 export function statusPill(record: SwapRecord): { tone: PillTone; label: string } {
   if (record.status === 'bch-arrived' && tradesOnArrival(record)) return STATUS_PILL.swapping
+  if (wasCancelled(record)) return { tone: 'ink', label: 'Cancelled' }
   return STATUS_PILL[record.status]
 }
 
@@ -72,19 +82,6 @@ function useNow(active: boolean): number {
     return () => clearInterval(timer)
   }, [active])
   return now
-}
-
-/** "New swap" with the same pair, so a refund or a repeat is one click away. */
-export function againHref(record: SwapRecord): Route {
-  const stable = record.stable ? `${record.stable.symbol}.${record.stable.chain}` : undefined
-  const params = new URLSearchParams(
-    record.direction === 'local' || !stable
-      ? { from: record.bchFrom ?? 'BCH', to: record.bchAsset }
-      : record.direction === 'in'
-        ? { from: stable, to: record.bchAsset }
-        : { from: record.bchAsset, to: stable },
-  )
-  return `/swap?${params}` as Route
 }
 
 /**
@@ -140,7 +137,7 @@ export function Tracker({ id }: { id: string }) {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 pt-10 sm:pt-14">
       <Link
         href="/activity"
-        className="flex w-fit items-center gap-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
+        className="thumb-area flex w-fit items-center gap-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
       >
         <Icon icon={ArrowLeft01Icon} />
         Activity
@@ -171,7 +168,7 @@ export function Tracker({ id }: { id: string }) {
           <div className="grid grid-cols-1 items-center gap-3 rounded-[1.6rem] bg-muted p-4 sm:grid-cols-[1fr_auto_1fr]">
             <Amount
               label={record.status === 'quoted' || record.status === 'expired' ? 'You pay' : 'You paid'}
-              amount={formatAmount(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))}
+              amount={formatShort(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))}
               symbol={pay.symbol}
               chain={pay.chain}
             />
@@ -183,7 +180,7 @@ export function Tracker({ id }: { id: string }) {
               label={record.receivedAmount ? 'You received' : 'You receive'}
               amount={
                 received
-                  ? `${record.receivedAmount ? '' : '≈ '}${formatAmount(BigInt(received), receive.decimals, displayDecimals(receive.symbol))}`
+                  ? `${record.receivedAmount ? '' : '≈ '}${formatShort(BigInt(received), receive.decimals, displayDecimals(receive.symbol))}`
                   : '—'
               }
               symbol={receive.symbol}
@@ -243,7 +240,7 @@ export function Tracker({ id }: { id: string }) {
                 : `Taking longer than usual. ${PROVIDERS[record.provider].name} waits for confirmations on ${record.stable ? CHAINS[record.stable.chain].name : 'the paying chain'}; if it cannot fill, it refunds the deposit on its own.`}
             </p>
           ) : null}
-          {runner.error ? (
+          {runner.error && !(record.sending && runner.error === STILL_OPEN) ? (
             <div
               className={cn(
                 'flex flex-col gap-3 rounded-2xl p-3 text-sm',
@@ -347,7 +344,7 @@ function Amount({
       <AssetOnChain asset={symbol} chain={chain} size={36} />
       <div className="min-w-0">
         <p className="label-mono">{label}</p>
-        <p className="truncate text-amount text-xl sm:text-2xl">
+        <p className="whitespace-nowrap text-amount text-lg sm:text-2xl">
           {amount} <span className="font-sans text-muted-foreground text-sm tracking-normal">{symbol}</span>
         </p>
       </div>
@@ -361,7 +358,7 @@ function Detail({ term, value }: { term: string; value: string }) {
       <dt className="text-muted-foreground">{term}</dt>
       <dd className="flex items-center gap-1 font-mono text-xs">
         <span title={value}>{shortAddress(value, 8, 6)}</span>
-        <CopyButton value={value} label={`Copy ${term.toLowerCase()}`} className="size-6" />
+        <CopyButton value={value} label={`Copy ${term.toLowerCase()}`} />
       </dd>
     </div>
   )
@@ -379,17 +376,36 @@ function toAddress(record: SwapRecord): string | undefined {
   return record.bchAsset === 'BCH' ? record.addresses.bchPlain : record.addresses.bchToken
 }
 
-/** The one thing the person can do now, if anything. */
-function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; record: SwapRecord }) {
-  const evm = useEvmWallet()
+/** The one thing the person can do now, if anything. The swap's own window uses it too. */
+/** Closes a swap nothing was sent for; absent where it can't be (see `cancellable` in lib/engine/expiry.ts). */
+export function CancelSwap({ runner }: { runner: ReturnType<typeof useSwapRunner> }) {
+  if (!runner.canCancel && !runner.cancelling) return null
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="self-center"
+      onClick={runner.cancel}
+      disabled={runner.cancelling}
+    >
+      {runner.cancelling ? <Spinner className="size-3.5" /> : null}
+      Cancel this swap
+    </Button>
+  )
+}
+
+export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; record: SwapRecord }) {
+  const outside = useOutsideWallets()
   const { openConnect, restoring, answering, paired } = useBchWallet()
   const chain = record.stable ? CHAINS[record.stable.chain] : CHAINS.bch
+  const outsideReturning =
+    record.direction === 'in' && connects(chain.kind) && outside.returning[chain.kind] === true
   // After a refresh the paired wallet comes back on its own: say so, never ask to connect it again.
   // Paired, with its addresses still being read: say that, not "connect".
   const reconnecting = (
     <Button size="xl" variant="secondary" disabled>
       <Spinner className="size-4" />
-      {restoring ? 'Reconnecting to your wallet…' : 'Reading your wallet…'}
+      {restoring || outsideReturning ? 'Reconnecting to your wallet…' : 'Reading your wallet…'}
     </Button>
   )
   // A paired wallet that stopped answering would leave an approval hanging: pair it again first.
@@ -402,16 +418,32 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
 
   // A send whose answer was lost: settled first, with no wallet (found, or the same transaction sent again).
   if (record.sending) {
+    const waiting = isAsked(record) && runner.busy === 'deposit'
     return (
-      <Button size="xl" onClick={runner.settle} disabled={runner.busy !== null}>
-        {runner.busy ? <Spinner className="size-4" /> : null}
-        {runner.busy ? 'Checking…' : 'Check your last approval'}
-      </Button>
+      <div className="flex flex-col gap-2 [&>*:first-child]:w-full">
+        <Button size="xl" onClick={runner.settle} disabled={runner.busy !== null}>
+          {runner.busy ? <Spinner className="size-4" /> : null}
+          {waiting
+            ? 'Waiting for your wallet…'
+            : runner.busy
+              ? 'Checking…'
+              : isAsked(record)
+                ? 'Check for the payment now'
+                : 'Check your last approval'}
+        </Button>
+        <CancelSwap runner={runner} />
+      </div>
     )
   }
   if (record.status === 'quoted') {
     // Paid by the person from an exchange or any wallet: where to send, and Hashi watching for it.
-    if (record.selfSend) return <SendPanel record={record} />
+    if (record.selfSend)
+      return (
+        <div className="flex flex-col gap-2">
+          <SendPanel record={record} />
+          <CancelSwap runner={runner} />
+        </div>
+      )
     const needsBch = record.direction !== 'in'
     const what =
       record.direction === 'local'
@@ -419,9 +451,9 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
         : record.direction === 'out' && record.bchAsset !== 'BCH' && !record.cauldronTxid
           ? `the sale of ${record.bchAsset}`
           : 'the deposit'
-    const connected = needsBch ? runner.bchConnected : runner.stableConnected
+    const connected = needsBch ? runner.bchConnected : runner.outsideConnected
     const main =
-      needsBch && !connected && (restoring || paired) ? (
+      !connected && (needsBch ? restoring || paired : outsideReturning) ? (
         reconnecting
       ) : needsBch && connected && !answering && runner.busy === null ? (
         pairAgain
@@ -429,9 +461,7 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
         <Button
           size="xl"
           variant="secondary"
-          onClick={() =>
-            needsBch ? openConnect() : evm.connect(chain.kind === 'solana' ? 'solana' : 'eip155')
-          }
+          onClick={() => (connects(chain.kind) && !needsBch ? outside.connect(chain.kind) : openConnect())}
         >
           <Icon icon={Wallet01Icon} />
           Connect your {needsBch ? 'Bitcoin Cash' : chain.name} wallet
@@ -441,26 +471,18 @@ function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; 
         <Button size="xl" onClick={runner.deposit} disabled={runner.busy !== null || runner.cancelling}>
           {runner.busy ? <Spinner className="size-4" /> : null}
           {runner.busy
-            ? 'Waiting for your wallet…'
+            ? looksFirst(record)
+              ? 'Making sure nothing went out…'
+              : 'Waiting for your wallet…'
             : `Approve ${what} in your ${needsBch ? 'Bitcoin Cash' : chain.name} wallet`}
         </Button>
       )
     // Nothing can be moving yet: the swap can be closed instead of waiting for its quote to run out. It needs no
     // wallet, so it sits under whatever the main button is (connect, reconnecting, pair again or approve).
-    if (!runner.canCancel && !runner.cancelling) return main
     return (
       <div className="flex flex-col gap-2 [&>*:first-child]:w-full">
         {main}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-center"
-          onClick={runner.cancel}
-          disabled={runner.cancelling}
-        >
-          {runner.cancelling ? <Spinner className="size-3.5" /> : null}
-          Cancel this swap
-        </Button>
+        <CancelSwap runner={runner} />
       </div>
     )
   }

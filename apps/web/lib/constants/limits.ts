@@ -35,8 +35,39 @@ export const STATUS_TROUBLE_MS = 15 * SECOND
 /** The router closes idle sockets after a few minutes; a cheap quote on this interval keeps ours open. */
 export const ROUTER_KEEPALIVE_MS = 10 * SECOND
 
+/** After a reload, a wallet that was connected is called "reconnecting" this long; after that the screen asks again. */
+export const WALLET_RETURN_MS = 20 * SECOND
+
 /** How long Hashi waits for the Bitcoin Cash wallet to answer a signature request before cancelling it there. */
 export const WALLET_SIGN_TIMEOUT_MS = 5 * MINUTE
+
+/** An ended swap's NEAR address is still asked about this long after it closes: a deposit can show up late. */
+export const ENDED_WATCH_MS = HOUR
+/** Past that, it is asked about once per visit this long: Hashi may have been closed when the deposit landed. */
+export const ENDED_LOOK_BACK_MS = 30 * 24 * HOUR
+
+/** The pauses before asking MetaMask again while it is still opening its Solana account (lib/solana/ask-wallet.ts). */
+export const SOLANA_KEYRING_RETRY_MS = [2 * SECOND, 4 * SECOND]
+
+/** A signed Tron payment is good this long: past it the network refuses it, which proves an unsent one never goes out. */
+export const TRON_PAYMENT_LIFE_MS = 10 * MINUTE
+/** Tron blocks are final about a minute after they are made; only then does "not there" mean never. */
+export const TRON_FINAL_MS = 3 * MINUTE
+/** How long Hashi waits to see a sent payment in a Tron block (one every 3 s) before it carries on. */
+export const TRON_SEEN_MS = 24 * SECOND
+
+/** A TON wallet has this long to approve (and send) a payment; the network refuses it later. */
+export const TON_PAYMENT_LIFE_MS = 5 * MINUTE
+/** After a wallet that sends by itself went silent, nothing new is asked until this long after its request ran out. */
+export const ASKED_MARGIN_MS = MINUTE
+/** A Bitcoin wallet that sends by itself sets no time limit, so Hashi waits this long before asking it again. */
+export const BITCOIN_ASKED_MS = 10 * MINUTE
+/** A payment shows on TON or Bitcoin's servers within this long: how soon after an ask its address can be trusted. */
+export const ASKED_LOOK_MS = 20 * SECOND
+/** How long Hashi looks for a payment its wallet says it sent, before it says it cannot tell. */
+export const ASKED_SEEN_MS = MINUTE
+/** How often a swap whose payment is not known to be out is checked again. */
+export const ASKED_CHECK_MS = 10 * SECOND
 
 /** Slippage Hashi asks for unless the person sets their own (100 = 1%). */
 export const DEFAULT_SLIPPAGE_BPS = 100
@@ -77,6 +108,11 @@ export const CAULDRON_QUOTE_TTL_MS = HOUR
 
 /** Bitcoin Cash targets one block every 10 minutes. */
 export const BCH_BLOCK_SECONDS = 600
+/**
+ * What THORChain's own estimate leaves out: its nodes signing and sending the payout together, once the swap is made.
+ * Median 30 s over the swaps into Bitcoin Cash timed on 2026-12-16 (18 to 36 s).
+ */
+export const THORCHAIN_PAYOUT_SECONDS = 30
 
 /**
  * Blocks NEAR Intents waits for before it takes a Bitcoin Cash deposit. Measured on a live sale (2026-11-18): still

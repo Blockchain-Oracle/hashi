@@ -6,11 +6,13 @@ import { formatUnits, parseUnits } from 'viem'
 import { useDepositFees, usePrices } from '@/features/market/use-market'
 import { useDebounced, useRouteQuote } from '@/features/routes/use-route-quotes'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
-import { stableKey, useBalances } from '@/features/wallets/use-balances'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
+import { prepareTon } from '@/features/wallets/ton-wallet'
+import { useBalances } from '@/features/wallets/use-balances'
 import { toTokenAddress } from '@/lib/bch/address'
 import { maxPayment } from '@/lib/bch/tx'
-import { CHAINS } from '@/lib/constants/chains'
+import { coinId } from '@/lib/coins'
+import { CHAINS, connects, type WalletKind } from '@/lib/constants/chains'
 import { SWAP_ON_ARRIVAL } from '@/lib/constants/features'
 import { arrivalsReady } from '@/lib/engine/arrival-terms'
 import { bchForTokenSwap, sellableForTokenSwap } from '@/lib/engine/cauldron-fees'
@@ -26,11 +28,13 @@ import { type OutsideCosts, rankRoutes } from '@/lib/engine/rank'
 import type { Pair, QuoteRequest, Route, RouteOutcome, RouteVia, SwapAddresses } from '@/lib/engine/types'
 import { minimumToShow } from '@/lib/format'
 import { checkRecipient } from '@/lib/recipient'
+import { onFill } from './fill'
 import { INITIAL_STATE, paramsFromState, stateFromParams, swapReducer } from './state'
 import { useRelay } from './use-relay'
 import { useSponsor } from './use-sponsor'
 
 const SLIPPAGE_KEY = 'hashi_slippage_bps'
+const USD_MINIMUM_ROOM = 1.005
 
 function storedSlippage(): number | undefined {
   try {
@@ -49,12 +53,18 @@ function toBase(text: string, decimals: number): bigint {
   }
 }
 
+/** A minimum a provider states in dollars, restated in the coin that is paid, with room for the price to move. */
+function minimumInCoin(outcome: RouteOutcome, price: number | undefined, decimals: number): RouteOutcome {
+  if (outcome.ok || outcome.minimumUsd === undefined || !price) return outcome
+  const units = (outcome.minimumUsd / price) * USD_MINIMUM_ROOM * 10 ** decimals
+  return { ...outcome, minimum: BigInt(Math.ceil(units)) }
+}
+
 /** What the big button does next; the first thing missing wins. */
 export type SwapStep =
   | { kind: 'enter-amount' }
-  | { kind: 'connect-stable'; namespace: 'eip155' | 'solana' }
+  | { kind: 'connect-outside'; wallet: WalletKind }
   | { kind: 'connect-bch' }
-  | { kind: 'fix-recipient'; message: string }
   | { kind: 'insufficient'; symbol: string }
   | { kind: 'insufficient-gas'; symbol: string; chain: string }
   /** PUSD ⇄ MUSD: the trade needs a little plain BCH for its network fee. */
@@ -63,7 +73,7 @@ export type SwapStep =
   /** Every route that could carry the pair wants more: the smallest of their minimums, as an amount to type. */
   | { kind: 'below-minimum'; amount: string; symbol: string }
   | { kind: 'no-route'; message: string }
-  | { kind: 'needs-refund'; message?: string }
+  | { kind: 'needs-refund' }
   | { kind: 'needs-recipient' }
   | { kind: 'review'; needsGasless?: boolean }
 
@@ -75,7 +85,7 @@ export type SwapStep =
  */
 export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { syncUrl?: boolean } = {}) {
   const [state, dispatch] = useReducer(swapReducer, initialParams, (params) => stateFromParams(params))
-  const evm = useEvmWallet()
+  const outside = useOutsideWallets()
   const bch = useBchWallet()
   const balances = useBalances()
   const prices = usePrices()
@@ -93,42 +103,55 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     }
   }, [state.slippageBps])
 
-  const { direction, stable, bchAsset, bchFrom } = state
+  // The card that owns the address bar is the one the wallet panel fills.
+  useEffect(() => {
+    if (!syncUrl) return
+    return onFill((fill) => {
+      if ('query' in fill) return dispatch({ type: 'load', params: new URLSearchParams(fill.query) })
+      dispatch({ type: 'pick', side: 'pay', asset: fill.pay })
+      dispatch({ type: 'payBy', value: 'wallet' })
+    })
+  }, [syncUrl])
+
+  const { direction, coin, bchAsset, bchFrom } = state
   const pair = useMemo<Pair>(
     () =>
-      direction === 'local' ? { direction, from: bchFrom, to: bchAsset } : { direction, stable, bchAsset },
-    [direction, stable, bchAsset, bchFrom],
+      direction === 'local' ? { direction, from: bchFrom, to: bchAsset } : { direction, coin, bchAsset },
+    [direction, coin, bchAsset, bchFrom],
   )
   const local = direction === 'local'
-  const stableChain = CHAINS[stable.chain]
-  const stableKind = stableChain.kind === 'solana' ? 'solana' : 'evm'
-  const stableAddress = stableKind === 'solana' ? evm.solanaAddress : evm.evmAddress
+  const stableChain = CHAINS[coin.chain]
+  /** The other chain's wallet family: it pays going in, and is paid coming out. */
+  const outsideKind = stableChain.kind
+  const wallet = connects(outsideKind) ? outsideKind : undefined
+  const outsideAddress = wallet && outside.addresses[wallet]
 
   const sides = useMemo(() => pairSides(pair), [pair])
-  const pay = { ...sides.pay, key: sides.pay.stable ? stableKey(sides.pay.stable) : sides.pay.symbol }
+  const pay = { ...sides.pay, key: sides.pay.coin ? coinId(sides.pay.coin) : sides.pay.symbol }
   const receive = sides.receive
 
-  // A custom recipient replaces the destination wallet: plain BCH going in, or the stablecoin coming out. A swap
+  // A custom recipient replaces the destination wallet: plain BCH going in, or the other chain's coin coming out. A swap
   // that stays on Bitcoin Cash lands in the wallet that signs it.
   const recipientAllowed = direction === 'out' || (direction === 'in' && bchAsset === 'BCH')
-  const destinationKind = direction === 'in' ? 'bch' : stableKind
+  const destinationKind = direction === 'in' ? 'bch' : outsideKind
   const recipient =
     state.recipient.trim() && recipientAllowed ? checkRecipient(destinationKind, state.recipient) : undefined
   const customTo = recipient?.ok ? recipient.address : undefined
 
   // Into Bitcoin Cash, sent from an exchange or any wallet: no wallet on the paying side, and the refund address the
   // person gives (their connected wallet's, if one is connected) stands where that wallet's address would.
-  const selfSend = direction === 'in' && state.payBy === 'send'
+  const selfSend = direction === 'in' && (state.payBy === 'send' || !wallet)
   // Out of Bitcoin Cash to an address typed in (a wallet or an exchange): no wallet to connect on that side. An
   // address set in settings counts too.
-  const toAddress = direction === 'out' && (state.receiveBy === 'address' || Boolean(state.recipient.trim()))
-  const refundText = state.refundTo.trim() || stableAddress || ''
-  const refundCheck = selfSend && refundText ? checkRecipient(stableKind, refundText) : undefined
+  const toAddress =
+    direction === 'out' && (state.receiveBy === 'address' || !wallet || Boolean(state.recipient.trim()))
+  const refundText = state.refundTo.trim() || outsideAddress || ''
+  const refundCheck = selfSend && refundText ? checkRecipient(outsideKind, refundText) : undefined
   const refundTo = refundCheck?.ok ? refundCheck.address : undefined
 
   const bchPlain = direction === 'in' && customTo ? customTo : bch.receive?.plain
   const bchToken = direction === 'in' && customTo ? toTokenAddress(customTo) : bch.receive?.token
-  const stableSide = direction === 'out' && customTo ? customTo : selfSend ? refundTo : stableAddress
+  const stableSide = direction === 'out' && customTo ? customTo : selfSend ? refundTo : outsideAddress
   const addresses = useMemo<SwapAddresses | undefined>(() => {
     if (!bchPlain || !bchToken) return undefined
     if (local) return { bchPlain, bchToken }
@@ -136,7 +159,8 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   }, [local, stableSide, bchPlain, bchToken])
 
   const amountText = useDebounced(state.amount)
-  const amount = toBase(amountText, pay.decimals)
+  const typedDecimals = state.exact === 'pay' ? pay.decimals : receive.decimals
+  const amount = toBase(amountText, typedDecimals)
 
   // The address bar describes the swap on screen, so it can be shared or bookmarked. It follows the settled
   // amount, not each keystroke: Next.js treats every replaceState as a navigation and re-renders the app tree.
@@ -159,24 +183,29 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
         ? {
             pair,
             amount,
+            exact: state.exact,
             slippageBps: state.slippageBps,
             ...(addresses ? { addresses } : {}),
             ...(swapContract ? {} : { swapContract: false }),
           }
         : null,
-    [pair, amount, state.slippageBps, addresses, swapContract],
+    [pair, amount, state.exact, state.slippageBps, addresses, swapContract],
   )
   // Each provider answers only for pairs it carries; the others stay idle.
-  const near = useRouteQuote('near', req)
-  const thor = useRouteQuote('thorchain', req)
-  const cauldron = useRouteQuote('cauldron', req)
+  const near = useRouteQuote('near', req, prices)
+  const thor = useRouteQuote('thorchain', req, prices)
+  const cauldron = useRouteQuote('cauldron', req, prices)
   const queries = { near, thorchain: thor, cauldron } as const
 
-  const depositFees = useDepositFees(direction === 'in' ? stable : undefined, prices)
+  const depositFees = useDepositFees(
+    direction === 'in' ? coin : undefined,
+    prices,
+    selfSend ? undefined : outsideAddress,
+  )
   // Gasless: USDC on Base through NEAR Intents, when Hashi's relayer holds Base ETH to pay for it.
   const relay = useRelay()
   const gaslessAvailable =
-    direction === 'in' && stable.chain === 'base' && stable.symbol === 'USDC' && relay.data?.funded === true
+    direction === 'in' && coin.chain === 'base' && coin.symbol === 'USDC' && relay.data?.funded === true
   // Gas on us on Bitcoin Cash: whatever the Bitcoin Cash wallet signs (a send to a bridge, a Cauldron trade), Hashi's
   // fee wallet pays its network fee, when it can right now.
   const sponsor = useSponsor()
@@ -189,9 +218,9 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   )
 
   const ranked = useMemo(() => {
-    // THORChain takes a token only through its router contract, which a plain send cannot call.
+    // THORChain reads its instructions inside the payment itself, which a plain send has no room for.
     const thorOutcome: RouteOutcome | undefined =
-      selfSend && thor.data
+      selfSend && thor.data?.ok
         ? {
             ok: false,
             provider: 'thorchain',
@@ -199,17 +228,19 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
             message: 'Needs a connected wallet',
           }
         : thor.data
-    const outcomes = [near.data, thorOutcome, cauldron.data].filter((o): o is RouteOutcome => Boolean(o))
-    const outside: OutsideCosts = {}
+    const outcomes = [near.data, thorOutcome, cauldron.data]
+      .filter((o): o is RouteOutcome => Boolean(o))
+      .map((o) => minimumInCoin(o, prices?.[pay.symbol], pay.decimals))
+    const sending: OutsideCosts = {}
     for (const outcome of outcomes) {
       if (!outcome.ok || !prices) continue
       const { route } = outcome
       const fee = gasUsd(route.provider)
       const units = fee === undefined ? undefined : costInReceiveUnits(route, prices, fee)
-      if (units !== undefined) outside[route.provider] = units
+      if (units !== undefined) sending[route.provider] = units
     }
-    return rankRoutes(outcomes, outside)
-  }, [near.data, thor.data, cauldron.data, gasUsd, prices, selfSend])
+    return rankRoutes(outcomes, sending)
+  }, [near.data, thor.data, cauldron.data, gasUsd, prices, selfSend, pay.symbol, pay.decimals])
 
   const selected: Route | undefined =
     ranked.routes.find((r) => r.provider === state.provider) ?? ranked.routes[0]
@@ -225,15 +256,20 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   }, [ranked.routes, prices, gasUsd, bchGasPaid])
 
   const payBalance = balances.assets.get(pay.key)
-  const typed = toBase(state.amount, pay.decimals)
-  // Dollar values: a stablecoin or BCH from its live price; PUSD and MUSD from Cauldron's price on the route.
+  const typed = toBase(state.amount, typedDecimals)
+  /** What the person would pay: as typed, or worked out from what they want to receive (once a route is priced). */
+  const payAmount = state.exact === 'pay' ? typed : selected?.amountIn
+  // Dollar values: a coin elsewhere or BCH from its live price; PUSD and MUSD from Cauldron's price on the route.
   const payUnit =
     selected && prices
       ? payUnitUsd(selected, prices)
-      : pay.stable || pay.symbol === 'BCH'
+      : pay.coin || pay.symbol === 'BCH'
         ? (prices?.[pay.symbol] ?? Number.NaN) / 10 ** pay.decimals
         : undefined
-  const payUsd = payUnit === undefined || Number.isNaN(payUnit) ? undefined : Number(typed) * payUnit
+  const payUsd =
+    payUnit === undefined || payAmount === undefined || Number.isNaN(payUnit)
+      ? undefined
+      : Number(payAmount) * payUnit
   const receiveUnit = selected && prices ? receiveUnitUsd(selected, prices) : undefined
   const receiveUsd =
     selected && receiveUnit !== undefined ? Number(selected.amountOut) * receiveUnit : undefined
@@ -242,7 +278,8 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
    * Max: the whole balance, except that a BCH send to a bridge keeps back its network fee, worked out from the coins
    * it spends (every coin adds to it), and a PUSD ⇄ MUSD trade keeps back Cauldron's 0.1%, which is paid in the sold
    * token on top. (A Cauldron trade from BCH takes its fees out of the amount; one into BCH, out of the proceeds.)
-   * With gas on us, Hashi pays the send's fee, so Max sends every sat of plain BCH.
+   * With gas on us, Hashi pays the send's fee, so Max sends every sat of plain BCH. A network's own coin (ETH, SOL…)
+   * keeps back its sending fee with room to spare, on whichever route asks for more.
    */
   const scanned = bch.scan.data
   const bchPayable = useMemo(
@@ -255,39 +292,37 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     [scanned, bchGasPaid],
   )
   const tokenSwap = local && bchFrom !== 'BCH' && bchAsset !== 'BCH'
+  const paysOwnCoin = direction === 'in' && coin.address === null
+  const keep = Object.values(depositFees).reduce((most, f) => (f.keep > most ? f.keep : most), 0n)
   const max =
-    payBalance === undefined
+    payBalance === undefined || (paysOwnCoin && keep === 0n)
       ? undefined
-      : direction === 'out' && bchAsset === 'BCH'
-        ? (bchPayable ?? 0n)
-        : tokenSwap
-          ? sellableForTokenSwap(payBalance)
-          : payBalance
-  const maxText = max === undefined ? undefined : formatUnits(max, pay.decimals)
+      : paysOwnCoin
+        ? payBalance > keep
+          ? payBalance - keep
+          : 0n
+        : direction === 'out' && bchAsset === 'BCH'
+          ? (bchPayable ?? 0n)
+          : tokenSwap
+            ? sellableForTokenSwap(payBalance)
+            : payBalance
 
   const step = useMemo<SwapStep>(() => {
     if (typed <= 0n) return { kind: 'enter-amount' }
     if (direction === 'local') {
       if (!bch.receive) return { kind: 'connect-bch' }
     } else if (direction === 'in') {
-      if (!stableAddress && !selfSend)
-        return { kind: 'connect-stable', namespace: stableKind === 'solana' ? 'solana' : 'eip155' }
-      if (state.recipient.trim() && recipient && !recipient.ok)
-        return { kind: 'fix-recipient', message: recipient.error }
+      if (!outsideAddress && !selfSend && wallet) return { kind: 'connect-outside', wallet }
       if (!customTo && !bch.receive) return { kind: 'connect-bch' }
-      if (selfSend && !refundTo)
-        return refundCheck && !refundCheck.ok
-          ? { kind: 'needs-refund', message: refundCheck.error }
-          : { kind: 'needs-refund' }
+      if (selfSend && !refundTo) return { kind: 'needs-refund' }
     } else {
       if (!bch.receive) return { kind: 'connect-bch' }
-      if (state.recipient.trim() && recipient && !recipient.ok)
-        return { kind: 'fix-recipient', message: recipient.error }
       if (!customTo && toAddress) return { kind: 'needs-recipient' }
-      if (!customTo && !stableAddress)
-        return { kind: 'connect-stable', namespace: stableKind === 'solana' ? 'solana' : 'eip155' }
+      if (!customTo && !outsideAddress && wallet) return { kind: 'connect-outside', wallet }
     }
-    if (!selfSend && payBalance !== undefined && max !== undefined && typed > max)
+    // A network's own coin may go past Max, down to its real fee (checked below): Max only leaves room for a busy hour.
+    const spendable = paysOwnCoin ? payBalance : max
+    if (!selfSend && spendable !== undefined && payAmount !== undefined && payAmount > spendable)
       return { kind: 'insufficient', symbol: pay.symbol }
     if (!selected) {
       const pending =
@@ -316,8 +351,9 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     // Sent from outside Hashi, the gas on the paying chain is the sender's own business.
     if (direction === 'in' && selected.provider !== 'cauldron' && !selfSend) {
       const fee = depositFees[selected.provider]
-      const native = balances.native.get(stable.chain)
-      if (fee && native !== undefined && native < fee.native) {
+      const native = balances.native.get(coin.chain)
+      const needed = fee ? (fee.needs ?? fee.native) + (paysOwnCoin ? selected.amountIn : 0n) : 0n
+      if (fee && native !== undefined && native < needed) {
         // No ETH for gas: the relayer can still carry a NEAR deposit of Base USDC.
         if (gaslessAvailable && selected.provider === 'near') return { kind: 'review', needsGasless: true }
         return { kind: 'insufficient-gas', symbol: fee.nativeSymbol, chain: stableChain.name }
@@ -327,13 +363,13 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   }, [
     typed,
     direction,
-    stableAddress,
-    stableKind,
-    state.recipient,
-    recipient,
+    outsideAddress,
+    wallet,
     customTo,
     bch.receive,
     payBalance,
+    payAmount,
+    paysOwnCoin,
     max,
     pay.symbol,
     pay.decimals,
@@ -350,15 +386,20 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     depositFees,
     balances.native,
     balances.assets,
-    stable.chain,
+    coin.chain,
     stableChain.name,
     gaslessAvailable,
     bchGasPaid,
     selfSend,
     refundTo,
-    refundCheck,
     toAddress,
   ])
+
+  // TON's connect window is a big download: fetched while the person is still typing the amount.
+  const tonNext = wallet === 'ton' && !outsideAddress && !outside.checking
+  useEffect(() => {
+    if (tonNext) prepareTon()
+  }, [tonNext])
 
   return {
     state,
@@ -366,8 +407,10 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     pair,
     pay,
     receive,
-    stableKind,
-    stableAddress,
+    outsideKind,
+    /** The wallet family that pays or is paid on the other chain. */
+    wallet,
+    outsideAddress,
     recipientAllowed,
     recipient,
     addresses,
@@ -380,9 +423,11 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     prices,
     balances,
     payBalance,
+    payAmount,
     payUsd,
     receiveUsd,
-    maxText,
+    /** The most the paying wallet can send, its network fee kept back; undefined until its balance is known. */
+    max,
     step,
     gaslessAvailable,
     /** Gas on us: Hashi pays the Bitcoin Cash network fee of what the Bitcoin Cash wallet signs. */

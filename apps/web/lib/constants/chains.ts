@@ -6,7 +6,15 @@
  * Which assets a provider supports on a chain lives in ./assets.ts; whether it is open right now is checked live.
  */
 
-export type ChainKind = 'bch' | 'evm' | 'solana'
+/** A wallet family: one wallet of each can be connected at once, side by side. */
+export type ChainKind = 'bch' | 'evm' | 'solana' | 'tron' | 'ton' | 'bitcoin'
+
+/** The families on the other side of the bridge. Bitcoin Cash wallets connect their own way (WizardConnect). */
+export type WalletKind = Exclude<ChainKind, 'bch'>
+
+export function connects(kind: ChainKind): kind is WalletKind {
+  return kind !== 'bch'
+}
 
 export interface ChainInfo {
   id: string
@@ -100,20 +108,57 @@ export const CHAINS = {
     nearBlockchain: 'sol',
     thorchainChain: 'SOL',
   },
+  robinhood: {
+    id: 'robinhood',
+    name: 'Robinhood',
+    nativeSymbol: 'ETH',
+    kind: 'evm',
+    evmChainId: 4663,
+    nearBlockchain: 'hood',
+    thorchainChain: null,
+  },
+  tron: {
+    id: 'tron',
+    name: 'Tron',
+    nativeSymbol: 'TRX',
+    kind: 'tron',
+    nearBlockchain: 'tron',
+    thorchainChain: 'TRON',
+  },
+  ton: {
+    id: 'ton',
+    name: 'TON',
+    nativeSymbol: 'GRAM',
+    kind: 'ton',
+    nearBlockchain: 'ton',
+    thorchainChain: null,
+  },
+  bitcoin: {
+    id: 'bitcoin',
+    name: 'Bitcoin',
+    nativeSymbol: 'BTC',
+    kind: 'bitcoin',
+    nearBlockchain: 'btc',
+    thorchainChain: 'BTC',
+  },
 } as const satisfies Record<string, ChainInfo>
 
 export type ChainId = keyof typeof CHAINS
 
-/** The chains a user brings stablecoins from (or receives them on). Bitcoin Cash is always the other side. */
+/** The chains a user brings coins from (or receives them on). Bitcoin Cash is always the other side. */
 export const EXTERNAL_CHAIN_IDS = [
   'base',
   'ethereum',
-  'arbitrum',
-  'optimism',
-  'polygon',
-  'avalanche',
-  'bsc',
   'solana',
+  'tron',
+  'bsc',
+  'arbitrum',
+  'ton',
+  'bitcoin',
+  'polygon',
+  'optimism',
+  'avalanche',
+  'robinhood',
 ] as const satisfies readonly ChainId[]
 
 export type ExternalChainId = (typeof EXTERNAL_CHAIN_IDS)[number]

@@ -1,67 +1,40 @@
 'use client'
 
-import { Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { memo, useMemo, useRef, useState } from 'react'
+import { ArrowDown01Icon, Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { memo, type ReactNode, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/kit/icon'
-import { AssetOnChain, ChainLogo } from '@/components/kit/logos'
+import { AssetLogo, ChainLogo } from '@/components/kit/logos'
 import { Modal, ModalBody, ModalFooter, ModalHeader, ModalPopup } from '@/components/kit/modal'
-import type { AssetKey, Balances } from '@/features/wallets/use-balances'
-import { BCH_ASSETS, type BchAssetId, STABLES, type StableSymbol } from '@/lib/constants/assets'
+import type { Balances } from '@/features/wallets/use-balances'
+import {
+  ALL_COINS,
+  type AssetKey,
+  BCH_COINS,
+  COIN_GROUPS,
+  type Coin,
+  heldCoins,
+  type PickedAsset,
+  searchCoins,
+} from '@/lib/coins'
+import type { BchAssetId } from '@/lib/constants/assets'
 import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS } from '@/lib/constants/chains'
 import type { UsdPrices } from '@/lib/engine/costs'
-import { formatAmount, formatUsd } from '@/lib/format'
+import { displayDecimals, formatShort } from '@/lib/format'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
-import { type PickedAsset, type Side, stableId } from './state'
+import { CoinRow, Fold, HeldRow, ROW, SmallBalances } from './coin-rows'
+import type { Side } from './state'
 
-interface Item {
-  key: AssetKey
-  asset: PickedAsset
-  symbol: StableSymbol | BchAssetId
-  chain: ChainId
-  name: string
-  decimals: number
-}
-
-const STABLE_NAME: Record<StableSymbol, string> = { USDC: 'USD Coin', USDT: 'Tether USD' }
-
-const ITEMS: Item[] = [
-  ...(['PUSD', 'MUSD', 'BCH'] as const).map((id) => ({
-    key: id,
-    asset: { kind: 'bch', id } as const,
-    symbol: id,
-    chain: 'bch' as const,
-    name: BCH_ASSETS[id].name,
-    decimals: BCH_ASSETS[id].decimals,
-  })),
-  ...STABLES.map((s) => ({
-    key: stableId(s),
-    asset: { kind: 'stable', stable: s } as const,
-    symbol: s.symbol,
-    chain: s.chain,
-    name: STABLE_NAME[s.symbol],
-    decimals: s.decimals,
-  })),
-]
-
-const QUICK_PICKS = ['USDC.base', 'USDC.ethereum', 'USDT.ethereum', 'USDC.solana', 'PUSD', 'MUSD']
-const FILTERS: ChainId[] = ['bch', ...EXTERNAL_CHAIN_IDS]
-
-/** Live dollar value for USDC, USDT and BCH. PUSD and MUSD get none here: their price comes from a Cauldron quote. */
-function itemUsd(item: Item, balance: bigint | undefined, prices: UsdPrices | undefined) {
-  const price = prices?.[item.symbol]
-  return balance && price !== undefined ? (Number(balance) / 10 ** item.decimals) * price : undefined
-}
-
-/** Order only, never shown: dollar tokens sort by face value when no live price is at hand. */
-function sortValue(item: Item, balance: bigint | undefined, usd: number | undefined) {
-  return usd ?? (balance ? Number(balance) / 10 ** item.decimals : 0)
-}
+const NETWORKS: ChainId[] = ['bch', ...EXTERNAL_CHAIN_IDS]
+/** A phone's row shows these, then "More": nothing hides off the edge of the screen. */
+const PHONE_NETWORKS = 5
+/** How many network marks a coin's row stacks before it counts the rest. */
+const STACKED = 4
 
 /**
- * Pick a token: search by name, symbol or chain, filter by chain, quick picks, and
- * the connected wallets' balances, largest first. Every asset is listed on both sides and the pick always stays
- * put; the footer says up front what happens to the other side when it has to change (a stablecoin on both sides).
+ * Choose a coin. What the connected wallets hold comes first, then each coin once with its networks inside; a network
+ * (the list on the left, or the row on a phone) or the one search box narrows it. Every coin is listed on both sides
+ * and the pick always stays put; the footer says up front when the other side has to change.
  */
 export const TokenPicker = memo(function TokenPicker({
   open,
@@ -78,7 +51,7 @@ export const TokenPicker = memo(function TokenPicker({
   onOpenChange: (open: boolean) => void
   side: Side
   currentKey: AssetKey
-  /** What is on the other side, and the Bitcoin Cash asset that replaces it if a stablecoin is picked against one. */
+  /** What is on the other side, and the Bitcoin Cash asset that replaces it if both would be on other networks. */
   other: PickedAsset
   fallback: BchAssetId
   onPick: (asset: PickedAsset) => void
@@ -89,177 +62,420 @@ export const TokenPicker = memo(function TokenPicker({
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [chain, setChain] = useState<ChainId | null>(null)
-  const currentKind = ITEMS.find((i) => i.key === currentKey)?.asset.kind ?? 'stable'
 
-  const results = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-    return ITEMS.filter((item) => {
-      if (chain && item.chain !== chain) return false
-      const text = `${item.symbol} ${item.name} ${CHAINS[item.chain].name}`.toLowerCase()
-      return words.every((w) => text.includes(w))
-    })
-      .map((item, order) => {
-        const balance = balances.assets.get(item.key)
-        const usd = itemUsd(item, balance, prices)
-        return { item, order, balance, usd, rank: sortValue(item, balance, usd) }
-      })
-      .sort(
-        (a, b) =>
-          // The side's own group first (stablecoins when paying into Bitcoin Cash), then what the wallets hold.
-          Number(b.item.asset.kind === currentKind) - Number(a.item.asset.kind === currentKind) ||
-          b.rank - a.rank ||
-          a.order - b.order,
-      )
-  }, [query, chain, balances, prices, currentKind])
-
-  const pick = (item: Item) => {
-    onPick(item.asset)
-    onOpenChange(false)
+  const close = (next: boolean) => {
+    onOpenChange(next)
+    if (next) return
     setQuery('')
     setChain(null)
   }
+  const pick = (coin: Coin) => {
+    onPick(coin.asset)
+    close(false)
+  }
+
+  const narrowed = query.trim() !== '' || chain !== null
+  const results = useMemo(() => (narrowed ? searchCoins(query, chain) : []), [narrowed, query, chain])
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange}>
-      {/* One height on a phone, so the drawer stays put while a search shortens the list. */}
+    <Modal open={open} onOpenChange={close}>
+      {/* One height, so the window stays put while a search shortens the list. */}
       <ModalPopup
         // Ready to type on a computer. A phone opens on the list: its keyboard would cover half of it.
         initialFocus={phone ? undefined : search}
-        className="max-sm:h-[88dvh] sm:max-h-[min(42rem,88dvh)] sm:max-w-[28rem] sm:rounded-[1.75rem]"
+        className="max-sm:h-[88dvh] sm:h-[min(41rem,88dvh)] sm:max-w-[46rem] sm:rounded-[1.75rem]"
       >
-        <ModalHeader title={side === 'pay' ? 'Pay with' : 'Receive'} className="px-5" />
-        <div className="flex shrink-0 flex-col gap-4 px-5 pb-3">
-          <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-muted px-4 focus-within:shadow-[inset_0_0_0_1.5px_var(--ring)]">
-            <Icon icon={Search01Icon} className="text-muted-foreground" />
-            <input
-              ref={search}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                const first = results[0]
-                if (e.key === 'Enter' && first) pick(first.item)
-              }}
-              placeholder="Search a token or chain"
-              aria-label="Search a token or chain"
-              className="w-full bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground pointer-coarse:text-base"
-            />
-          </label>
+        <ModalHeader title={side === 'pay' ? 'Pay with' : 'Receive'} className="px-5 sm:px-6" />
+        <div className="flex min-h-0 flex-auto">
+          {phone ? null : <NetworkList chain={chain} onChain={setChain} />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex shrink-0 flex-col gap-3 px-5 pb-3 sm:px-4">
+              <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-muted px-4 focus-within:shadow-[inset_0_0_0_1.5px_var(--ring)]">
+                <Icon icon={Search01Icon} className="text-muted-foreground" />
+                <input
+                  ref={search}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    const first = results[0]
+                    if (e.key === 'Enter' && first) pick(first)
+                  }}
+                  placeholder="Search coins and networks"
+                  aria-label="Search coins and networks"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="w-full min-w-0 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground pointer-coarse:text-base"
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    aria-label="Clear the search"
+                    onClick={() => {
+                      setQuery('')
+                      search.current?.focus()
+                    }}
+                    className="thumb-area grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+                  >
+                    <Icon icon={Cancel01Icon} size={16} />
+                  </button>
+                ) : null}
+              </label>
+              {phone ? <NetworkRow chain={chain} onChain={setChain} /> : null}
+            </div>
 
-          <div className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none]">
-            <button
-              type="button"
-              onClick={() => setChain(null)}
-              className={cn(
-                'h-9 shrink-0 rounded-full px-3.5 font-medium text-sm transition-colors',
-                chain === null ? 'bg-foreground text-background' : 'bg-muted hover:bg-accent',
+            <ModalBody className="px-2 pb-3">
+              {narrowed ? (
+                results.length ? (
+                  <ul>
+                    {results.map((coin) => (
+                      <CoinRow
+                        key={coin.key}
+                        coin={coin}
+                        held={balances.assets.get(coin.key)}
+                        price={prices?.[coin.symbol]}
+                        current={coin.key === currentKey}
+                        named={chain !== null}
+                        onPick={pick}
+                      />
+                    ))}
+                  </ul>
+                ) : (
+                  <NoMatch
+                    query={query}
+                    chain={chain}
+                    onReset={() => {
+                      setQuery('')
+                      setChain(null)
+                    }}
+                  />
+                )
+              ) : (
+                <Everything
+                  side={side}
+                  currentKey={currentKey}
+                  balances={balances}
+                  prices={prices}
+                  onPick={pick}
+                />
               )}
-            >
-              All
-            </button>
-            {FILTERS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                title={CHAINS[id].name}
-                aria-label={`Only ${CHAINS[id].name}`}
-                aria-pressed={chain === id}
-                onClick={() => setChain(chain === id ? null : id)}
-                className={cn(
-                  'flex size-9 shrink-0 items-center justify-center rounded-full transition-[background-color,box-shadow]',
-                  chain === id
-                    ? 'bg-card shadow-[inset_0_0_0_2px_var(--foreground)]'
-                    : 'bg-muted hover:bg-accent',
-                )}
-              >
-                <ChainLogo chain={id} size={22} />
-              </button>
-            ))}
+            </ModalBody>
           </div>
         </div>
-
-        <div className="h-px shrink-0 bg-border" />
-        <ModalBody className="p-2">
-          {/* The quick picks scroll with the list: on a small phone, pinned, they left it no room. */}
-          {!query && !chain ? (
-            <div className="flex gap-1.5 px-3 pt-2 pb-3 [scrollbar-width:none] max-sm:-mx-2 max-sm:overflow-x-auto max-sm:px-5 sm:flex-wrap">
-              {QUICK_PICKS.map((key) => {
-                const item = ITEMS.find((i) => i.key === key)
-                if (!item) return null
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => pick(item)}
-                    className={cn(
-                      'flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm ring-1 ring-border transition-colors hover:bg-muted',
-                      key === currentKey && 'bg-muted',
-                    )}
-                  >
-                    <AssetOnChain asset={item.symbol} chain={item.chain} size={22} />
-                    <span className="font-medium">{item.symbol}</span>
-                    <span className="text-muted-foreground">{CHAINS[item.chain].name}</span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
-          <ul className="flex flex-col">
-            {results.length === 0 ? (
-              <li className="px-3 py-10 text-center text-muted-foreground text-sm">
-                No token by that name. Hashi moves USDC and USDT, PUSD, MUSD and BCH.
-              </li>
-            ) : null}
-            {results.map(({ item, balance, usd }) => {
-              const current = item.key === currentKey
-              return (
-                <li key={item.key}>
-                  <button
-                    type="button"
-                    onClick={() => pick(item)}
-                    aria-current={current}
-                    className={cn(
-                      'flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-muted',
-                      current && 'bg-muted',
-                    )}
-                  >
-                    <AssetOnChain asset={item.symbol} chain={item.chain} size={36} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5 font-medium">
-                        {item.symbol}
-                        {current ? <Icon icon={Tick02Icon} className="text-primary" /> : null}
-                      </span>
-                      <span className="block truncate text-muted-foreground text-sm">
-                        {item.symbol === 'BCH'
-                          ? 'The Bitcoin Cash coin'
-                          : `${item.name} · ${CHAINS[item.chain].name}`}
-                      </span>
-                    </span>
-                    {balance ? (
-                      <span className="text-right">
-                        <span className="block font-mono text-sm">
-                          {formatAmount(balance, item.decimals, item.decimals > 2 ? 4 : 2)}
-                        </span>
-                        {usd !== undefined ? (
-                          <span className="block font-mono text-muted-foreground text-xs">
-                            {formatUsd(usd)}
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </ModalBody>
-        {other.kind === 'stable' || !phone ? (
-          <ModalFooter className="px-5 py-3 text-muted-foreground text-xs leading-relaxed sm:px-5">
-            {other.kind === 'stable'
-              ? `Pick USDC or USDT here and the other side becomes ${fallback}: every Hashi swap has Bitcoin Cash on one side.`
-              : 'PUSD, MUSD and BCH swap with each other on Cauldron, and with USDC and USDT on eight chains through a bridge.'}
+        {other.kind === 'coin' ? (
+          <ModalFooter className="px-5 py-3 text-muted-foreground text-xs leading-relaxed">
+            {side === 'pay' ? 'You receive' : 'You pay'} becomes {fallback} if you pick a coin on another
+            network: one side of a Hashi swap is always on Bitcoin Cash.
           </ModalFooter>
         ) : null}
       </ModalPopup>
     </Modal>
   )
 })
+
+/** With nothing typed and no network picked: yours, the coins on this side's home, then the rest. */
+function Everything({
+  side,
+  currentKey,
+  balances,
+  prices,
+  onPick,
+}: {
+  side: Side
+  currentKey: AssetKey
+  balances: Balances
+  prices: UsdPrices | undefined
+  onPick: (coin: Coin) => void
+}) {
+  // What you hold matters when you pay; what you receive starts from what there is.
+  const held = useMemo(
+    () => (side === 'pay' ? heldCoins(balances, prices) : { main: [], small: [] }),
+    [side, balances, prices],
+  )
+  const current = ALL_COINS.find((c) => c.key === currentKey)
+  const home = (
+    <Section key="bch" title="On Bitcoin Cash">
+      {BCH_COINS.map((coin) => (
+        <CoinRow
+          key={coin.key}
+          coin={coin}
+          held={balances.assets.get(coin.key)}
+          price={prices?.[coin.symbol]}
+          current={coin.key === currentKey}
+          onPick={onPick}
+        />
+      ))}
+    </Section>
+  )
+  const elsewhere = (
+    <Section key="other" title="On other networks">
+      {COIN_GROUPS.map((group) =>
+        group.coins.length === 1 ? (
+          group.coins.map((coin) => (
+            <CoinRow
+              key={coin.key}
+              coin={coin}
+              held={balances.assets.get(coin.key)}
+              price={prices?.[coin.symbol]}
+              current={coin.key === currentKey}
+              onPick={onPick}
+            />
+          ))
+        ) : (
+          <GroupRow
+            key={group.symbol}
+            group={group}
+            balances={balances}
+            currentKey={currentKey}
+            startOpen={current?.symbol === group.symbol}
+            onPick={onPick}
+          />
+        ),
+      )}
+    </Section>
+  )
+  return (
+    <>
+      {held.main.length || held.small.length ? (
+        <Section title="Yours">
+          {held.main.map((h) => (
+            <HeldRow key={h.coin.key} held={h} current={h.coin.key === currentKey} onPick={onPick} />
+          ))}
+          {held.small.length ? (
+            <SmallBalances held={held.small} currentKey={currentKey} onPick={onPick} />
+          ) : null}
+        </Section>
+      ) : null}
+      {current?.chain === 'bch' ? [home, elsewhere] : [elsewhere, home]}
+    </>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="pb-2">
+      <h3 className="label-mono px-3 pt-2 pb-1.5">{title}</h3>
+      <ul>{children}</ul>
+    </section>
+  )
+}
+
+/** A coin that lives on several networks: one row, then a button per network. */
+function GroupRow({
+  group,
+  balances,
+  currentKey,
+  startOpen,
+  onPick,
+}: {
+  group: (typeof COIN_GROUPS)[number]
+  balances: Balances
+  currentKey: AssetKey
+  startOpen: boolean
+  onPick: (coin: Coin) => void
+}) {
+  const [open, setOpen] = useState(startOpen)
+  const rest = group.coins.length - STACKED
+  return (
+    <li>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={ROW}>
+        <AssetLogo asset={group.symbol} size={36} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{group.symbol}</span>
+          <span className="block truncate text-muted-foreground text-sm">{group.name}</span>
+        </span>
+        <span aria-hidden className={cn('flex items-center gap-1 transition-opacity', open && 'opacity-0')}>
+          {group.coins.slice(0, STACKED).map((coin) => (
+            <ChainLogo key={coin.chain} chain={coin.chain} size={18} />
+          ))}
+          {rest > 0 ? <span className="font-mono text-muted-foreground text-xs">+{rest}</span> : null}
+        </span>
+        <span className="sr-only">On {group.coins.length} networks</span>
+        <Icon
+          icon={ArrowDown01Icon}
+          className={cn('text-muted-foreground transition-transform duration-200', open && 'rotate-180')}
+        />
+      </button>
+      <Fold open={open}>
+        <div className="grid grid-cols-2 gap-1.5 px-3 pt-1 pb-3">
+          {group.coins.map((coin) => {
+            const held = balances.assets.get(coin.key)
+            const current = coin.key === currentKey
+            return (
+              <button
+                key={coin.key}
+                type="button"
+                onClick={() => onPick(coin)}
+                aria-current={current}
+                aria-label={`${coin.symbol} on ${CHAINS[coin.chain].name}`}
+                className={cn(
+                  'flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-sm ring-1 ring-border transition-[background-color,box-shadow] hover:bg-muted',
+                  current && 'bg-muted shadow-[inset_0_0_0_1.5px_var(--foreground)] ring-transparent',
+                )}
+              >
+                <ChainLogo chain={coin.chain} size={22} />
+                {/* What is held stands under the network's name on a phone, where both do not fit on a line. */}
+                <span className="flex min-w-0 flex-1 justify-between gap-x-2 max-sm:flex-col sm:items-center">
+                  <span className="truncate font-medium">{CHAINS[coin.chain].name}</span>
+                  {held ? (
+                    <span className="shrink-0 font-mono text-muted-foreground text-xs">
+                      {formatShort(held, coin.decimals, displayDecimals(coin.symbol))}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </Fold>
+    </li>
+  )
+}
+
+/** The networks down the left of the window on a computer. */
+function NetworkList({
+  chain,
+  onChain,
+}: {
+  chain: ChainId | null
+  onChain: (chain: ChainId | null) => void
+}) {
+  return (
+    <nav
+      aria-label="Networks"
+      className="mb-3 ml-3 flex w-[12.5rem] shrink-0 flex-col overflow-y-auto rounded-[1.25rem] bg-muted p-1.5 [scrollbar-width:none]"
+    >
+      <NetworkButton on={chain === null} onClick={() => onChain(null)}>
+        <AllNetworks />
+        All networks
+      </NetworkButton>
+      {NETWORKS.map((id) => (
+        <NetworkButton key={id} on={chain === id} onClick={() => onChain(chain === id ? null : id)}>
+          <ChainLogo chain={id} size={22} />
+          {CHAINS[id].name}
+        </NetworkButton>
+      ))}
+    </nav>
+  )
+}
+
+function NetworkButton({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        'flex min-h-9 shrink-0 items-center gap-2.5 rounded-[0.9rem] px-2 text-left text-sm transition-[background-color,box-shadow]',
+        on ? 'bg-card font-medium shadow-card' : 'text-foreground/80 hover:bg-card/60 hover:text-foreground',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Four networks in one mark. */
+function AllNetworks() {
+  return (
+    <span aria-hidden className="grid size-[22px] shrink-0 grid-cols-2 place-items-center gap-px">
+      {(['bch', 'ethereum', 'solana', 'base'] as const).map((id) => (
+        <ChainLogo key={id} chain={id} size={10} />
+      ))}
+    </span>
+  )
+}
+
+/** The networks on a phone: the five most used, and "More" for a grid with names. */
+function NetworkRow({ chain, onChain }: { chain: ChainId | null; onChain: (chain: ChainId | null) => void }) {
+  const [more, setMore] = useState(false)
+  const shown = NETWORKS.slice(0, PHONE_NETWORKS)
+  const hidden = chain !== null && !shown.includes(chain)
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between gap-1.5">
+        <button
+          type="button"
+          aria-pressed={chain === null}
+          onClick={() => onChain(null)}
+          className={cn(
+            'h-10 rounded-full px-3.5 font-medium text-sm transition-colors',
+            chain === null ? 'bg-foreground text-background' : 'bg-muted',
+          )}
+        >
+          All
+        </button>
+        {shown.map((id, i) => (
+          <button
+            key={id}
+            type="button"
+            aria-label={`Only ${CHAINS[id].name}`}
+            aria-pressed={chain === id}
+            onClick={() => onChain(chain === id ? null : id)}
+            className={cn(
+              'grid size-10 place-items-center rounded-full transition-[background-color,box-shadow]',
+              i === shown.length - 1 && 'max-[23rem]:hidden',
+              chain === id ? 'bg-card shadow-[inset_0_0_0_2px_var(--foreground)]' : 'bg-muted',
+            )}
+          >
+            <ChainLogo chain={id} size={22} />
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => setMore((v) => !v)}
+          className={cn(
+            'flex h-10 items-center gap-1 rounded-full bg-muted px-3 font-medium text-sm transition-[background-color,box-shadow]',
+            hidden && 'bg-card shadow-[inset_0_0_0_2px_var(--foreground)]',
+          )}
+        >
+          {hidden ? <ChainLogo chain={chain} size={20} /> : 'More'}
+          <Icon
+            icon={ArrowDown01Icon}
+            size={16}
+            className={cn('transition-transform duration-200', more && 'rotate-180')}
+          />
+        </button>
+      </div>
+      <Fold open={more}>
+        <div className="grid grid-cols-2 gap-1.5 pt-2.5">
+          {NETWORKS.slice(PHONE_NETWORKS).map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={chain === id}
+              onClick={() => {
+                onChain(chain === id ? null : id)
+                setMore(false)
+              }}
+              className={cn(
+                'flex min-h-11 items-center gap-2 rounded-xl bg-muted px-2.5 text-left font-medium text-sm',
+                chain === id && 'bg-card shadow-[inset_0_0_0_1.5px_var(--foreground)]',
+              )}
+            >
+              <ChainLogo chain={id} size={22} />
+              {CHAINS[id].name}
+            </button>
+          ))}
+        </div>
+      </Fold>
+    </div>
+  )
+}
+
+function NoMatch({ query, chain, onReset }: { query: string; chain: ChainId | null; onReset: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-12 text-center text-muted-foreground text-sm">
+      <p className="text-balance">
+        Hashi doesn’t carry “{query.trim()}”{chain ? ` on ${CHAINS[chain].name}` : ''}.
+      </p>
+      <button
+        type="button"
+        onClick={onReset}
+        className="min-h-10 rounded-full bg-muted px-4 font-medium text-foreground transition-colors hover:bg-accent"
+      >
+        Show every coin
+      </button>
+    </div>
+  )
+}

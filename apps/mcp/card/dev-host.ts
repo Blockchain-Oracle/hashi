@@ -13,11 +13,13 @@ const log = (line: string) =>
 
 const hostInfo = { name: 'hashi-dev-host', version: '0.0.1' }
 const query = new URLSearchParams(location.search)
-// ?from=USDC.base&to=BCH&amount=50 opens the card on that ask (as a chat would); else the default below.
+// ?from=USDC.base&to=BCH&amount=50 (or &dollars=50) opens the card on that ask, as a chat would; else the default below.
 const args = {
   from: query.get('from') ?? 'USDC.ethereum',
   to: query.get('to') ?? 'MUSD',
-  amount: Number(query.get('amount') ?? 50),
+  ...(query.has('dollars')
+    ? { dollars: Number(query.get('dollars')) }
+    : { amount: Number(query.get('amount') ?? 50) }),
 }
 // ?lab shows the lab card (wallets inside the chat) from /lab/mcp; without it, the public card from /mcp.
 const lab = query.has('lab')

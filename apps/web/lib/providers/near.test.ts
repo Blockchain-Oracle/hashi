@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseNearStatus } from './near'
+import { depositSeen, parseNearStatus } from './near'
 import { NEAR_STATUS_PENDING } from './near-status.fixture'
 
 /** NEAR's real answer, with some fields changed: what a later stage of the same swap looks like. */
@@ -11,6 +11,26 @@ function body(changes: { status?: string; swapDetails?: Record<string, unknown>;
     swapDetails: { ...NEAR_STATUS_PENDING.swapDetails, ...changes.swapDetails },
   }
 }
+
+describe('depositSeen', () => {
+  const says = (status: string, details = {}) =>
+    depositSeen(
+      parseNearStatus(body({ status, swapDetails: { ...NEAR_STATUS_PENDING.swapDetails, ...details } })),
+    )
+
+  it('sees a deposit by its status, its transaction or its amount', () => {
+    expect(says('PROCESSING')).toBe(true)
+    expect(says('REFUNDED')).toBe(true)
+    expect(says('FAILED', { originChainTxHashes: [{ hash: 'sig', explorerUrl: '' }] })).toBe(true)
+    expect(says('SOMETHING_NEW', { depositedAmount: '4550000' })).toBe(true)
+  })
+
+  it('never takes a word alone for one: an address nobody paid', () => {
+    expect(says('PENDING_DEPOSIT')).toBe(false)
+    expect(says('FAILED')).toBe(false)
+    expect(says('SOMETHING_NEW', { depositedAmount: '0' })).toBe(false)
+  })
+})
 
 describe('NEAR status', () => {
   it('reads the live answer, nulls and all', () => {

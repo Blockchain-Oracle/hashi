@@ -7,35 +7,41 @@ import { useState } from "react"
 /**
  * The swap card, labelled: a real capture (light and dark, 2x) with numbered pins on the parts the docs explain,
  * and a key beside it. Pointing at a key line lifts its pin, and the other way round. Pin positions are measured on
- * the capture (1072 × 1394 px), as percentages.
+ * the capture (1072 × 1460 px), as percentages.
  */
 const PARTS = [
   {
-    at: [62, 8.4],
+    at: [62.8, 8.1],
     title: "Services, checked live",
     line: "NEAR Intents, THORChain halts, the Cauldron Router and the Bitcoin Cash network.",
     href: "/docs/guide/swap-screen",
   },
-  { at: [94, 4.6], title: "Slippage and recipient", line: "Auto or your own; send to another address.", href: "/docs/guide/settings" },
+  { at: [93, 5.6], title: "Slippage", line: "Auto, or your own.", href: "/docs/guide/settings" },
   {
-    at: [62.6, 21.7],
-    title: "Any token, any chain",
-    line: "Seventeen tokens on nine chains, with search, chain filters and balances.",
+    at: [65, 21.3],
+    title: "Any coin, any network",
+    line: "USDC, USDT, ETH, SOL, BTC and more on twelve networks, with one search.",
     href: "/docs/guide/tokens-and-pairs",
   },
-  { at: [56.6, 33.8], title: "Turn it around", line: "Out of Bitcoin Cash is the same card, flipped.", href: "/docs/guide/swap-screen" },
+  { at: [56.4, 31.5], title: "Turn it around", line: "Out of Bitcoin Cash is the same card, flipped.", href: "/docs/guide/swap-screen" },
   {
-    at: [7.8, 68.7],
+    at: [63.9, 36],
+    title: "Your own wallets",
+    line: "EVM and Solana through WalletConnect, Bitcoin Cash through WizardConnect.",
+    href: "/docs/guide/wallets",
+  },
+  {
+    at: [7.8, 59.4],
     title: "Every route, ranked",
     line: "By what you keep after the bridge, Cauldron and gas, with time, fees and approvals.",
     href: "/docs/guide/routes-list",
   },
-  { at: [74.6, 64.4], title: "Best return, Fastest", line: "How each route is priced and compared.", href: "/docs/routes/pricing" },
+  { at: [77.2, 60.1], title: "Best return, Fastest", line: "How each route is priced and compared.", href: "/docs/routes/pricing" },
   {
-    at: [22, 90.2],
-    title: "Your own two wallets",
-    line: "WalletConnect for EVM and Solana, WizardConnect for Bitcoin Cash.",
-    href: "/docs/guide/wallets",
+    at: [56, 81.7],
+    title: "No wallet? Send it yourself",
+    line: "From an exchange or any wallet, and out to any address you give.",
+    href: "/docs/guide/send-it-yourself",
   },
 ] as const
 
@@ -49,9 +55,9 @@ export function Anatomy({ caption }: { caption: string }) {
           {/* biome-ignore lint/performance/noImgElement: static export; the capture is pre-sized */}
           <img
             src="/shots/card/swap-light.webp"
-            alt="Hashi's swap card: 50 USDC on Ethereum to 48.94 MUSD, NEAR Intents → Cauldron marked Best return with 1 approval, THORChain → Cauldron marked Fastest"
+            alt="Hashi's swap card: 0.05 ETH on Base to 66.95 PUSD, NEAR Intents → Cauldron marked Best return with 1 approval, THORChain → Cauldron marked Fastest, Connect wallet or Send it yourself, and Connect an EVM wallet"
             width={1072}
-            height={1394}
+            height={1460}
             loading="lazy"
             className="block h-auto w-full dark:hidden"
           />
@@ -60,7 +66,7 @@ export function Anatomy({ caption }: { caption: string }) {
             src="/shots/card/swap-dark.webp"
             alt="Hashi's swap card in dark mode, the same quote"
             width={1072}
-            height={1394}
+            height={1460}
             loading="lazy"
             className="hidden h-auto w-full dark:block"
           />

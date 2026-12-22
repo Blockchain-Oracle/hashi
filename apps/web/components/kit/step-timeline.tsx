@@ -34,18 +34,33 @@ const NODE: Record<StepState, string> = {
   failed: 'candy-red text-white shadow-gloss',
 }
 
-export function StepTimeline({ steps, className }: { steps: TimelineStep[]; className?: string }) {
+export function StepTimeline({
+  steps,
+  compact = false,
+  className,
+}: {
+  steps: TimelineStep[]
+  /** In a window: smaller marks, and only the step under way explains itself. */
+  compact?: boolean
+  className?: string
+}) {
   const still = useReducedMotion()
   return (
     <ol className={cn('relative', className)}>
       {steps.map((step, i) => {
         const last = i === steps.length - 1
         return (
-          <li key={step.id} className="relative flex gap-4 pb-6 last:pb-0">
+          <li
+            key={step.id}
+            className={cn('relative flex last:pb-0', compact ? 'gap-3 pb-3.5' : 'gap-4 pb-6')}
+          >
             {!last ? (
               <span
                 aria-hidden
-                className="absolute top-9 bottom-1 left-[17px] w-0.5 overflow-hidden rounded-full bg-border"
+                className={cn(
+                  'absolute w-0.5 overflow-hidden rounded-full bg-border',
+                  compact ? 'top-7.5 bottom-0.5 left-[11px]' : 'top-9 bottom-1 left-[17px]',
+                )}
               >
                 <motion.span
                   className="block w-full bg-(--success)"
@@ -55,17 +70,26 @@ export function StepTimeline({ steps, className }: { steps: TimelineStep[]; clas
                 />
               </span>
             ) : null}
-            <span className="relative z-10 shrink-0">
+            <span className="relative z-10 shrink-0 self-start">
               <span
                 className={cn(
-                  'flex size-9 items-center justify-center rounded-[11px] text-sm',
+                  'flex items-center justify-center text-sm transition-colors duration-300',
+                  compact ? 'size-6 rounded-lg' : 'size-9 rounded-[11px]',
                   NODE[step.state],
                 )}
               >
                 {step.state === 'done' ? (
-                  <Icon icon={Tick02Icon} strokeWidth={2.4} />
+                  <motion.span
+                    key="done"
+                    className="flex"
+                    initial={still ? false : { scale: 0.4 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 520, damping: 16 }}
+                  >
+                    <Icon icon={Tick02Icon} strokeWidth={2.4} size={compact ? 14 : 18} />
+                  </motion.span>
                 ) : step.state === 'failed' ? (
-                  <Icon icon={Alert02Icon} strokeWidth={2} />
+                  <Icon icon={Alert02Icon} strokeWidth={2} size={compact ? 14 : 18} />
                 ) : (
                   <span className="font-mono text-xs">{i + 1}</span>
                 )}
@@ -73,10 +97,13 @@ export function StepTimeline({ steps, className }: { steps: TimelineStep[]; clas
               {step.state === 'active' && !still ? (
                 <span
                   aria-hidden
-                  className="absolute inset-0 animate-ping rounded-[11px] bg-(--vermilion) opacity-30"
+                  className={cn(
+                    'absolute inset-0 animate-ping bg-(--vermilion) opacity-30',
+                    compact ? 'rounded-lg' : 'rounded-[11px]',
+                  )}
                 />
               ) : null}
-              {step.chain ? (
+              {step.chain && !compact ? (
                 <ChainLogo
                   chain={step.chain}
                   size={16}
@@ -84,7 +111,7 @@ export function StepTimeline({ steps, className }: { steps: TimelineStep[]; clas
                 />
               ) : null}
             </span>
-            <div className="min-w-0 flex-1 pt-1">
+            <div className={cn('min-w-0 flex-1', compact ? 'pt-0.5 text-sm' : 'pt-1')}>
               <div className="flex items-baseline gap-3">
                 <p className={cn('font-medium', step.state === 'pending' && 'text-muted-foreground')}>
                   {step.title}
@@ -92,14 +119,32 @@ export function StepTimeline({ steps, className }: { steps: TimelineStep[]; clas
                 {step.at ? (
                   <span className="ml-auto shrink-0 font-mono text-muted-foreground text-xs">{step.at}</span>
                 ) : null}
+                {step.href && compact && step.state !== 'pending' ? (
+                  <a
+                    href={step.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`View the transaction: ${step.title}`}
+                    className={cn(
+                      '-m-2.5 shrink-0 self-center p-2.5 text-muted-foreground transition-colors hover:text-primary',
+                      !step.at && 'ml-auto',
+                    )}
+                  >
+                    <Icon icon={ArrowUpRight01Icon} size={16} />
+                  </a>
+                ) : null}
               </div>
-              {step.detail ? <div className="mt-0.5 text-muted-foreground text-sm">{step.detail}</div> : null}
-              {step.href ? (
+              {step.detail && (!compact || step.state === 'active' || step.state === 'failed') ? (
+                <div className={cn('mt-0.5 text-muted-foreground', compact ? 'text-xs' : 'text-sm')}>
+                  {step.detail}
+                </div>
+              ) : null}
+              {step.href && !compact ? (
                 <a
                   href={step.href}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 font-medium text-primary text-sm hover:underline"
+                  className="thumb-area mt-1 inline-flex items-center gap-1 font-medium text-primary text-sm hover:underline"
                 >
                   View transaction
                   <Icon icon={ArrowUpRight01Icon} />

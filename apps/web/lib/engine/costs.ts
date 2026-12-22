@@ -1,5 +1,6 @@
-import type { StableAsset } from '@/lib/constants/assets'
-import { BCH_SEND_FEE_SATS, THORCHAIN_DEPOSIT_GAS } from '@/lib/constants/fees'
+import type { OutsideCoin } from '@/lib/constants/assets'
+import { CHAINS } from '@/lib/constants/chains'
+import { BCH_SEND_FEE_SATS, THORCHAIN_DEPOSIT_GAS, THORCHAIN_NATIVE_DEPOSIT_GAS } from '@/lib/constants/fees'
 import type { ProviderId, Route } from './types'
 import { isLocal } from './types'
 
@@ -15,10 +16,20 @@ export type UsdPrices = Readonly<Record<string, number>>
 const SATS_PER_BCH = 1e8
 
 /** Gas the person spends on the paying chain before a bridge takes over (EVM chains, direction `in`). */
-export function depositGas(provider: ProviderId, stable: StableAsset): bigint | undefined {
-  if (!stable.gas) return undefined
-  // NEAR Intents: one transfer to the deposit address. THORChain: approve the router, then depositWithExpiry.
-  return provider === 'near' ? stable.gas.transfer : stable.gas.approve + THORCHAIN_DEPOSIT_GAS
+export function depositGas(provider: ProviderId, coin: OutsideCoin): bigint | undefined {
+  if (!coin.gas) return undefined
+  // NEAR Intents: one transfer to the deposit address. THORChain: approve the router (a token only), then
+  // depositWithExpiry.
+  if (provider === 'near') return coin.gas.transfer
+  return coin.address === null ? THORCHAIN_NATIVE_DEPOSIT_GAS : coin.gas.approve + THORCHAIN_DEPOSIT_GAS
+}
+
+/**
+ * How often the paying wallet is asked for the deposit. On EVM chains THORChain's router has to be allowed to take a
+ * token first; a network's own coin goes in with the deposit itself, and Tron pays THORChain's vault directly.
+ */
+export function depositApprovals(provider: ProviderId, coin: OutsideCoin): 1 | 2 {
+  return provider === 'thorchain' && coin.address !== null && CHAINS[coin.chain].kind === 'evm' ? 2 : 1
 }
 
 function satUsd(prices: UsdPrices): number | undefined {
@@ -39,9 +50,9 @@ export function bchSideUnitUsd(route: Route, prices: UsdPrices): number | undefi
 }
 
 /** One base unit of the stablecoin on the other chain, in USD. */
-export function stableUnitUsd(stable: StableAsset, prices: UsdPrices): number | undefined {
-  const price = prices[stable.symbol]
-  return price === undefined ? undefined : price / 10 ** stable.decimals
+export function coinUnitUsd(coin: OutsideCoin, prices: UsdPrices): number | undefined {
+  const price = prices[coin.symbol]
+  return price === undefined ? undefined : price / 10 ** coin.decimals
 }
 
 /**
@@ -59,16 +70,12 @@ function localUnitUsd(route: Route, prices: UsdPrices, side: 'pay' | 'receive'):
 
 export function payUnitUsd(route: Route, prices: UsdPrices): number | undefined {
   if (isLocal(route.pair)) return localUnitUsd(route, prices, 'pay')
-  return route.pair.direction === 'in'
-    ? stableUnitUsd(route.pair.stable, prices)
-    : bchSideUnitUsd(route, prices)
+  return route.pair.direction === 'in' ? coinUnitUsd(route.pair.coin, prices) : bchSideUnitUsd(route, prices)
 }
 
 export function receiveUnitUsd(route: Route, prices: UsdPrices): number | undefined {
   if (isLocal(route.pair)) return localUnitUsd(route, prices, 'receive')
-  return route.pair.direction === 'in'
-    ? bchSideUnitUsd(route, prices)
-    : stableUnitUsd(route.pair.stable, prices)
+  return route.pair.direction === 'in' ? bchSideUnitUsd(route, prices) : coinUnitUsd(route.pair.coin, prices)
 }
 
 export type FeeLineId = 'bridge' | 'cauldron' | 'network'

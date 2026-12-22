@@ -1,12 +1,13 @@
 import {
   getAccount,
   readContract,
+  sendTransaction,
   signTypedData,
   switchChain,
   waitForTransactionReceipt,
   writeContract,
 } from '@wagmi/core'
-import { type Address, erc20Abi, type Hash, parseAbi, parseSignature } from 'viem'
+import { type Address, erc20Abi, type Hash, parseAbi, parseSignature, zeroAddress } from 'viem'
 import { wagmiAdapter } from './appkit'
 
 /**
@@ -28,14 +29,16 @@ export async function ensureChain(chainId: number) {
   if (getAccount(config()).chainId !== chainId) await switchChain(config(), { chainId })
 }
 
-/** NEAR Intents deposit: a plain ERC-20 transfer to the quote's deposit address. */
-export async function transferErc20(params: {
+/** NEAR Intents deposit: the token, or the chain's own coin (`token` null), to the quote's deposit address. */
+export async function transferCoin(params: {
   chainId: number
-  token: Address
+  token: Address | null
   to: Address
   amount: bigint
 }) {
   await ensureChain(params.chainId)
+  if (params.token === null)
+    return sendTransaction(config(), { chainId: params.chainId, to: params.to, value: params.amount })
   return writeContract(config(), {
     chainId: params.chainId,
     address: params.token,
@@ -82,11 +85,12 @@ const thorRouterAbi = parseAbi([
   'function depositWithExpiry(address vault, address asset, uint256 amount, string memo, uint256 expiration) payable',
 ])
 
+/** The chain's own coin (`token` null) goes in as the call's value, named by the zero address, with nothing to allow first. */
 export async function thorDeposit(params: {
   chainId: number
   router: Address
   vault: Address
-  token: Address
+  token: Address | null
   amount: bigint
   memo: string
   expiry: bigint
@@ -97,7 +101,8 @@ export async function thorDeposit(params: {
     address: params.router,
     abi: thorRouterAbi,
     functionName: 'depositWithExpiry',
-    args: [params.vault, params.token, params.amount, params.memo, params.expiry],
+    args: [params.vault, params.token ?? zeroAddress, params.amount, params.memo, params.expiry],
+    ...(params.token === null ? { value: params.amount } : {}),
   })
 }
 

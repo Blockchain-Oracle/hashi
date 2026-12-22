@@ -4,17 +4,17 @@ description: "Every fee in dollars, from live prices: the bridge, the Cauldron s
 icon: Calculator
 ---
 
-<Sheet src="/shots/wide/review-bridge.webp" alt="Review swap for 50 USDC on Ethereum to 49.64 PUSD with fee lines NEAR Intents $0.19, Cauldron swap $0.22, Ethereum network fee 0.00001 ETH $0.02, total $0.44" caption="The fee lines of a live quote (18 Nov 2026, 19:13 UTC), with example addresses." width={380} />
+<Sheet src="/shots/wide/review-bridge.webp" alt="Review swap for 50 USDC on Ethereum to 49.79 PUSD with the fees opened: NEAR Intents $0.01, Cauldron swap $0.23, Ethereum network fee 0.000007 ETH $0.01, total $0.26" caption="The fees of a live quote, opened (16 Dec 2026, 23:05 UTC), with example addresses." width={380} />
 
 ## The fee lines
 
-Every line is in dollars, from NEAR Intents' live prices. Hashi never assumes a stablecoin is worth exactly $1.
+Every line is in dollars, from NEAR Intents' live prices. Hashi never assumes a dollar coin is worth exactly $1.
 
 | Line | Into Bitcoin Cash | Out of Bitcoin Cash | On Bitcoin Cash |
 |---|---|---|---|
 | **The bridge** | what you pay, minus the BCH that crossed (fee and spread together) | the BCH that crossed, minus what you receive | – |
 | **Cauldron swap** | Router 0.1% + miner fee + price impact against the pre-trade price | the same, for the sale | the same; PUSD ⇄ MUSD adds the 0.1% in the sold token |
-| **Network fee** | gas to deposit on the paying chain | the Bitcoin Cash send to the bridge (300 sats) | – |
+| **Network fee** | gas to deposit on the paying network. Nothing when you send it yourself: that fee is between you and the wallet or exchange you send from | the Bitcoin Cash send to the bridge (300 sats) | – |
 
 All December, the Bitcoin Cash network fee (the send, and Cauldron's miner fee) is [paid by Hashi](/docs/guide/gasless), and so is Base's gas when you switch on **Pay no gas**: those lines read **Paid by Hashi** and the total leaves them out.
 
@@ -24,11 +24,13 @@ The 1,000 sats a bought token carries, and any change, stay with you, so they ar
 
 | Route | Gas counted |
 |---|---|
-| NEAR Intents, EVM chains | one token transfer to a fresh address (measured per token, 51,900–80,200; Avalanche USDC copied from Base's identical contract) |
-| THORChain, EVM chains | one allowance (46,500–56,400) + the deposit (71,000, the highest of four real deposits, rounded up) |
-| Solana | the 5,000-lamport signature + rent for the deposit address's token account |
+| NEAR Intents, a token on an EVM network | one transfer to a fresh address (measured per token, 51,900–80,500) |
+| NEAR Intents, a network's own coin (ETH, BNB, POL, AVAX) | a plain send, 21,500 |
+| THORChain, a token | one allowance (46,500–56,400) + the deposit (71,000, the highest of four real deposits, rounded up) |
+| THORChain, a network's own coin | the deposit alone, 47,000 |
+| Solana | the 5,000-lamport signature, + rent for the deposit address's token account when you pay with a token |
 
-Gas units × the chain's live gas price × the gas coin's live price. If your wallet holds less than that, the button says **Not enough ETH for gas on Base** (or, for USDC on Base, offers [Pay no gas](/docs/guide/gasless)).
+Gas units × the chain's live gas price × the gas coin's live price. If your wallet holds less than that, the button says **Not enough ETH for gas on Base** (or, for USDC on Base, offers [Pay no gas](/docs/guide/gasless)). Paying with the gas coin itself, **Max** keeps back three times the fee, because wallets set their own limit above the current price.
 
 ## Ranking
 

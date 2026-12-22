@@ -9,8 +9,8 @@ import { Icon } from '@/components/kit/icon'
 import { AssetOnChain } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
 import { Iphone } from '@/components/ui/iphone'
-import { type BchAssetId, STABLES, type StableSymbol } from '@/lib/constants/assets'
-import { CHAINS, type ChainId, type ExternalChainId } from '@/lib/constants/chains'
+import { type BchAssetId, OUTSIDE_COINS, type OutsideSymbol } from '@/lib/constants/assets'
+import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS, type ExternalChainId } from '@/lib/constants/chains'
 import { PROVIDERS } from '@/lib/engine/types'
 import type { LandingStats } from '@/lib/landing/stats'
 import { cn } from '@/lib/utils'
@@ -31,7 +31,7 @@ const usd = (n: number, digits = 2) =>
 
 interface FanCard {
   key: string
-  asset: StableSymbol | BchAssetId
+  asset: OutsideSymbol | BchAssetId
   chain: ChainId
   title: string
   sub: string
@@ -45,11 +45,11 @@ interface FanCard {
 }
 
 /**
- * How many routes start from a stablecoin right now: NEAR Intents always, THORChain when it has a pool for the asset
+ * How many routes start from a coin right now: NEAR Intents always, THORChain when it has a pool for the asset
  * and has not paused that chain (read live with the page).
  */
-function routesFrom(data: LandingStats, symbol: StableSymbol, chain: ExternalChainId) {
-  const asset = STABLES.find((s) => s.symbol === symbol && s.chain === chain)
+function routesFrom(data: LandingStats, symbol: OutsideSymbol, chain: ExternalChainId) {
+  const asset = OUTSIDE_COINS.find((s) => s.symbol === symbol && s.chain === chain)
   const code = CHAINS[chain].thorchainChain
   if (!asset?.thorchainAsset || !code) return { value: '1 route', meta: 'NEAR Intents' }
   const paused = data.status.thorchainPaused
@@ -60,7 +60,7 @@ function routesFrom(data: LandingStats, symbol: StableSymbol, chain: ExternalCha
 }
 
 /**
- * Transaction cards, in mono, fanned out behind the phone: where dollars come from on the left (with the
+ * Transaction cards, in mono, fanned out behind the phone: where money comes from on the left (with the
  * routes open right now), what they become on the right (priced live on Cauldron and NEAR).
  */
 function cards(data: LandingStats): FanCard[] {
@@ -81,24 +81,24 @@ function cards(data: LandingStats): FanCard[] {
       side: 'left',
     },
     {
-      key: 'usdt-eth',
-      asset: 'USDT',
+      key: 'eth-eth',
+      asset: 'ETH',
       chain: 'ethereum',
-      title: 'USDT',
+      title: 'ETH',
       sub: 'Ethereum',
-      ...routesFrom(data, 'USDT', 'ethereum'),
+      ...routesFrom(data, 'ETH', 'ethereum'),
       x: -392,
       rot: -6,
       top: 236,
       side: 'left',
     },
     {
-      key: 'usdc-sol',
-      asset: 'USDC',
-      chain: 'solana',
-      title: 'USDC',
-      sub: 'Solana',
-      ...routesFrom(data, 'USDC', 'solana'),
+      key: 'usdt-tron',
+      asset: 'USDT',
+      chain: 'tron',
+      title: 'USDT',
+      sub: 'Tron',
+      ...routesFrom(data, 'USDT', 'tron'),
       x: -318,
       rot: 1,
       top: 384,
@@ -146,19 +146,26 @@ function cards(data: LandingStats): FanCard[] {
   ]
 }
 
+/** Where a tablet's short card sits, from the middle: clear of the phone, and whole at 768 px. */
+const NEAR_PX = 268
+
 function TxCard({ card, delay }: { card: FanCard; delay: number }) {
   return (
     <div
       className={cn(
         'absolute left-1/2 flex w-[320px] animate-fan-out items-center gap-3 rounded-[1.25rem] bg-card/95 px-4 py-3.5 font-mono shadow-card ring-1 ring-border max-md:hidden',
+        // A tablet has room for the coin beside the phone, not for its price: a short card, whole, closer in.
+        'max-[70rem]:w-[11.5rem] max-[70rem]:[transform:translateX(calc(-50%+var(--near)))_rotate(var(--turn))] min-[70rem]:[transform:translateX(calc(-50%+var(--far)))_rotate(var(--turn))]',
         card.side === 'left'
-          ? '[mask-image:linear-gradient(to_left,black_72%,transparent_100%)]'
-          : '[mask-image:linear-gradient(to_right,black_72%,transparent_100%)]',
+          ? 'min-[70rem]:[mask-image:linear-gradient(to_left,black_72%,transparent_100%)]'
+          : 'min-[70rem]:[mask-image:linear-gradient(to_right,black_72%,transparent_100%)]',
       )}
       style={
         {
           top: card.top,
-          transform: `translateX(calc(-50% + ${card.x}px)) rotate(${card.rot}deg)`,
+          '--far': `${card.x}px`,
+          '--near': `${Math.sign(card.x) * NEAR_PX}px`,
+          '--turn': `${card.rot}deg`,
           animationDelay: `${delay}s`,
         } as CSSProperties
       }
@@ -168,7 +175,7 @@ function TxCard({ card, delay }: { card: FanCard; delay: number }) {
         <span className="block text-[0.9375rem] text-foreground">{card.title}</span>
         <span className="block truncate text-muted-foreground text-xs">{card.sub}</span>
       </span>
-      <span className="ml-auto shrink-0 whitespace-nowrap text-right">
+      <span className="ml-auto shrink-0 whitespace-nowrap text-right max-[70rem]:hidden">
         <span className="block text-[0.9375rem] text-foreground">{card.value}</span>
         <span className="block text-muted-foreground text-xs">{card.meta}</span>
       </span>
@@ -214,7 +221,7 @@ function Sample({ data }: { data: LandingStats }): ReactNode {
   return (
     <Link
       href={href}
-      className="group flex items-center gap-2 font-mono text-muted-foreground text-xs transition-colors hover:text-foreground"
+      className="group thumb-area flex items-center gap-2 font-mono text-muted-foreground text-xs transition-colors hover:text-foreground"
     >
       <span className="size-1.5 rounded-full bg-(--success)" />
       Right now: {s.amountIn} USDC → {s.amountOut.toFixed(2)} PUSD, via {PROVIDERS[s.provider].name} +
@@ -275,7 +282,7 @@ export function Hero({ data }: { data: LandingStats }) {
                 <>
                   <Image
                     src="/landing/swap-screen.webp"
-                    alt="Hashi's swap screen: 100 USDC on Base to PUSD, with live routes"
+                    alt="Hashi's swap card: 0.02 ETH on Base to PUSD, with live routes"
                     fill
                     loading="eager"
                     fetchPriority="high"
@@ -299,8 +306,9 @@ export function Hero({ data }: { data: LandingStats }) {
 
       <div className="relative mx-auto -mt-6 flex max-w-2xl flex-col items-center gap-7 px-4 text-center sm:-mt-10">
         <p className="text-balance font-medium text-[1.125rem] text-foreground/70 leading-relaxed tracking-[-0.01em] sm:text-[1.25rem]">
-          Bring USDC or USDT from eight chains to Bitcoin Cash as PUSD or MUSD, and back. Every route priced,
-          every fee shown, and nothing moves until you approve it in your own wallet.
+          Bring USDC, ETH, SOL, BTC and more from {EXTERNAL_CHAIN_IDS.length} networks to Bitcoin Cash as
+          PUSD, MUSD or BCH, and back. Every route priced, every fee shown, and nothing moves until you
+          approve it in your own wallet.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Button

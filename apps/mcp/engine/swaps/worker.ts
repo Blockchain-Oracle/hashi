@@ -5,6 +5,7 @@
 import { countsBlocks, readDepositChain } from '../../../web/features/activity/chain-reading'
 import { type ChainReading, type LiveProgress, liveProgress } from '../../../web/features/activity/progress'
 import { ArrivalWaiting, finishArrival } from '../../../web/lib/engine/arrival'
+import { payableUntil } from '../../../web/lib/engine/expiry'
 import { type BridgeReading, checkBridge, expireIfStale } from '../../../web/lib/engine/runner'
 import { advance, isTerminal } from '../../../web/lib/engine/swap'
 import { settleBroadcast } from './bch-wallet'
@@ -61,7 +62,7 @@ async function stepNow(id: string): Promise<void> {
       if (chain) chains.set(id, chain)
     }
 
-    // THORChain follows the transaction itself: trust a stablecoin deposit only once it's seen to be this swap's
+    // THORChain follows the transaction itself: trust a deposit only once it's seen to be this swap's
     // (into Bitcoin Cash; out of it, the server built and sent the BCH payment itself).
     if (
       next.direction === 'in' &&
@@ -91,7 +92,8 @@ async function stepNow(id: string): Promise<void> {
       if (waiting.get(id) === CHECKING) waiting.delete(id)
       next = settled
     }
-    if (next.status === 'quoted') next = await expireIfStale(next, Date.now(), log)
+    // Watched for as long as its address can be paid, past the time the card asks a wallet to pay (deposit.ts).
+    if (next.status === 'quoted') next = await expireIfStale(next, Date.now(), log, payableUntil(next))
     if (!isTerminal(next) && ['quoted', 'deposit-sent', 'bridging'].includes(next.status))
       next = await checkBridge(next, log, (reading) => readings.set(id, reading))
     // A deposit arrived after all: the cancel no longer stands.

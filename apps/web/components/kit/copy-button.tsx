@@ -26,7 +26,7 @@ export function CopyButton({
         setTimeout(() => setCopied(false), 1400)
       }}
       className={cn(
-        'inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+        'thumb-area inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
         className,
       )}
     >

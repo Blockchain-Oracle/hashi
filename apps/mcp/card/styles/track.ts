@@ -23,7 +23,7 @@ export default `
 .tl[data-state=pending] .node>b{background:var(--muted);color:var(--muted-fg);box-shadow:0 0 0 1px var(--border)}
 .tl[data-state=failed] .node>b{background-image:linear-gradient(225deg,#f85032,#e73827);color:#fff;box-shadow:var(--shadow-gloss)}
 .tl[data-state=active] .node::after{content:'';position:absolute;inset:0;border-radius:11px;background:var(--vermilion);opacity:.3;animation:ping 1s cubic-bezier(0,0,.2,1) infinite}
-.node .tchain{position:absolute;z-index:2;right:-6px;bottom:-6px;width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 2px var(--card)}
+.node .tchain{position:absolute;z-index:2;right:-6px;bottom:-6px;border-radius:50%;background:var(--card);box-shadow:0 0 0 2px var(--card)}
 .tl .tt{min-width:0;flex:1;padding-top:.25rem}
 .tl .t1row{display:flex;align-items:baseline;gap:.75rem}
 .tl .t1{font-weight:500}.tl[data-state=pending] .t1{color:var(--muted-fg)}

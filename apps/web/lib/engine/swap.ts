@@ -1,6 +1,6 @@
 import { del, entries, get, set } from 'idb-keyval'
 import type { ArrivalTerms } from '@/lib/bch/arrival/contract'
-import type { BchAssetId, StableSymbol } from '@/lib/constants/assets'
+import type { BchAssetId, OutsideSymbol } from '@/lib/constants/assets'
 import type { ExternalChainId } from '@/lib/constants/chains'
 import type { Direction, RouteVia, SwapAddresses } from './types'
 
@@ -40,11 +40,22 @@ export interface PendingSend {
    * PUSD or MUSD).
    */
   stage: 'sale' | 'deposit' | 'trade'
+  /** The signed transaction; empty when the wallet signs and sends in one go. */
   raw: string
   status: SwapStatus
   note: string
   patch: Partial<SwapRecord>
+  /** Paid on another network than Bitcoin Cash (lib/engine/outside-pay.ts). */
+  outside?: OutsideSend
 }
+
+/** How a payment on Tron, TON or Bitcoin is settled when its answer was lost. */
+export type OutsideSend =
+  /** Hashi holds the signed payment, so it finds it or sends the same one again. Tron refuses it after `expires`. */
+  | { kind: 'tron'; txid: string; expires: number }
+  | { kind: 'bitcoin'; txid: string }
+  /** The wallet sends by itself: only the swap's own deposit address can say. Past `until` it can no longer pay. */
+  | { kind: 'asked'; until: number }
 
 export interface SwapEvent {
   at: number
@@ -59,7 +70,7 @@ export interface SwapRecord {
   provider: RouteVia
   direction: Direction
   /** The stablecoin side of a bridged swap; absent when the swap stays on Bitcoin Cash. */
-  stable?: { chain: ExternalChainId; symbol: StableSymbol }
+  stable?: { chain: ExternalChainId; symbol: OutsideSymbol }
   /** Bridged: the Bitcoin Cash side. Staying on Bitcoin Cash (`local`): what the person receives. */
   bchAsset: BchAssetId
   /** `local` only: the Bitcoin Cash asset the person pays. */
@@ -109,8 +120,12 @@ export interface SwapRecord {
    * so a lost answer can never turn into a second payment.
    */
   sending?: PendingSend
+  /** When a wallet that sends by itself was last asked: the deposit address is looked at before it is asked again. */
+  askedAt?: number
   /** The stablecoin payout (reverse). */
   payoutTx?: string
+  /** Refunded: what came back, base units of the asset the bridge was paid in (BCH, for a sale). */
+  refundedAmount?: string
   /** What actually arrived, base units of the receiving asset, once known. */
   receivedAmount?: string
   /** What the review showed when the person started: base units of the receiving asset, and the timing. */
@@ -157,6 +172,30 @@ export function advance(
 ) {
   const at = Date.now()
   return { ...record, ...patch, status, updatedAt: at, events: [...record.events, { at, status, note }] }
+}
+
+/** The record without one optional field (a transaction that turned out never to have happened). */
+export function without<K extends keyof SwapRecord>(record: SwapRecord, key: K): SwapRecord {
+  const { [key]: _gone, ...rest } = record
+  return rest as SwapRecord
+}
+
+/**
+ * The record with its unanswered send settled as "never went out". A new version, so a check that began before it (here
+ * or in another tab) cannot put the old one back.
+ */
+export function withoutSending(record: SwapRecord, patch: Partial<SwapRecord> = {}): SwapRecord {
+  return { ...without(record, 'sending'), ...patch, updatedAt: Date.now() }
+}
+
+/** A wallet that sends by itself has been asked, and nobody has seen the payment yet. */
+export function isAsked(record: SwapRecord): boolean {
+  return record.sending?.outside?.kind === 'asked'
+}
+
+/** Such a wallet was asked before, so the deposit address is read again first: until then nothing shows in the wallet. */
+export function looksFirst(record: SwapRecord): boolean {
+  return record.askedAt !== undefined && !record.sending && record.status === 'quoted'
 }
 
 export function isTerminal(record: SwapRecord) {

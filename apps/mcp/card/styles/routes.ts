@@ -7,7 +7,7 @@ export default `
 .routes{display:flex;flex-direction:column;gap:.5rem;padding:.75rem .25rem 0}
 .rhead{display:flex;align-items:center;justify-content:space-between;padding:0 .5rem}
 .rhead .l{display:flex;align-items:baseline;gap:.5rem}
-.rhead a,.rhead .how{font-size:.75rem;color:var(--muted-fg);text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:4px}
+.rhead .how{font-size:.75rem;white-space:nowrap;color:var(--muted-fg);text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:4px}
 .rhead .how:hover{color:var(--fg)}
 .ring{display:flex;align-items:center;gap:.375rem;font:400 .75rem var(--mono);color:var(--muted-fg)}
 .ring svg{width:14px;height:14px;transform:rotate(-90deg)}
@@ -24,7 +24,7 @@ export default `
 .rlogo .c{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 2px var(--card)}
 .rtext{min-width:0;flex:1}
 .rname{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem}
-.rname .nm{display:flex;flex-wrap:wrap;align-items:center;gap:0 .375rem;font-weight:500}
+.rname .nm{display:flex;align-items:center;gap:.375rem;font-weight:500;white-space:nowrap}
 .rmeta{display:flex;flex-wrap:wrap;align-items:center;gap:.125rem .75rem;margin-top:.25rem;font-size:.75rem;color:var(--muted-fg)}
 .rmeta span{display:flex;align-items:center;gap:.25rem;white-space:nowrap}
 .rout{flex:none;text-align:right}
@@ -47,8 +47,11 @@ animation:beam 3.5s linear 2 forwards;opacity:0}
 .asking .txt{flex:1;display:flex;flex-direction:column;gap:.375rem;font-size:.875rem;color:var(--muted-fg)}
 .off{display:flex;align-items:center;gap:.75rem;border:1px dashed var(--border);border-radius:1.25rem;padding:.625rem .875rem}
 .off img{width:26px;height:26px;border-radius:50%;opacity:.5;filter:grayscale(1)}
-.off .t{min-width:0;flex:1}.off .t>span:first-child{display:flex;align-items:center;gap:.5rem;font-size:.875rem}
-.off .nm{font-weight:500;color:var(--muted-fg)}.off .msg{display:block;font-size:.75rem;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.off .t{min-width:0;flex:1}.off .t>span:first-child{display:flex;align-items:center;gap:.5rem;font-size:.875rem;white-space:nowrap}
+.off .nm{font-weight:500;color:var(--muted-fg)}.off .msg{display:block;font-size:.75rem;line-height:1.35;color:var(--muted-fg)}
+/* the least a route takes, one tap to fill in; beside the name, or under it where both don't fit */
+.off.least{flex-wrap:wrap}.off.least .t{min-width:max-content}
+.use{flex:none;border-radius:999px;background:var(--muted);padding:.375rem .75rem;font:400 .75rem var(--mono);white-space:nowrap;transition:background-color .2s}.use:hover{background:var(--accent)}
 .sk{display:block;border-radius:4px;background:linear-gradient(120deg,transparent 40%,var(--skeleton-hl),transparent 60%) var(--muted) 0 0/200% 100%;animation:sk 2s linear infinite}
 .panel .sk{background-color:color-mix(in srgb,var(--fg) 6%,var(--muted))}
 @keyframes sk{to{background-position:-200% 0}}

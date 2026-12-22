@@ -1,14 +1,17 @@
+import type { Route } from 'next'
+import { formatUnits } from 'viem'
 import type { TimelineStep } from '@/components/kit/step-timeline'
-import { BCH_ASSETS, type BchAssetId, STABLES, type StableSymbol } from '@/lib/constants/assets'
+import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideSymbol } from '@/lib/constants/assets'
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import { nearIntentsUrl, thorchainUrl, txUrl } from '@/lib/constants/explorers'
 import { NEAR_BCH_CONFIRMATIONS } from '@/lib/constants/limits'
-import { CANCELLED_NOTE, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
+import { wasCancelled } from '@/lib/engine/expiry'
+import { isAsked, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatDuration } from '@/lib/format'
 
 /**
- * How a saved swap reads on screen: its steps across both chains (the tracker's spine), a headline, and whether
+ * How a saved swap reads on screen: its steps across both chains (the spine of its page and window), a headline, and whether
  * the tab can be closed. Derived from the record alone, so a reopened swap draws exactly as it was left.
  */
 
@@ -31,24 +34,22 @@ function timeOf(record: SwapRecord, status: SwapStatus): string | undefined {
     : undefined
 }
 
-export function stableOf(record: SwapRecord) {
-  return STABLES.find((s) => s.chain === record.stable?.chain && s.symbol === record.stable?.symbol)
+export function coinOf(record: SwapRecord) {
+  return OUTSIDE_COINS.find((s) => s.chain === record.stable?.chain && s.symbol === record.stable?.symbol)
 }
 
 function bchSide(id: BchAssetId) {
   return { symbol: id, decimals: BCH_ASSETS[id].decimals, chain: 'bch' as ChainId }
 }
 
-/** The stablecoin side of a bridged record (a swap that stays on Bitcoin Cash has none). */
+/** The coin on the other chain of a bridged record (a swap that stays on Bitcoin Cash has none). */
 function stableSide(record: SwapRecord) {
-  const stable = stableOf(record)
-  return stable
-    ? { symbol: stable.symbol, decimals: stable.decimals, chain: stable.chain as ChainId }
-    : undefined
+  const coin = coinOf(record)
+  return coin ? { symbol: coin.symbol, decimals: coin.decimals, chain: coin.chain as ChainId } : undefined
 }
 
 export function paySide(record: SwapRecord): {
-  symbol: StableSymbol | BchAssetId
+  symbol: OutsideSymbol | BchAssetId
   decimals: number
   chain: ChainId
 } {
@@ -58,12 +59,30 @@ export function paySide(record: SwapRecord): {
 }
 
 export function receiveSide(record: SwapRecord): {
-  symbol: StableSymbol | BchAssetId
+  symbol: OutsideSymbol | BchAssetId
   decimals: number
   chain: ChainId
 } {
   if (record.direction === 'out') return stableSide(record) ?? bchSide(record.bchAsset)
   return bchSide(record.bchAsset)
+}
+
+/** The same swap again, its coins and its amount, as a link's query. */
+export function againQuery(record: SwapRecord): string {
+  const coin = record.stable ? `${record.stable.symbol}.${record.stable.chain}` : undefined
+  const params = new URLSearchParams(
+    record.direction === 'local' || !coin
+      ? { from: record.bchFrom ?? 'BCH', to: record.bchAsset }
+      : record.direction === 'in'
+        ? { from: coin, to: record.bchAsset }
+        : { from: record.bchAsset, to: coin },
+  )
+  params.set('amount', formatUnits(BigInt(record.amountIn), paySide(record).decimals))
+  return params.toString()
+}
+
+export function againHref(record: SwapRecord): Route {
+  return `/swap?${againQuery(record)}` as Route
 }
 
 /** Seconds left on the quoted estimate, counted from the deposit; undefined before it or once done. */
@@ -83,12 +102,13 @@ export function bridgeExplorerUrl(record: SwapRecord): string | undefined {
   return inbound ? thorchainUrl(inbound) : undefined
 }
 
-/** `live`: what the tracker's progress panel says right now ("block 1 of 2", "1:42 left"), for the bridge's row. */
+/** `live`: what the live progress panel says right now ("block 1 of 2", "1:42 left"), for the bridge's row. */
 export function trackerSteps(record: SwapRecord, now: number, live?: string): TimelineStep[] {
   const pay = paySide(record)
   const provider = PROVIDERS[record.provider].name
   const amountIn = `${formatAmount(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))} ${pay.symbol}`
-  const bridgeHref = bridgeExplorerUrl(record)
+  // NEAR's page is there from the quote on, but until a deposit it has no transaction to show.
+  const bridgeHref = reached(record, 'deposit-sent') ? bridgeExplorerUrl(record) : undefined
   const left = secondsLeft(record, now)
   const bridgeAt =
     live ?? (left === undefined ? timeOf(record, 'bridging') : left > 0 ? formatDuration(left) : 'any moment')
@@ -97,9 +117,9 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
 
   const state = (done: boolean, active: boolean): TimelineStep['state'] =>
     done ? 'done' : active ? 'active' : 'pending'
-  const stable = record.stable
+  const coin = record.stable
 
-  if (record.direction === 'local' || !stable) {
+  if (record.direction === 'local' || !coin) {
     // Staying on Bitcoin Cash: one Cauldron trade, then the asset is in the wallet.
     const receive = receiveSide(record)
     steps.push({
@@ -115,7 +135,7 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
     })
     steps.push({
       id: 'arrive',
-      title: `${record.bchAsset === 'BCH' ? 'BCH' : BCH_ASSETS[record.bchAsset].name} arrives in your wallet`,
+      title: `${record.bchAsset === 'BCH' ? 'BCH' : BCH_ASSETS[record.bchAsset].name} arrives`,
       ...(record.receivedAmount
         ? {
             detail: `${formatAmount(BigInt(record.receivedAmount), receive.decimals, displayDecimals(receive.symbol))} ${receive.symbol}`,
@@ -130,14 +150,14 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
       id: 'deposit',
       title: `Deposit ${amountIn}`,
       detail: record.depositTx
-        ? `On ${CHAINS[stable.chain].name}`
+        ? `On ${CHAINS[coin.chain].name}`
         : record.selfSend
-          ? `Send it from an exchange or any wallet, on ${CHAINS[stable.chain].name}`
-          : `Approve in your ${CHAINS[stable.chain].name} wallet`,
-      chain: stable.chain,
+          ? `Send it from an exchange or any wallet, on ${CHAINS[coin.chain].name}`
+          : `Approve in your ${CHAINS[coin.chain].name} wallet`,
+      chain: coin.chain,
       state: state(Boolean(record.depositTx) || reached(record, 'deposit-sent'), record.status === 'quoted'),
       ...(timeOf(record, 'deposit-sent') ? { at: timeOf(record, 'deposit-sent') as string } : {}),
-      ...(record.depositTx ? { href: txUrl(stable.chain, record.depositTx) } : {}),
+      ...(record.depositTx ? { href: txUrl(coin.chain, record.depositTx) } : {}),
     })
     steps.push({
       id: 'bridge',
@@ -157,7 +177,7 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
         ? record.arrival.returnTxid
           ? 'BCH back in your wallet'
           : 'BCH arrives at your swap contract'
-        : 'BCH arrives in your wallet',
+        : 'BCH arrives',
       ...(record.bchSats ? { detail: `${formatAmount(BigInt(record.bchSats), 8, 8)} BCH` } : {}),
       chain: 'bch',
       state: state(reached(record, 'bch-arrived') || (!token && record.status === 'completed'), false),
@@ -185,7 +205,7 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
       })
     }
   } else {
-    const stableName = `${stable.symbol} on ${CHAINS[stable.chain].name}`
+    const coinName = `${coin.symbol} on ${CHAINS[coin.chain].name}`
     // Selling through NEAR in one approval: the sale itself pays NEAR's deposit address (a FLEX_INPUT quote).
     const saleIsDeposit =
       token &&
@@ -225,10 +245,10 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
       ...(timeOf(record, 'deposit-sent') ? { at: timeOf(record, 'deposit-sent') as string } : {}),
       ...(record.bchTxid ? { href: txUrl('bch', record.bchTxid) } : {}),
     })
-    // The refund time and the live wait sit in the tracker's progress panel (live-progress.tsx), not repeated here.
+    // The refund time and the live wait sit in the live progress panel (live-progress.tsx), not repeated here.
     steps.push({
       id: 'bridge',
-      title: `${provider} turns it into ${stable.symbol}`,
+      title: `${provider} turns it into ${coin.symbol}`,
       detail:
         record.provider === 'near'
           ? `Starts after ${NEAR_BCH_CONFIRMATIONS} Bitcoin Cash blocks (about 20 minutes, sometimes more)`
@@ -239,31 +259,46 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
     })
     steps.push({
       id: 'arrive',
-      title: `${stableName} arrives`,
-      chain: stable.chain,
+      title: `${coinName} arrives`,
+      chain: coin.chain,
       state: state(record.status === 'completed', false),
       ...(timeOf(record, 'completed') ? { at: timeOf(record, 'completed') as string } : {}),
-      ...(record.payoutTx ? { href: txUrl(stable.chain, record.payoutTx) } : {}),
+      ...(record.payoutTx ? { href: txUrl(coin.chain, record.payoutTx) } : {}),
     })
   }
 
   if (STOPPED.includes(record.status)) {
-    const firstOpen = steps.find((s) => s.state !== 'done')
-    if (firstOpen) firstOpen.state = 'failed'
+    // The step it stopped at, then how it ended: what never happened after it is not listed.
+    const stoppedAt = steps.findIndex((s) => s.state !== 'done')
+    const stopped = steps[stoppedAt]
+    if (stopped) {
+      stopped.state = 'failed'
+      delete stopped.detail
+      steps.splice(stoppedAt + 1)
+    }
     const note = record.events.at(-1)?.note
+    const refunded = record.status === 'refunded'
+    // A bridge gives back what it was paid: the coin going in, and BCH coming out (a sale's proceeds).
+    const back = record.direction === 'in' ? pay : bchSide('BCH')
+    const amount = record.refundedAmount
+      ? `${formatAmount(BigInt(record.refundedAmount), back.decimals, displayDecimals(back.symbol))} ${back.symbol}`
+      : undefined
     steps.push({
       id: 'end',
-      title:
-        record.status === 'refunded'
-          ? 'Refunded to your wallet'
+      title: refunded
+        ? amount
+          ? `${amount} back with you`
+          : 'Back with you'
+        : wasCancelled(record)
+          ? 'You cancelled it'
           : record.status === 'expired'
             ? 'The quote expired'
             : 'The swap failed',
-      ...(note ? { detail: note } : {}),
-      state: 'failed',
+      ...(note ? { detail: wasCancelled(record) ? headline(record).close : note } : {}),
+      state: refunded ? 'done' : 'failed',
       ...(timeOf(record, record.status) ? { at: timeOf(record, record.status) as string } : {}),
       ...(record.payoutTx
-        ? { href: txUrl(record.direction === 'in' && stable ? stable.chain : 'bch', record.payoutTx) }
+        ? { href: txUrl(record.direction === 'in' && coin ? coin.chain : 'bch', record.payoutTx) }
         : {}),
     })
   }
@@ -277,11 +312,17 @@ export interface Headline {
 }
 
 export function headline(record: SwapRecord): Headline {
-  const stable = record.stable
+  const coin = record.stable
   const into =
-    record.direction === 'in' || !stable
+    record.direction === 'in' || !coin
       ? 'into Bitcoin Cash'
-      : `to ${stable.symbol} on ${CHAINS[stable.chain].name}`
+      : `to ${coin.symbol} on ${CHAINS[coin.chain].name}`
+  // A TON or Bitcoin wallet that sends by itself: until its request runs out, the payment can show up at any moment.
+  if (isAsked(record) && coin)
+    return {
+      title: `Waiting for your ${CHAINS[coin.chain].name} wallet`,
+      close: 'The swap carries on by itself once the payment shows.',
+    }
   // A send whose answer was lost: nobody knows yet whether it went out, so the page never says nothing was sent.
   if (record.sending)
     return {
@@ -297,9 +338,9 @@ export function headline(record: SwapRecord): Headline {
           close: `Your ${record.bchAsset} was sold and the BCH is in your wallet. One more approval sends it on.`,
         }
       }
-      if (record.selfSend && stable)
+      if (record.selfSend && coin)
         return {
-          title: `Send your ${stable.symbol}`,
+          title: `Send your ${coin.symbol}`,
           close: 'Nothing has been sent yet.',
         }
       return record.direction === 'local'
@@ -328,18 +369,23 @@ export function headline(record: SwapRecord): Headline {
             close: `The BCH is in your wallet. Approve the swap into ${record.bchAsset} whenever you are ready.`,
           }
     case 'completed':
-      // Ending on Bitcoin Cash, the last transaction may still be waiting for its block: the tracker says so below.
+      // Ending on Bitcoin Cash, the last transaction may still be waiting for its block: the swap's page says so below.
       return {
         title: 'Swap complete',
-        close: record.direction === 'out' ? 'All done.' : `Sent to your wallet.`,
+        close: `Your ${receiveSide(record).symbol} has arrived.`,
       }
     case 'refunded':
       return { title: 'Refunded', close: 'Your deposit went back to the refund address.' }
     case 'failed':
       return { title: 'The swap failed', close: 'See the details below.' }
     case 'expired':
-      if (record.events.at(-1)?.note === CANCELLED_NOTE)
-        return { title: 'Swap cancelled', close: 'Nothing was sent.' }
+      if (wasCancelled(record))
+        return {
+          title: 'Swap cancelled',
+          close: record.selfSend
+            ? 'Nothing had arrived. If you already sent it, the swap carries on by itself.'
+            : 'Nothing was sent.',
+        }
       return {
         title: 'Quote expired',
         close: 'Nothing was sent: the quote ran out before your first approval. Start again for a fresh one.',

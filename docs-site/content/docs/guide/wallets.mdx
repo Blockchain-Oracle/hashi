@@ -1,20 +1,43 @@
 ---
 title: Wallets
-description: "Your own two wallets on one screen: an EVM or Solana wallet through WalletConnect, and an HD Bitcoin Cash wallet that supports WizardConnect."
+description: "Your own wallets in one panel: EVM, Solana, Bitcoin Cash, Bitcoin, Tron and TON, with what they hold and what they are doing."
 icon: Wallet
 ---
 
 <Wallets />
 
-## Your EVM or Solana wallet
+<Shot src="/shots/wide/wallets.webp" alt="The wallets panel under Connect in the top bar: Ethereum and 7 more networks with MetaMask, Rabby or Coinbase; Solana with Phantom, Solflare or Backpack; Bitcoin Cash with Selene, Paytaca or Cashonize; Bitcoin with Xverse, Leather or Phantom; Tron with MetaMask, TronLink or OKX; TON with Tonkeeper, MyTonWallet or Walt; each with a Connect button" caption="Connect, in the top bar." />
 
-Through **Reown AppKit**: browser wallets and WalletConnect wallets (MetaMask, Phantom, Rabby, Coinbase Wallet and hundreds more connect through it), on Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, BNB Chain and Solana. Email and social logins, AppKit's own swaps, on-ramp and analytics are switched off; the modal follows Hashi's light or dark look.
+| Connect | For | Through |
+|---|---|---|
+| An EVM wallet: MetaMask, Rabby, Coinbase and hundreds more | Base, Ethereum, BNB Chain, Arbitrum, Polygon, Optimism, Avalanche and Robinhood | Reown AppKit (WalletConnect) |
+| A Solana wallet: Phantom, Solflare, Backpack and more | Solana | Reown AppKit (WalletConnect) |
+| A Bitcoin Cash wallet: Selene, Paytaca, Cashonize, Electron Cash | PUSD, MUSD and BCH | WizardConnect |
+| A Bitcoin wallet: Xverse, Leather, Phantom, UniSat, OKX and more | Bitcoin | Reown AppKit (WalletConnect) |
+| A Tron wallet: MetaMask, TronLink, OKX, Trust, Bitget, TokenPocket | Tron | the wallet itself |
+| A TON wallet: Tonkeeper, MyTonWallet, Walt and more | TON | TON Connect |
 
-No wallet to connect, or the USDC sits on an exchange? [Send from an exchange or wallet](/docs/guide/send-it-yourself): Hashi shows where to send it and watches for it.
+Connect one of each if you like: they stay side by side, the coin you pay with picks the wallet that signs, and disconnecting one leaves the others alone. You never need a wallet you don't have: on any network you can [send the coins yourself](/docs/guide/send-it-yourself), or receive at an address.
+
+## The panel
+
+Once a wallet is connected, the same button opens everything you have: each wallet with its address, a copy button and its own disconnect, the total in dollars, and two tabs. **Tokens** lists what you hold, largest first; tap one to pay with it. **Activity** lists your latest swaps, with the ones on their way first.
+
+## Tron, TON and Bitcoin
+
+- **Tron**: pick your wallet from the list; the ones in your browser say **Installed**. On a phone, a tap opens Hashi inside the wallet's own browser. MetaMask has Tron in its browser extension, for accounts made from a recovery phrase.
+- **TON**: TON Connect's own window opens. Pick a wallet in this browser, or scan the code with the one on your phone.
+- **Bitcoin**: some wallets have two addresses, one for payments and one for collectibles. Hashi reads, pays from and pays out to the payment one.
+
+<Phones>
+  <Phone src="/shots/phone/connect-tron.webp" alt="Connect a Tron wallet on a phone: a drawer with TronLink, OKX Wallet, Trust Wallet, Bitget Wallet and TokenPocket" caption="Tron on a phone: tap your wallet" />
+</Phones>
+
+Changed your mind in the wallet? You are back at the list, and nothing else changes. A wallet you used before is first in the list, and comes back on its own after a reload.
 
 ## Your Bitcoin Cash wallet
 
-Through **WizardConnect**, the Bitcoin Cash wallet protocol, which these wallets connect through: Selene (iPhone, Android), Paytaca (phones, browser), Cashonize (web, desktop) and Electron Cash (desktop plugin). HD wallets only.
+These wallets connect through **WizardConnect**, the Bitcoin Cash wallet protocol: Selene (iPhone, Android), Paytaca (phones, browser), Cashonize (web, desktop) and Electron Cash (desktop plugin). HD wallets only.
 
 <Shot src="/shots/wide/wizardconnect.webp" alt="The Connect a Bitcoin Cash wallet dialog on desktop: three steps, a QR code waiting for a wallet, and wallet tiles for Selene, Paytaca, Cashonize and Electron Cash" caption="On a computer: scan the code with your wallet." />
 
@@ -35,10 +58,18 @@ The session stays until you disconnect, so a returning visit reconnects without 
 
 ## When the wallet stops answering
 
-A connected wallet answers Hashi every 10 seconds. If it stays silent for 25 seconds while Hashi is on screen (the wallet app closed, the phone asleep, or Hashi removed in the wallet), the wallets menu and the swap's page say **Not answering** with **Pair again**: it drops the old session and shows a fresh code. A wallet that ends the session itself is announced the moment it does.
+A connected wallet answers Hashi every 10 seconds. If it stays silent for 25 seconds while Hashi is on screen (the wallet app closed, the phone asleep, or Hashi removed in the wallet), the wallets panel and the swap's page say **Not answering**, and offer to pair again: that drops the old session and shows a fresh code. A wallet that ends the session itself is announced the moment it does.
 
-## The wallets menu
+## When your wallet is on another account
 
-**Connect** in the top bar (or **Wallets** once connected) lists **EVM wallet**, **Solana wallet** and your Bitcoin Cash wallet, each with its short address, a copy button and **Disconnect**.
+A swap is paid from the account you reviewed it with, because a refund goes back there. Switched since? Hashi says which account to go back to, and nothing is sent. Bitcoin wallets that can sit on another network, such as UniSat on Fractal, are checked for that too.
+
+## When MetaMask can't open its Solana account
+
+MetaMask can show you its Solana account and still fail to sign with it: its list of accounts and its keys have fallen out of step. Hashi asks it again twice, over 6 seconds. If it still can't, the swap says "MetaMask could not open its Solana account, so nothing was sent." Lock MetaMask, unlock it, then approve again: MetaMask puts the two back in step each time it is unlocked. Any other Solana wallet works too.
+
+## When Solflare says "Network mismatch"
+
+Solflare is set to devnet, Solana's test network, and Hashi's swaps run on mainnet. Nothing was sent. In Solflare's settings, set **Network** to mainnet, then approve again. Solana's wallet standard has no way for a site to change a wallet's network. On Ethereum, Base and the other EVM networks, Hashi asks your wallet to switch for you.
 
 [How Hashi signs with WizardConnect →](/docs/bitcoin-cash/wizardconnect)

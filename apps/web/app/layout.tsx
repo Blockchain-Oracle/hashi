@@ -15,7 +15,7 @@ const mono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', wei
 export const metadata: Metadata = {
   metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
   title: { default: 'Hashi', template: '%s · Hashi' },
-  description: 'Move USDC and USDT from other chains to Bitcoin Cash stablecoins, PUSD and MUSD, and back.',
+  description: 'Swap USDC, ETH, SOL, BTC and more into Bitcoin Cash as PUSD, MUSD or BCH, and back.',
   openGraph: { siteName: 'Hashi', type: 'website' },
   twitter: { card: 'summary_large_image' },
 }

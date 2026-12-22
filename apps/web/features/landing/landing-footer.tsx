@@ -32,15 +32,9 @@ export function LandingFooter() {
             Hashi (橋) means bridge. It never holds your money: your wallets approve every step, and the
             bridge you pick carries the swap. Hashi adds no fee of its own.
           </p>
-          <a
-            href="https://bchblaze.cash/bounties/stablecoin-bridge/"
-            className="label-mono w-fit transition-colors hover:text-foreground"
-          >
-            Built for BCH BLAZE 2026 · Stablecoin Bridge
-          </a>
         </div>
-        <div className="grid grid-cols-2 gap-10 text-sm">
-          <div className="flex flex-col gap-2.5">
+        <div className="grid grid-cols-2 gap-10 text-sm [&_a]:thumb-area">
+          <div className="flex flex-col gap-2.5 pointer-coarse:gap-4">
             <p className="label-mono">/ Product</p>
             {PRODUCT.map((link) => (
               <Link key={link.href} href={link.href} className="w-fit transition-colors hover:text-primary">
@@ -54,7 +48,7 @@ export function LandingFooter() {
               Source
             </a>
           </div>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2.5 pointer-coarse:gap-4">
             <p className="label-mono">/ Built on</p>
             {BUILT_ON.map((link) => (
               <a key={link.href} href={link.href} className="w-fit transition-colors hover:text-primary">

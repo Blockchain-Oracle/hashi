@@ -5,7 +5,7 @@ const inCard = () => {
 }
 export const connectedEvmAddress = () => undefined
 export const ensureChain = inCard
-export const transferErc20 = inCard
+export const transferCoin = inCard
 export const waitForReceipt = inCard
 export const approveIfNeeded = inCard
 export const thorDeposit = inCard

@@ -1,6 +1,6 @@
 ---
 title: Every route
-description: "A bridge carries the dollars between chains as BCH; Cauldron turns BCH into PUSD or MUSD on Bitcoin Cash. Hashi prices every combination and ranks them by what you keep."
+description: "A bridge turns your coins into BCH, or BCH into your coins; Cauldron turns BCH into PUSD or MUSD on Bitcoin Cash. Hashi prices every combination and ranks them by what you keep."
 icon: Route
 ---
 
@@ -8,9 +8,9 @@ Neither NEAR Intents nor THORChain lists PUSD or MUSD: they move plain BCH, and 
 
 | Route | Into Bitcoin Cash | Out of Bitcoin Cash |
 |---|---|---|
-| **NEAR Intents** (+ Cauldron for PUSD, MUSD) | all 14 stablecoins | all 14 stablecoins |
-| **THORChain** (+ Cauldron for PUSD, MUSD) | 7: USDC Base; USDC and USDT on Ethereum, Avalanche, BNB Chain | the same 7 |
-| **Cauldron alone** | PUSD ⇄ MUSD ⇄ BCH, no bridge | |
+| **NEAR Intents** (+ Cauldron for PUSD, MUSD) | every coin, from all twelve networks | every coin, to all twelve networks |
+| **THORChain** (+ Cauldron for PUSD, MUSD) | USDC and ETH on Base; USDC, USDT and the own coin of Ethereum, BNB Chain and Avalanche; USDT and TRX on Tron | the same, plus SOL and BTC |
+| **Cauldron alone** | PUSD ⇄ MUSD ⇄ BCH, no bridge | the same |
 
 ## Into Bitcoin Cash
 
@@ -23,7 +23,7 @@ Neither NEAR Intents nor THORChain lists PUSD or MUSD: they move plain BCH, and 
 Selling PUSD or MUSD through NEAR Intents takes **one approval**: the Cauldron sale pays NEAR's deposit address in the same transaction. NEAR's quote takes any deposit from its minimum up, and Hashi checks the built sale pays at least that minimum, and that NEAR still pays what the review promised, before asking you to sign. Through THORChain it takes two (its deposit needs its own memo): the sale (held to your slippage, and saved), then the BCH, with THORChain quoted at that moment for exactly what the sale produced.
 
 <Cards>
-  <Card icon={<Icon name="Table" />} title="Chains and assets" href="/docs/routes/chains-and-assets" description="Every token on every chain, and who carries it." />
+  <Card icon={<Icon name="Table" />} title="Networks and coins" href="/docs/routes/chains-and-assets" description="Every coin on every network, and who carries it." />
   <Card icon={<Icon name="Calculator" />} title="How a route is priced" href="/docs/routes/pricing" description="Every fee line, gas included, no $1 peg assumed." />
   <Card icon={<Icon name="Timer" />} title="Timing and minimums" href="/docs/routes/timing-and-minimums" description="Estimates, deadlines and the smallest amounts." />
   <Card icon={<Icon name="ShieldCheck" />} title="Who holds the money" href="/docs/routes/trust" description="Where your money is at every step." />

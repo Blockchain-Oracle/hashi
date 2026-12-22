@@ -18,7 +18,7 @@ interface Partner {
 const PARTNERS: Partner[] = [
   {
     name: 'NEAR Intents',
-    role: 'Carries dollars between chains through a network of solvers.',
+    role: 'Carries coins between networks through its solvers.',
     href: 'https://near-intents.org',
     logo: <BrandLogo brand="near" size={52} />,
     fill: 'bg-[linear-gradient(160deg,#1c1c1c,#050505)] text-white',

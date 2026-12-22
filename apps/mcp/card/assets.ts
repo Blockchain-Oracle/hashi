@@ -1,103 +1,48 @@
-// The coins, chains and wallets the card names and draws, with hashi.cash's own words for them.
+// What the card says about coins, networks and addresses. The lists are hashi.cash's own (lib/coins, lib/constants),
+// so a coin added to the site is in the chat too.
 
-export const CHAIN_NAMES: Record<string, string> = {
-  base: 'Base',
-  ethereum: 'Ethereum',
-  arbitrum: 'Arbitrum',
-  optimism: 'Optimism',
-  polygon: 'Polygon',
-  avalanche: 'Avalanche',
-  bsc: 'BNB Chain',
-  solana: 'Solana',
-}
+import { ALL_COINS } from '../../web/lib/coins'
+import {
+  CHAINS,
+  type ChainId,
+  type ChainInfo,
+  type ChainKind,
+  EXTERNAL_CHAIN_IDS,
+} from '../../web/lib/constants/chains'
 
-export const CHAIN_LOGO: Record<string, string> = {
-  base: 'base.svg',
-  ethereum: 'ethereum.svg',
-  arbitrum: 'arbitrum.svg',
-  optimism: 'optimism.svg',
-  polygon: 'polygon.svg',
-  avalanche: 'avalanche.svg',
-  bsc: 'bsc.svg',
-  solana: 'solana.svg',
-  bch: 'bitcoincash.svg',
-}
+const COINS = new Map(ALL_COINS.map((coin) => [coin.key, coin]))
 
-export const ASSET_LOGO: Record<string, string> = {
-  USDC: 'usdc.svg',
-  USDT: 'usdt.svg',
-  BCH: 'bch.svg',
-  PUSD: 'pusd.svg',
-  MUSD: 'musd.png',
-}
+/** A coin by its key: `ETH.base`, `BCH`. */
+export const coinOf = (key: string) => COINS.get(key)
 
-/** token-picker.tsx STABLE_NAME, and the Bitcoin Cash tokens' own names. */
-export const ASSET_NAME: Record<string, string> = {
-  USDC: 'USD Coin',
-  USDT: 'Tether USD',
-  MUSD: 'MoriaUSD',
-  PUSD: 'ParyonUSD',
-  BCH: 'The Bitcoin Cash coin',
-}
+/** token-picker.tsx NETWORKS: Bitcoin Cash first. */
+export const NETWORKS: ChainId[] = ['bch', ...EXTERNAL_CHAIN_IDS]
 
-/** token-picker.tsx ITEMS: every stablecoin Hashi takes, then what it delivers on Bitcoin Cash. Both sides list all. */
-export const ASSETS = [
-  'USDC.base',
-  'USDC.ethereum',
-  'USDT.ethereum',
-  'USDC.arbitrum',
-  'USDC.optimism',
-  'USDT.optimism',
-  'USDC.polygon',
-  'USDT.polygon',
-  'USDC.avalanche',
-  'USDT.avalanche',
-  'USDC.bsc',
-  'USDT.bsc',
-  'USDC.solana',
-  'USDT.solana',
-  'BCH',
-  'PUSD',
-  'MUSD',
-]
+const infoOf = (chain: string): ChainInfo | undefined => CHAINS[chain as ChainId]
+export const chainName = (chain: string) => infoOf(chain)?.name ?? chain
+export const chainKind = (chain: string): ChainKind => infoOf(chain)?.kind ?? 'evm'
+/** The coin a network's fees are paid in, as an asset key: `ETH.base`. */
+export const feeCoin = (chain: string) => `${infoOf(chain)?.nativeSymbol}.${chain}`
 
-/** token-picker.tsx FILTERS: Bitcoin Cash first, then the chains the stablecoins live on. */
-export const CHAIN_FILTERS = [
-  'bch',
-  'base',
-  'ethereum',
-  'arbitrum',
-  'optimism',
-  'polygon',
-  'avalanche',
-  'bsc',
-  'solana',
-]
-
-/** token-picker.tsx QUICK_PICKS: the pairs people start from most. */
-export const QUICK_PICKS = ['USDC.base', 'USDC.ethereum', 'USDT.ethereum', 'BCH', 'MUSD']
-
-/** bch-connect-dialog.tsx WALLETS */
-export const BCH_WALLETS = [
-  { name: 'Selene', icon: 'selene.png', where: 'iPhone, Android' },
-  { name: 'Paytaca', icon: 'paytaca.png', where: 'Phones, browser' },
-  { name: 'Cashonize', icon: 'cashonize.png', where: 'Web, desktop' },
-  { name: 'Electron Cash', icon: 'electron-cash.png', where: 'Desktop plugin' },
-]
-
-export const chainName = (chain: string) => (chain === 'bch' ? 'Bitcoin Cash' : (CHAIN_NAMES[chain] ?? chain))
-
-/** An asset's line under its symbol: "USD Coin · Base", "MoriaUSD · Bitcoin Cash", "The Bitcoin Cash coin". */
-export function assetLine(symbol: string, chain: string) {
-  if (symbol === 'BCH') return ASSET_NAME.BCH ?? ''
-  return `${ASSET_NAME[symbol] ?? symbol} · ${chainName(chain)}`
-}
-
+const BASE58 = '[1-9A-HJ-NP-Za-km-z]'
 /**
- * asset-panel.tsx's caption under an amount: "on Base", "on Bitcoin Cash", "MoriaUSD on Bitcoin Cash". The token's
- * full name is its own part, which a narrow chat leaves out (the pill beside it already names the token).
+ * An address of each kind: how it starts, shown in an empty field, and its shape, so one for another network is caught
+ * as it's pasted. The server checks it properly, checksum included, before any quote asks for a deposit address.
  */
-export function assetCaption(symbol: string, chain: string) {
-  const name = chain === 'bch' && symbol !== 'BCH' ? (ASSET_NAME[symbol] ?? '') : ''
-  return { name, where: `on ${chainName(chain)}` }
+const ADDRESS: Record<ChainKind, { hint: string; shape: RegExp }> = {
+  bch: {
+    hint: 'bitcoincash:q…',
+    shape: /^(bitcoincash:)?[qpzr][a-z0-9]{41,60}$|^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/i,
+  },
+  evm: { hint: '0x…', shape: /^0x[0-9a-f]{40}$/i },
+  solana: { hint: 'Solana address', shape: new RegExp(`^${BASE58}{32,44}$`) },
+  tron: { hint: 'T…', shape: new RegExp(`^T${BASE58}{33}$`) },
+  ton: { hint: 'UQ…', shape: /^[UE]Q[\w-]{46}$|^-?\d:[0-9a-fA-F]{64}$/ },
+  bitcoin: { hint: 'bc1…', shape: new RegExp(`^bc1[a-z0-9]{39,59}$|^[13]${BASE58}{25,34}$`, 'i') },
 }
+export const addressHint = (chain: string) => ADDRESS[chainKind(chain)].hint
+export const looksLikeAddress = (chain: string, text: string) =>
+  ADDRESS[chainKind(chain)].shape.test(text.trim())
+
+/** The marks of bch-connect-dialog.tsx's wallets. */
+export const BCH_WALLETS = ['selene.png', 'paytaca.png', 'cashonize.png', 'electron-cash.png']

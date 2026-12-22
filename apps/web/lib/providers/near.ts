@@ -137,6 +137,21 @@ export async function getNearQuote(input: NearQuoteInput, signal?: AbortSignal):
   }
 }
 
+/**
+ * A network NEAR has put a floor under for now, stated in dollars: "Temporary swap limits: minimum swap amount is $100"
+ * (Tron, 2026-12-15).
+ */
+export class BelowUsdMinimumError extends ProviderError {
+  constructor(
+    provider: string,
+    message: string,
+    readonly minimumUsd: number,
+  ) {
+    super(provider, message)
+    this.name = 'BelowUsdMinimumError'
+  }
+}
+
 /** NEAR's minimum shows up as text: "Amount is too low for bridge, try at least 150000" (base units). */
 export class BelowMinimumError extends ProviderError {
   constructor(
@@ -153,6 +168,9 @@ function toMinimumError(error: unknown): unknown {
   if (error instanceof ProviderError) {
     const match = /try at least (\d+)/i.exec(error.message)
     if (match?.[1]) return new BelowMinimumError(error.provider, error.message, BigInt(match[1]))
+    const usd = /minimum swap amount is \$([\d,.]*\d)/i.exec(error.message)
+    if (usd?.[1])
+      return new BelowUsdMinimumError(error.provider, error.message, Number(usd[1].replace(/,/g, '')))
   }
   return error
 }
@@ -218,9 +236,41 @@ export function parseNearStatus(body: unknown): NearStatusResponse {
   return statusSchema.parse(body)
 }
 
+/** Whether NEAR's answer shows a deposit: a status only a deposit leads to, or the deposit itself. */
+export function depositSeen({ status, swapDetails }: NearStatusResponse): boolean {
+  return (
+    ['KNOWN_DEPOSIT_TX', 'INCOMPLETE_DEPOSIT', 'PROCESSING', 'SUCCESS', 'REFUNDED'].includes(status) ||
+    swapDetails.originChainTxHashes.length > 0 ||
+    Number(swapDetails.depositedAmount ?? 0) > 0
+  )
+}
+
+/**
+ * Whether money may have reached the address: anything but "waiting for a deposit", a status Hashi does not know
+ * included. A failure that shows no deposit is an address that closed unpaid.
+ */
+export function mayBePaid(answer: NearStatusResponse): boolean {
+  return !['PENDING_DEPOSIT', 'FAILED'].includes(answer.status) || depositSeen(answer)
+}
+
 export function getNearStatus(depositAddress: string, signal?: AbortSignal) {
   const url = `${NEAR_ONE_CLICK_URL}/v0/status?depositAddress=${encodeURIComponent(depositAddress)}`
   return fetchJson(PROVIDER, url, statusSchema, signal ? { signal } : {})
+}
+
+/**
+ * NEAR's refund reasons in plain words. Its docs list none; these are the ones behind 1,000 real refunds read from its
+ * Explorer on 2026-12-16 (the first three are 99% of them). One it adds later reads as the last line.
+ */
+const REFUND_WORDS: Record<string, string> = {
+  QUOTE_EXPIRED: 'It could not be filled before the quote ran out.',
+  NO_LIQUIDITY: 'Nobody could fill it at this price.',
+  AMOUNT_LESS_THAN_MIN_AMOUNT_OUT: 'The price moved past your limit.',
+  PARTIAL_DEPOSIT: 'Less arrived than the quote needed.',
+}
+
+export function refundWords(reason: string | undefined): string {
+  return REFUND_WORDS[reason ?? ''] ?? 'NEAR Intents could not finish it.'
 }
 
 /** Optional: telling NEAR the deposit's transaction hash can speed the swap up. */

@@ -1,13 +1,13 @@
 ---
 title: Your first swap
-description: Pick what you pay and what you receive, read the routes, connect your two wallets and approve. Hashi does the rest.
+description: Pick what you pay and what you receive, read the routes, connect your wallets and approve. Hashi does the rest.
 icon: Rocket
 ---
 
 <Phones>
-  <Phone src="/shots/phone/swap-usdc-base-pusd.webp" alt="The swap card on a phone: 100 USDC on Base paying, 99.29 PUSD receiving, the NEAR Intents → Cauldron route marked Best return" caption="1 · Amount and routes" eager />
-  <Phone src="/shots/phone/swap-bch-pusd.webp" alt="The swap card on a phone: 0.05 BCH paying, 10.36 PUSD receiving, Cauldron · no bridge" caption="2 · Or stay on Bitcoin Cash" eager />
-  <Phone src="/shots/phone/swap-usdc-eth-musd.webp" alt="The swap card on a phone: 50 USDC on Ethereum paying, 48.93 MUSD receiving, NEAR Intents → Cauldron marked Best return" caption="3 · The best route, preselected" eager />
+  <Phone src="/shots/phone/swap-eth-base-pusd.webp" alt="The swap card on a phone: 0.05 ETH on Base paying, 67.46 PUSD receiving, NEAR Intents marked Best and THORChain marked Fastest" caption="1 · Amount and routes" eager />
+  <Phone src="/shots/phone/picker.webp" alt="Pay with, on a phone: a search field, a row of networks, and the coins, with ETH open on Base, Ethereum, Arbitrum, Optimism and Robinhood" caption="2 · Any coin, any network" eager />
+  <Phone src="/shots/phone/review.webp" alt="Review swap on a phone: 50 USDC on Ethereum to 49.55 PUSD, at least 48.55 PUSD, $0.42 fees, one approval, where it goes and where a refund goes" caption="3 · One last look" eager />
 </Phones>
 
 <Steps>
@@ -15,48 +15,49 @@ icon: Rocket
 
 ### Pick what you pay and what you receive
 
-Open **Swap**. The card starts on **USDC on Base → PUSD**. Tap either token to open the picker: search by name or chain, or use a quick pick. A shared link like `/swap?from=USDC.ethereum&to=MUSD&amount=50` opens the same swap.
+Open **Swap**. Tap either coin to change it: search for a coin or a network, or open a coin to see every network it is on. A link like `/swap?from=ETH.base&to=PUSD&amount=0.05` opens the same swap.
 
 </Step>
 <Step>
 
-### Type an amount
+### Type an amount, on either side
 
-Prices appear from the first keystroke, before any wallet is connected. Every route shows what arrives **after every fee**, how long it takes, the fees in dollars and how many approvals it needs. The best return is chosen for you; tap another row to take it instead.
+What you want to pay, or what you want to arrive. Prices appear from the first keystroke, before any wallet is connected. Every route shows what arrives **after every fee**, how long it takes, the fees in dollars and how many approvals it needs. The best one is chosen for you; tap another to take it instead.
 
 </Step>
 <Step>
 
 ### Connect your wallets
 
-The big button asks for what is missing, one thing at a time: **Connect an EVM wallet** (or **a Solana wallet**) for USDC and USDT, and **Connect a Bitcoin Cash wallet** for PUSD, MUSD and BCH. A swap that stays on Bitcoin Cash needs only the Bitcoin Cash wallet. [Wallets →](/docs/guide/wallets)
+The big button asks for what is missing, one thing at a time: the wallet that pays, then the one it lands in. No wallet on the other network? Choose **Send it yourself**, or **Paste address** coming out. A swap that stays on Bitcoin Cash needs only your Bitcoin Cash wallet. [Wallets →](/docs/guide/wallets)
 
 </Step>
 <Step>
 
 ### Review
 
-**Review swap** shows the rate, the least you can receive, the arrival time, every fee in dollars, the approvals each wallet will see and both addresses. Nothing moves until you approve in your wallet. [The review →](/docs/guide/review)
+**Review swap** shows the least you can receive, the fees, the route, what you approve and where everything goes. Nothing moves until you approve in your wallet. [The review →](/docs/guide/review)
 
 </Step>
 <Step>
 
-### Start, approve, done
+### Swap, approve, done
 
-**Start swap** opens the tracker, which asks your wallet for the deposit at once. While the bridge works you can close the tab and come back. Swapping into PUSD or MUSD, that deposit is the only approval: the bridge pays a [contract made for your swap](/docs/bitcoin-cash/swap-contract), and while the tracker is open Hashi trades the BCH on Cauldron without asking your wallet again. [Tracking →](/docs/guide/tracking)
+Press **Swap** and approve in your wallet. The same window then follows the swap until it lands. You can close it: the swap carries on. Going into PUSD or MUSD, that approval is the only one: the bridge pays a [contract made for your swap](/docs/bitcoin-cash/swap-contract), and while Hashi is open it trades the BCH on Cauldron without asking again. [Following a swap →](/docs/guide/tracking)
 
 </Step>
 </Steps>
 
 ## How many approvals
 
-| Swap | Your stablecoin wallet | Your Bitcoin Cash wallet |
+| Swap | Wallet on the other network | Bitcoin Cash wallet |
 |---|---|---|
-| USDC/USDT → BCH, through NEAR Intents | 1 transfer | – |
-| USDC/USDT → PUSD or MUSD, through NEAR Intents | 1 transfer | – (the [swap contract](/docs/bitcoin-cash/swap-contract) trades it) |
-| Through THORChain, into Bitcoin Cash | 2 (allow, then deposit) | – |
-| BCH → USDC/USDT | – | 1 |
-| PUSD or MUSD → USDC/USDT | – | 1 through NEAR Intents (the sale pays NEAR in the same transaction); 2 through THORChain (sell, then send the BCH with its memo; the sale is saved in between) |
+| Any coin → BCH, PUSD or MUSD, through NEAR Intents | 1 | – |
+| A network's own coin (ETH, BNB, AVAX) → Bitcoin Cash, through THORChain | 1 | – |
+| USDC or USDT → Bitcoin Cash, through THORChain | 2 (allow, then deposit) | – |
+| Anything you send yourself → Bitcoin Cash | – | – |
+| BCH → any coin | – | 1 |
+| PUSD or MUSD → any coin | – | 1 through NEAR Intents (the sale pays NEAR in the same transaction); 2 through THORChain (sell, then send the BCH with its memo) |
 | PUSD ⇄ MUSD ⇄ BCH | – | 1 |
 
-Hashi skips THORChain's "allow" step when your wallet has already allowed enough; the route still counts it, so you may see one prompt fewer than it says.
+Into PUSD or MUSD, the [swap contract](/docs/bitcoin-cash/swap-contract) makes the trade, so your Bitcoin Cash wallet signs nothing. Hashi skips THORChain's "allow" step when your wallet has already allowed enough.

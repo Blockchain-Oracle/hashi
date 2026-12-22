@@ -48,16 +48,16 @@ export function liveProgress(
   bridge: BridgeReading | null | undefined,
   chain: ChainReading | null | undefined,
 ): LiveProgress | undefined {
-  const stable = record.stable
-  if (!stable || !['deposit-sent', 'bridging'].includes(record.status)) return undefined
+  const coin = record.stable
+  if (!coin || !['deposit-sent', 'bridging'].includes(record.status)) return undefined
   const out = record.direction === 'out'
-  const chainName = CHAINS[stable.chain].name
+  const chainName = CHAINS[coin.chain].name
   const sentAt = record.events.find((e) => e.status === 'deposit-sent')?.at ?? record.updatedAt
   const lands = out
-    ? `Then ${stable.symbol} lands in your wallet on ${chainName}.`
+    ? `Then the ${coin.symbol} lands on ${chainName}.`
     : record.arrival && !record.arrival.returnTxid
       ? `Then the BCH lands at your swap contract, and Hashi turns it into ${record.bchAsset}.`
-      : 'Then the BCH lands in your wallet.'
+      : 'Then the BCH lands at your address.'
 
   if (record.provider === 'near') {
     const quote = record.bridgeQuote as
@@ -72,7 +72,7 @@ export function liveProgress(
       const from = bridge.near.updatedAt
       return {
         who: 'near',
-        title: `NEAR Intents is swapping into ${out ? stable.symbol : 'BCH'}`,
+        title: `NEAR Intents is swapping into ${out ? coin.symbol : 'BCH'}`,
         note: lands,
         // Coming out, the blocks it waited for stay on screen, done, ahead of the swap.
         ...(out && chain
@@ -138,7 +138,7 @@ export function liveProgress(
 
   if (record.provider !== 'thorchain') return undefined
   const thor = bridge?.thor
-  const asset = out ? stable.symbol : 'BCH'
+  const asset = out ? coin.symbol : 'BCH'
   if (!thor?.observed) {
     return {
       who: 'thorchain',

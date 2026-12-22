@@ -6,16 +6,16 @@ import { useReadContracts } from 'wagmi'
 import { Icon } from '@/components/kit/icon'
 import { AssetOnChain, ChainLogo } from '@/components/kit/logos'
 import { Button } from '@/components/ui/button'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
-import { STABLES } from '@/lib/constants/assets'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
+import { OUTSIDE_COINS } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { formatAmount } from '@/lib/format'
 
-const EVM_STABLES = STABLES.filter((s) => CHAINS[s.chain].kind === 'evm')
+const EVM_COINS = OUTSIDE_COINS.filter((s) => CHAINS[s.chain].kind === 'evm' && s.address !== null)
 
 /** The EVM and Solana side: connect through Reown AppKit and see the stablecoins the wallet holds. */
 export function EvmWalletCard() {
-  const wallet = useEvmWallet()
+  const { enabled, addresses, connect, disconnect } = useOutsideWallets()
   return (
     <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-card">
       <div className="flex items-center gap-3">
@@ -29,7 +29,7 @@ export function EvmWalletCard() {
           <p className="text-muted-foreground text-sm">WalletConnect (Reown AppKit) · browser wallets</p>
         </div>
       </div>
-      {!wallet.enabled ? (
+      {!enabled.evm ? (
         <p className="rounded-2xl bg-muted p-4 text-sm">
           Waiting for a Reown project ID: set <code className="font-mono">NEXT_PUBLIC_REOWN_PROJECT_ID</code>{' '}
           in <code className="font-mono">apps/web/.env.local</code> and restart the dev server.
@@ -37,27 +37,27 @@ export function EvmWalletCard() {
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {wallet.evmAddress ? (
-              <Button variant="soft" size="sm" onClick={() => wallet.disconnect('eip155')}>
-                EVM {short(wallet.evmAddress)} · Disconnect
+            {addresses.evm ? (
+              <Button variant="soft" size="sm" onClick={() => disconnect('evm')}>
+                EVM {short(addresses.evm)} · Disconnect
               </Button>
             ) : (
-              <Button variant="secondary" onClick={() => wallet.connect('eip155')}>
+              <Button variant="secondary" onClick={() => connect('evm')}>
                 <Icon icon={Wallet01Icon} />
                 Connect an EVM wallet
               </Button>
             )}
-            {wallet.solanaAddress ? (
-              <Button variant="soft" size="sm" onClick={() => wallet.disconnect('solana')}>
-                Solana {short(wallet.solanaAddress)} · Disconnect
+            {addresses.solana ? (
+              <Button variant="soft" size="sm" onClick={() => disconnect('solana')}>
+                Solana {short(addresses.solana)} · Disconnect
               </Button>
             ) : (
-              <Button variant="outline" onClick={() => wallet.connect('solana')}>
+              <Button variant="outline" onClick={() => connect('solana')}>
                 Connect Solana
               </Button>
             )}
           </div>
-          {wallet.evmAddress ? <EvmBalances address={wallet.evmAddress as Address} /> : null}
+          {addresses.evm ? <EvmBalances address={addresses.evm as Address} /> : null}
         </>
       )}
     </div>
@@ -72,7 +72,7 @@ function short(address: string) {
 function EvmBalances({ address }: { address: Address }) {
   const balances = useReadContracts({
     allowFailure: true,
-    contracts: EVM_STABLES.map((s) => ({
+    contracts: EVM_COINS.map((s) => ({
       chainId: (CHAINS[s.chain] as { evmChainId: number }).evmChainId,
       address: s.address as Address,
       abi: erc20Abi,
@@ -81,7 +81,7 @@ function EvmBalances({ address }: { address: Address }) {
     })),
     query: { refetchInterval: 30_000 },
   })
-  const held = EVM_STABLES.map((s, i) => ({
+  const held = EVM_COINS.map((s, i) => ({
     s,
     value: balances.data?.[i]?.result as bigint | undefined,
   })).filter((h) => h.value && h.value > 0n)

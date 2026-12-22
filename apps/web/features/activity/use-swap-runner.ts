@@ -4,36 +4,49 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toastManager } from '@/components/ui/toast'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { holdRelay, WalletSignError } from '@/lib/bch/ask-wallet'
 import { BroadcastRefused } from '@/lib/bch/electrum'
 import { BCH_ASSETS } from '@/lib/constants/assets'
+import { CHAINS, connects } from '@/lib/constants/chains'
 import {
   ARRIVAL_COINS_REFRESH_MS,
   ARRIVAL_PRICE_RETRY_MS,
   ARRIVAL_RETRY_MS,
+  ASKED_CHECK_MS,
   CHAIN_READ_MS,
   STATUS_POLL_MS,
 } from '@/lib/constants/limits'
 import { ArrivalWaiting, contractCoins, finishArrival, returnArrival } from '@/lib/engine/arrival'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
+import { cancellable } from '@/lib/engine/expiry'
 import {
   type BchSide,
   type BridgeReading,
   checkBridge,
   expireIfStale,
   finishOnCauldron,
+  followDeposit,
   nextStep,
   PriceMovedError,
   quoteDeadline,
-  type StepOptions,
   sendDeposit,
   settlePending,
 } from '@/lib/engine/runner'
-import { advance, CANCELLED_NOTE, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
+import {
+  advance,
+  CANCELLED_NOTE,
+  isAsked,
+  loadSwap,
+  type SwapRecord,
+  type SwapStatus,
+  withoutSending,
+} from '@/lib/engine/swap'
 import { celebrate } from '@/lib/feedback'
+import { saidNo } from '@/lib/said-no'
+import { type Accept, type AskKind, alone, askOf, setAsk, useAsk } from './asks'
 import { countsBlocks, readDepositChain } from './chain-reading'
-import { persistSwap, takeAutostart, useSwapRecord } from './store'
+import { persistChecked, persistSwap, showSwap, takeAutostart, useSwapRecord } from './store'
 
 export interface RunLog {
   /** When it last happened. */
@@ -56,27 +69,12 @@ const UNREACHABLE = /failed to fetch|load failed|networkerror|network request fa
 const CANCELLED = CANCELLED_NOTE
 
 /**
- * Whether a swap can be closed by the person: only one paid from the Bitcoin Cash wallet, before anything went out.
- * There Hashi alone sends (wallets sign with broadcast: false) and every send is saved before it goes, so the record
- * is the whole truth. A stablecoin wallet sends its deposit itself, and a reply lost before Hashi saved the hash would
- * leave nothing here to show it, so those swaps are never cancelled; nor one paid from outside Hashi.
- */
-function cancellable(record: SwapRecord): boolean {
-  if (record.status !== 'quoted' || record.selfSend || record.direction === 'in') return false
-  return !(record.cauldronTxid || record.bchTxid || record.depositTx || record.sentRaw || record.sending)
-}
-
-/** How EVM and Solana wallets say the person said no (viem and wallet adapters word it like this). */
-const SAID_NO =
-  /user rejected|user denied|rejected the request|request rejected|denied transaction|user cancell?ed/i
-
-/**
  * What went wrong, in the words people see. "You declined" only when a wallet said the person said no: before, any
  * message with "reject" or "cancel" read that way, so a signed Bitcoin Cash transaction the network refused
  * ("rejected by network rules") told someone who had just approved that they had declined.
  */
 function friendly(error: unknown): string {
-  // The Bitcoin Cash wallet: already worded by lib/bch/ask-wallet.ts (declined, could not sign, unreachable, timeout).
+  // Already worded where the wallet was asked: lib/bch/ask-wallet.ts, lib/solana/ask-wallet.ts, features/wallets.
   if (error instanceof WalletSignError) return error.message
   if (error instanceof BroadcastRefused) {
     if (error.uncertain)
@@ -86,7 +84,8 @@ function friendly(error: unknown): string {
       : `The network refused the transaction: ${error.message}. Nothing was sent.`
   }
   const message = error instanceof Error ? error.message : String(error)
-  if (SAID_NO.test(message)) return 'You declined in your wallet. Nothing was sent.'
+  // Solflare set to devnet says no here too: Solana's wallet standard has no request to switch network.
+  if (saidNo(error)) return 'You declined in your wallet. Nothing was sent.'
   if (/insufficient funds|exceeds balance/i.test(message))
     return 'Not enough balance (or gas) for this deposit.'
   return message
@@ -135,30 +134,30 @@ const ANNOUNCE: Partial<
         },
 }
 
-type Accept = NonNullable<StepOptions['accept']>
-
 /**
  * Drives one saved swap: the deposit (one or two wallet approvals), a status check with the bridge every 5 s while
  * it works, and the Cauldron finish for PUSD and MUSD. Every step saves the record first, so closing the tab at
- * any point loses nothing; reopening the swap picks up at the same step.
+ * any point loses nothing; reopening the swap picks up at the same step. `quiet`: the swap's own window is open and says
+ * each state itself, so no toast repeats it.
  */
-export function useSwapRunner(id: string) {
+export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean } = {}) {
   const queryClient = useQueryClient()
   const query = useSwapRecord(id)
   const record = query.data ?? undefined
-  const evm = useEvmWallet()
+  const outside = useOutsideWallets()
   const { wc, scan, receive } = useBchWallet()
-  const [busy, setBusy] = useState<'deposit' | 'finish' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  /** After prices moved past the floor: the step to retry and the lower floor it would accept. */
-  const [offer, setOffer] = useState<{ kind: 'deposit' | 'finish'; accept: Accept } | null>(null)
+  const { busy, since, error, offer } = useAsk(id)
+  const setError = useCallback((message: string | null) => setAsk(id, { error: message }), [id])
   const [log, setLog] = useState<RunLog[]>([])
   const [statusTrouble, setStatusTrouble] = useState<StatusTrouble | null>(null)
   /** A swap contract's trade that cannot go yet: the BCH is not visible there, or prices sit under the floor. */
   const [arrivalWait, setArrivalWait] = useState<{ reason: 'coin' | 'price'; message: string } | null>(null)
   const arriving = useRef(false)
-  /** A cancel is checking with NEAR right now (a ref, so a deposit started in the same moment sees it). */
-  const cancellingRef = useRef(false)
+  /**
+   * The swap whose cancel is checking with NEAR right now (a ref, so a deposit started in the same moment sees it). By
+   * id: the swap window can already be on the next swap.
+   */
+  const cancellingRef = useRef<string | null>(null)
   /** When prices last sat under the floor: the next try waits ARRIVAL_PRICE_RETRY_MS. */
   const priceWaitAt = useRef(0)
 
@@ -183,7 +182,17 @@ export function useSwapRunner(id: string) {
     enabled: countsBlocks(record),
     refetchInterval: CHAIN_READ_MS,
   })
-  const lastStatus = useRef<SwapStatus | undefined>(undefined)
+  const lastStatus = useRef<{ id: string; status: SwapStatus } | undefined>(undefined)
+
+  // Another swap in the same window: what was read about the last one goes with it.
+  const [shownId, setShownId] = useState(id)
+  if (shownId !== id) {
+    setShownId(id)
+    setLog([])
+    setStatusTrouble(null)
+    setArrivalWait(null)
+    setBridgeReading(null)
+  }
 
   const push = useCallback((step: string, detail: string) => {
     setLog((entries) => {
@@ -204,45 +213,60 @@ export function useSwapRunner(id: string) {
       : undefined
 
   const run = useCallback(
-    async (kind: 'deposit' | 'finish', step: () => Promise<SwapRecord>) => {
-      setBusy(kind)
-      setError(null)
-      setOffer(null)
+    async (kind: AskKind, step: (saved: SwapRecord) => Promise<SwapRecord>) => {
+      // One request at a time for a swap, wherever it is shown: a second one could be approved too.
+      if (!record || askOf(id).busy) return
+      setAsk(id, { busy: kind, since: Date.now(), error: null, offer: null })
       // The whole step keeps the wallet's relay open, both approvals of a sale-then-send included: the person may be
       // in their wallet app (this page hidden) from the first signature to the second.
       const release = holdRelay()
       try {
-        await persistSwap(queryClient, await step())
+        await alone(id, async () => {
+          // What is saved, not what this page last read: the swap may have been paid in another tab since.
+          const saved = (await loadSwap(id)) ?? record
+          if (saved.status !== record.status) await showSwap(queryClient, saved)
+          else await persistSwap(queryClient, await step(saved))
+        })
       } catch (e) {
+        // Cancelled while the wallet was still asking: a no from the wallet is old news by now.
+        if (queryClient.getQueryData<SwapRecord>(['swaps', id])?.status === 'expired') return
         const message = friendly(e)
         // The wallet's or the relay's own words go in the log beside the plain sentence, for anyone tracing it.
         if (e instanceof WalletSignError && e.detail) push('wallet', e.detail)
         push('error', message)
-        setError(message)
-        if (e instanceof PriceMovedError) setOffer({ kind, accept: { stage: e.stage, floor: e.floor } })
+        setAsk(id, {
+          error: message,
+          offer: e instanceof PriceMovedError ? { kind, accept: { stage: e.stage, floor: e.floor } } : null,
+        })
       } finally {
         release()
-        setBusy(null)
+        setAsk(id, { busy: null })
       }
     },
-    [queryClient, push],
+    [id, record, queryClient, push],
   )
 
   // Between a sale's two approvals the record is saved, so closing the tab there resumes after the sale.
   const checkpoint = useCallback((next: SwapRecord) => persistSwap(queryClient, next), [queryClient])
+  /** Closed while its wallet was still asking (the cancel button). */
+  const ended = useCallback(
+    () => queryClient.getQueryData<SwapRecord>(['swaps', id])?.status === 'expired',
+    [queryClient, id],
+  )
 
   const deposit = useCallback(
     (accept?: Accept) => {
       // Never while a cancel is checking with NEAR: the swap could be closed under a deposit being signed.
-      if (!record || cancellingRef.current) return
-      void run('deposit', () =>
-        sendDeposit(record, { bch, solana: { send: evm.sendSolanaToken } }, push, {
+      if (!record || cancellingRef.current === record.id) return
+      void run('deposit', (saved) =>
+        sendDeposit(saved, { bch, ...outside.sides }, push, {
           checkpoint,
+          ended,
           ...(accept ? { accept } : {}),
         }),
       )
     },
-    [record, run, bch, evm.sendSolanaToken, push, checkpoint],
+    [record, run, bch, outside.sides, push, checkpoint, ended],
   )
 
   const finish = useCallback(
@@ -252,11 +276,11 @@ export function useSwapRunner(id: string) {
         setError('Connect the Bitcoin Cash wallet that received the BCH.')
         return
       }
-      void run('finish', () =>
-        finishOnCauldron(record, bch, push, { checkpoint, ...(accept ? { accept } : {}) }),
+      void run('finish', (saved) =>
+        finishOnCauldron(saved, bch, push, { checkpoint, ...(accept ? { accept } : {}) }),
       )
     },
-    [record, run, bch, push, checkpoint],
+    [record, run, bch, push, checkpoint, setError],
   )
 
   /**
@@ -265,9 +289,7 @@ export function useSwapRunner(id: string) {
    */
   const settle = useCallback(() => {
     if (!record?.sending) return
-    void run(record.status === 'quoted' ? 'deposit' : 'finish', () =>
-      settlePending(record, { checkpoint }, push),
-    )
+    void run('check', (saved) => settlePending(saved, { checkpoint }, push))
   }, [record, run, checkpoint, push])
 
   /** Swap contract: send the BCH to the wallet now instead (the trade key's `release`), to finish by hand. */
@@ -279,30 +301,53 @@ export function useSwapRunner(id: string) {
       return
     }
     arriving.current = true
-    void run('finish', () => returnArrival(record, push)).finally(() => {
+    void run('finish', (saved) => returnArrival(saved, push)).finally(() => {
       arriving.current = false
       void queryClient.invalidateQueries({ queryKey: ['arrival-coins', record.arrival?.address] })
     })
-  }, [record, run, push, queryClient])
+  }, [record, run, push, queryClient, setError])
 
   /**
-   * Close a swap that sent nothing: before, an unpaid swap could only wait for its quote to run out. Offered only
-   * where Hashi can be sure nothing is moving (`cancellable`).
+   * Close a swap that sent nothing, instead of waiting for its quote to run out (`cancellable`). One paid from another
+   * network can be closed while its wallet is still asking (the request may be lost, or behind another window): were it
+   * approved later, the swap comes back by itself, here or in `useExpirySweep`.
    */
-  const [cancelling, setCancelling] = useState(false)
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const cancelling = cancellingId === id
+  const closable = Boolean(
+    record && cancellable(record) && (busy === null || (busy === 'deposit' && record.direction === 'in')),
+  )
   const cancel = useCallback(async () => {
-    if (!record || !cancellable(record) || busy || cancellingRef.current) return
-    cancellingRef.current = true
-    setCancelling(true)
+    if (!record || !closable || cancellingRef.current === record.id) return
+    cancellingRef.current = record.id
+    setCancellingId(record.id)
     try {
-      await persistSwap(queryClient, advance(record, 'expired', CANCELLED))
+      let saved = (await loadSwap(record.id)) ?? record
+      if (cancellable(saved) && saved.direction === 'in') {
+        const paid = await followDeposit(saved, push)
+        if (paid !== saved) {
+          await persistSwap(queryClient, paid)
+          setError('Not cancelled: your deposit is already on its way, so the swap carries on.')
+          return
+        }
+        saved = (await loadSwap(record.id)) ?? saved
+      }
+      // Paid in another tab, or approved while NEAR was answering: that swap is already on its way.
+      if (!cancellable(saved)) {
+        await showSwap(queryClient, saved)
+        return
+      }
+      setError(null)
+      // A wallet left asking can still pay: its address stays watched (`landedIfPaid`).
+      const closed = withoutSending(saved, isAsked(saved) ? { askedAt: Date.now() } : {})
+      await persistSwap(queryClient, advance(closed, 'expired', CANCELLED))
     } catch (e) {
       setError(`Not cancelled: ${friendly(e)}`)
     } finally {
-      cancellingRef.current = false
-      setCancelling(false)
+      if (cancellingRef.current === record.id) cancellingRef.current = null
+      setCancellingId((current) => (current === record.id ? null : current))
     }
-  }, [record, busy, queryClient])
+  }, [record, closable, queryClient, setError, push])
 
   /** Go ahead at the new price the last attempt reported. */
   const acceptNewPrice = useCallback(() => {
@@ -318,7 +363,7 @@ export function useSwapRunner(id: string) {
     if (deadline === undefined) return
     const expire = async () => {
       const next = await expireIfStale(record, Date.now(), push).catch(() => record)
-      if (next !== record) await persistSwap(queryClient, next)
+      await persistChecked(queryClient, record, next)
     }
     const wait = deadline - Date.now()
     if (wait <= 0) {
@@ -335,6 +380,31 @@ export function useSwapRunner(id: string) {
     if (record?.status === 'quoted' && !record.selfSend && takeAutostart(record.id)) deposit()
   }, [record, deposit])
 
+  // Paid from Tron, TON or Bitcoin with the answer lost: looked for by itself until it is found, or can no longer
+  // happen and the wallet may be asked again.
+  useEffect(() => {
+    if (!record?.sending?.outside || busy !== null) return
+    let checkingNow = false
+    const tick = async () => {
+      if (checkingNow) return
+      checkingNow = true
+      try {
+        const settled = await settlePending(
+          record,
+          { checkpoint: (next) => persistChecked(queryClient, record, next) },
+          push,
+        )
+        if (settled !== record) setError(null)
+      } catch {
+        // Still open, or its network is out of reach: the same question again in a moment.
+      } finally {
+        checkingNow = false
+      }
+    }
+    const timer = setInterval(() => void tick(), ASKED_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [record, busy, queryClient, push, setError])
+
   // While the bridge works: one status check at a time, every 5 s, until an end state.
   useEffect(() => {
     if (!record || nextStep(record) !== 'wait') return
@@ -347,7 +417,7 @@ export function useSwapRunner(id: string) {
           if (!stopped) setBridgeReading(reading)
         })
         if (!stopped) setStatusTrouble(null)
-        if (!stopped && next !== record) await persistSwap(queryClient, next)
+        if (!stopped) await persistChecked(queryClient, record, next)
       } catch (e) {
         // A phone suspends a hidden page's network (the person switched to their wallet to watch for the coins):
         // nothing is wrong there, so nothing is logged, and the check runs again the moment the page is back.
@@ -415,28 +485,33 @@ export function useSwapRunner(id: string) {
       stopped = true
       clearInterval(timer)
     }
-  }, [record, queryClient, push])
+  }, [record, queryClient, push, setError])
 
   // Say each new state out loud once: a toast, and the chime and buzz for the moments that matter.
   useEffect(() => {
     if (!record) return
     const previous = lastStatus.current
-    lastStatus.current = record.status
-    if (previous === undefined || previous === record.status) return
+    lastStatus.current = { id: record.id, status: record.status }
+    if (previous?.id !== record.id || previous.status === record.status) return
     const announce = ANNOUNCE[record.status]?.(record)
-    if (announce) toastManager.add(announce)
+    if (announce && !quiet) toastManager.add(announce)
     if (record.status === 'completed') celebrate('success')
     // A chime asks for attention only when something is asked of the person (not while a swap contract trades).
     if (['bch-arrived', 'refunded', 'failed'].includes(record.status) && !tradesOnArrival(record)) {
       celebrate('attention')
     }
-  }, [record])
+  }, [record, quiet])
+
+  const outsideKind = record?.stable ? CHAINS[record.stable.chain].kind : undefined
+  const paysFrom = outsideKind && connects(outsideKind) ? outsideKind : undefined
 
   return {
     record,
     loading: query.isLoading,
     missing: query.isSuccess && !query.data,
     busy,
+    /** When the wallet was asked (`busy`). */
+    askedAt: since,
     error,
     offer: Boolean(offer),
     log,
@@ -453,14 +528,12 @@ export function useSwapRunner(id: string) {
     settle,
     /** Close this swap; only offered while nothing can be moving (see `cancellable`). */
     cancel: () => void cancel(),
-    canCancel: Boolean(record && cancellable(record) && busy === null && !cancelling),
+    canCancel: closable && !cancelling,
     cancelling,
     finish: () => finish(),
     acceptNewPrice,
     bchConnected: Boolean(bch),
-    stableConnected: Boolean(
-      record?.stable && (record.stable.chain === 'solana' ? evm.solanaAddress : evm.evmAddress),
-    ),
+    outsideConnected: Boolean(paysFrom && outside.addresses[paysFrom]),
   }
 }
 

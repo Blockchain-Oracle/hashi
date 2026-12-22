@@ -9,11 +9,12 @@ import {
   type BchToken,
   CHAINS,
   type Carrier,
-  type Chain,
+  type ChainId,
+  COIN_LOGO,
+  type CoinId,
   type Direction,
   explain,
   NAMES,
-  type Stable,
   swapQuery,
 } from "@/lib/coverage"
 import { SITE } from "@/lib/site"
@@ -53,14 +54,14 @@ const POSTS = [0.16, 0.3, 0.5, 0.7, 0.84].map(onArch)
 const WATER = 276
 
 /**
- * The docs' front door: pick where your dollars are and where they need to go, and the bridge lights the real
- * route: who carries it, in which order, and what each wallet will be asked. Every fact comes from the app's own
- * coverage and approval rules (lib/coverage.ts), and "Open this swap" opens the same pair in Hashi.
+ * The docs' front door: pick where your money is and where it needs to go, and the bridge lights the real route: who
+ * carries it, in which order, and what each wallet will be asked. Every fact comes from the app's own coverage and
+ * approval rules (lib/coverage.ts), and "Open this swap" opens the same pair in Hashi.
  */
 export function RouteExplorer() {
   const [direction, setDirection] = useState<Direction>("in")
-  const [chain, setChain] = useState<Chain>("base")
-  const [stable, setStable] = useState<Stable>("USDC")
+  const [chain, setChain] = useState<ChainId>("base")
+  const [coin, setCoin] = useState<CoinId>("USDC")
   const [bch, setBch] = useState<BchToken>("PUSD")
   const [bchFrom, setBchFrom] = useState<BchToken>("PUSD")
   const [bchTo, setBchTo] = useState<BchToken>("MUSD")
@@ -70,12 +71,12 @@ export function RouteExplorer() {
   const fromToken: BchToken = local ? bchFrom : bch
   const toToken: BchToken = local ? bchTo : bch
   const facts = useMemo(
-    () => explain(direction, chain, stable, fromToken, toToken),
-    [direction, chain, stable, fromToken, toToken],
+    () => explain(direction, chain, coin, fromToken, toToken),
+    [direction, chain, coin, fromToken, toToken],
   )
   const route = facts.routes[Math.min(pick, facts.routes.length - 1)]
   const chainInfo = CHAINS.find((c) => c.id === chain)
-  const stableEnd = { logo: stable.toLowerCase(), badge: chainInfo?.logo, label: `${stable} on ${chainInfo?.name ?? chain}` }
+  const coinEnd = { logo: COIN_LOGO[coin], badge: chainInfo?.logo, label: `${coin} on ${chainInfo?.name ?? chain}` }
   const tokenEnd = (t: BchToken) => {
     const info = BCH_TOKENS.find((x) => x.id === t)
     return {
@@ -84,18 +85,18 @@ export function RouteExplorer() {
       label: t === "BCH" ? "BCH" : `${t} on Bitcoin Cash`,
     }
   }
-  const start = direction === "in" ? stableEnd : tokenEnd(fromToken)
-  const end = direction === "out" ? stableEnd : tokenEnd(toToken)
-  const lit = `${direction}-${chain}-${stable}-${fromToken}-${toToken}-${pick}`
+  const start = direction === "in" ? coinEnd : tokenEnd(fromToken)
+  const end = direction === "out" ? coinEnd : tokenEnd(toToken)
+  const lit = `${direction}-${chain}-${coin}-${fromToken}-${toToken}-${pick}`
 
-  const chooseChain = (id: Chain) => {
+  const chooseChain = (id: ChainId) => {
     setChain(id)
-    const has = CHAINS.find((c) => c.id === id)?.stables ?? []
-    if (!has.includes(stable)) setStable(has[0] ?? "USDC")
+    const has = CHAINS.find((c) => c.id === id)?.coins ?? []
+    if (!has.some((c) => c.id === coin)) setCoin(has[0]?.id ?? "USDC")
     setPick(0)
   }
 
-  const stablesBank = (label: string) => (
+  const coinsBank = (label: string) => (
     <div className="flex flex-col gap-2">
       <p className="label-mono">{label}</p>
       <div className="grid grid-cols-2 gap-1 sm:grid-cols-1">
@@ -105,7 +106,7 @@ export function RouteExplorer() {
             type="button"
             onClick={() => chooseChain(c.id)}
             aria-pressed={chain === c.id}
-            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[14px] transition-colors ${
+            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[14px] transition-colors sm:py-1 ${
               chain === c.id ? "bg-fd-foreground text-fd-background" : "hover:bg-fd-muted"
             }`}
           >
@@ -114,22 +115,23 @@ export function RouteExplorer() {
           </button>
         ))}
       </div>
-      <div className="flex gap-1.5">
-        {(chainInfo?.stables ?? []).map((s) => (
+      {/* Room for two rows, so the bridge stays put when a network has three coins. */}
+      <div className="flex flex-wrap content-start gap-1.5 sm:min-h-17">
+        {(chainInfo?.coins ?? []).map((s) => (
           <button
-            key={s}
+            key={s.id}
             type="button"
             onClick={() => {
-              setStable(s)
+              setCoin(s.id)
               setPick(0)
             }}
-            aria-pressed={stable === s}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[12px] ring-1 transition-colors ${
-              stable === s ? "bg-fd-foreground text-fd-background ring-fd-foreground" : "ring-fd-border hover:bg-fd-muted"
+            aria-pressed={coin === s.id}
+            className={`flex items-center gap-1.5 rounded-full px-3 py-2 font-mono text-[12px] ring-1 transition-colors ${
+              coin === s.id ? "bg-fd-foreground text-fd-background ring-fd-foreground" : "ring-fd-border hover:bg-fd-muted"
             }`}
           >
-            <Logo name={s.toLowerCase()} size={14} className="rounded-full" />
-            {s}
+            <Logo name={COIN_LOGO[s.id]} size={14} className="rounded-full" />
+            {s.id}
           </button>
         ))}
       </div>
@@ -150,7 +152,7 @@ export function RouteExplorer() {
             }}
             aria-pressed={value === t.id}
             disabled={taken === t.id}
-            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[14px] transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
+            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[14px] transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
               value === t.id ? "bg-fd-foreground text-fd-background" : "hover:bg-fd-muted"
             }`}
           >
@@ -203,7 +205,7 @@ export function RouteExplorer() {
 
       <div className="mt-6 grid gap-6 sm:grid-cols-[10.5rem_1fr_10.5rem] sm:items-center lg:grid-cols-[11.5rem_1fr_11.5rem]">
         {direction === "in"
-          ? stablesBank("/ From")
+          ? coinsBank("/ From")
           : tokensBank("/ From", fromToken, local ? setBchFrom : setBch, local ? bchTo : undefined)}
 
         {/* The bridge */}
@@ -282,7 +284,7 @@ export function RouteExplorer() {
         </figure>
 
         {direction === "out"
-          ? stablesBank("/ To")
+          ? coinsBank("/ To")
           : tokensBank("/ To", toToken, local ? setBchTo : setBch, local ? bchFrom : undefined)}
       </div>
 
@@ -309,18 +311,18 @@ export function RouteExplorer() {
           ) : null}
           {route ? (
             <ul className="flex flex-col gap-1.5 text-[15px]">
-              {route.approvals.map((a) => (
-                <li key={a.wallet} className="flex flex-wrap items-baseline gap-x-2">
+              {route.asks.map((a) => (
+                <li key={a.wallet ?? "send"} className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-mono text-[13px] font-medium tabular-nums">
-                    {a.count} {a.count === 1 ? "approval" : "approvals"}
+                    {a.count ? `${a.count} ${a.count === 1 ? "approval" : "approvals"}` : "You send it"}
                   </span>
-                  <span>in your {a.wallet}</span>
+                  {a.wallet ? <span>in your {a.wallet}</span> : null}
                   {a.note ? <span className="text-fd-muted-foreground">· {a.note}</span> : null}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-[15px] text-fd-muted-foreground">Pick two different tokens.</p>
+            <p className="text-[15px] text-fd-muted-foreground">Pick two different coins.</p>
           )}
           {facts.missing.map((m) => (
             <p key={m.carrier} className="text-[13px] text-fd-muted-foreground">
@@ -337,7 +339,7 @@ export function RouteExplorer() {
           </Link>
           {route ? (
             <a
-              href={`${SITE.swap}?${swapQuery(direction, chain, stable, fromToken, toToken)}`}
+              href={`${SITE.swap}?${swapQuery(direction, chain, coin, fromToken, toToken)}`}
               className="inline-flex h-10 items-center gap-1.5 rounded-full bg-fd-foreground px-4 text-[14px] font-semibold text-fd-background"
             >
               Open this swap <ArrowUpRight className="size-4" aria-hidden />

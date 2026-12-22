@@ -2,7 +2,7 @@
 // route, where it lands and what pays (each leads back to the swap, where they're chosen), the least that arrives,
 // the time, the fees, and Pay no gas when it's offered. Then one button.
 
-import { ASSET_NAME, chainName } from '../assets'
+import { chainName, coinOf } from '../assets'
 import { balanceText, notEnough, payBalance } from '../balances'
 import { logo } from '../config'
 import { ICONS } from '../icons'
@@ -24,16 +24,16 @@ import {
 } from '../state'
 import type { CardRoute } from '../types'
 import { leg, stepHead } from '../ui/controls'
-import { esc, frame, providerLogo, short, showAmount, spinner } from '../ui/html'
+import { esc, exactAmount, frame, providerLogo, short, showAmount, spinner } from '../ui/html'
 import { renderMain } from './main'
 
 /** A row that names a choice made on the swap, and leads back to it. */
 const editRow = (term: string, text: string) =>
   `<div><dt>${term}</dt><dd><button class="edit" data-view="main">${text}${ICONS.chevronRight}</button></dd></div>`
 
-/** Under an amount, where it is: its chain, or the token's name on Bitcoin Cash. */
+/** Under an amount, where it is: its network, or the token's name on Bitcoin Cash. */
 const where = (symbol: string, chain: string) =>
-  chain === 'bch' && symbol !== 'BCH' ? (ASSET_NAME[symbol] ?? '') : chainName(chain)
+  chain === 'bch' && symbol !== 'BCH' ? (coinOf(symbol)?.name ?? '') : chainName(chain)
 
 function legs(route: CardRoute) {
   const pay = assetOf(state.from)
@@ -48,7 +48,7 @@ function legs(route: CardRoute) {
       ? `${cauldron}${arrow}${bridge}`
       : `${bridge}${arrow}${cauldron}`
   const via = `<span class="nm">${order}</span>`
-  return `<div class="legsum">${leg('You pay', showAmount(state.amount, pay.symbol), pay.symbol, pay.chain, route.usdIn, where(pay.symbol, pay.chain))}
+  return `<div class="legsum">${leg('You pay', exactAmount(state.amount), pay.symbol, pay.chain, route.usdIn, where(pay.symbol, pay.chain))}
     <div class="via">${ICONS.arrowDown}${via}</div>
     ${leg('You receive', showAmount(route.amountOut, route.unit), receive.symbol, receive.chain, route.usdOut, where(receive.symbol, receive.chain))}</div>`
 }

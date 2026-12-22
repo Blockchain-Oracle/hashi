@@ -24,9 +24,16 @@ export type PendingDeposit =
 
 /**
  * The paying wallet just before it was asked to send a deposit: its transaction count (pending ones included) and its
- * balance of the token. A deposit that went out changes one of them, even when the wallet's reply never came back.
+ * balance of the coin. A deposit that went out changes one of them, even when the wallet's reply never came back.
  */
-export type PayAttempt = { chainId: number; token: string; owner: string; nonce: number; balance: string }
+export type PayAttempt = {
+  chainId: number
+  /** Null for the network's own coin. */
+  token: string | null
+  owner: string
+  nonce: number
+  balance: string
+}
 
 type Kept = {
   swaps?: string[]

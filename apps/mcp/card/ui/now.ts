@@ -59,14 +59,14 @@ export function nowPanel(
 ) {
   const now = Date.now()
   const fig = figures(p, now)
-  const who = p.who === 'bch' ? chainLogo('bch') : providerLogo(p.who)
+  const who = p.who === 'bch' ? chainLogo('bch', 16) : `<img src="${providerLogo(p.who)}" alt="">`
   const provider = s.provider === 'near' ? 'NEAR Intents' : 'THORChain'
   const back = s.direction === 'out' ? 'the BCH' : `your ${s.pay.symbol}`
   const refund = p.refundAt
     ? `<p class="refund">Not done by ${new Date(p.refundAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}? ${esc(provider)} sends ${esc(back)} back to your wallet.</p>`
     : ''
   return `<section class="now" aria-label="Now">
-  <div class="nowhead"><span class="label-mono"><img src="${who}" alt="">/ Now</span><span class="pulse" aria-hidden="true"><i></i></span></div>
+  <div class="nowhead"><span class="label-mono">${who}/ Now</span><span class="pulse" aria-hidden="true"><i></i></span></div>
   <div class="nowrow"><div class="nowtext" aria-live="polite"><p class="nowtitle">${esc(p.title)}</p><p class="nownote">${esc(p.note)}</p></div>
   ${fig ? `<div class="nowfig" role="timer" aria-live="off"><p class="nowbig${fig.over ? ' over' : ''}" id="nowBig">${esc(fig.big)}</p><p class="label-mono" id="nowCap">${esc(fig.caption)}</p></div>` : ''}</div>
   ${track(p, s.provider === 'near' ? 'NEAR swap' : `${provider} swap`, now)}${refund}</section>`

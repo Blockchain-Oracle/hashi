@@ -67,7 +67,7 @@ const ART: Record<string, { w: number; h: number; node: ReactNode }> = {
     h: 844,
     node: (
       <div className="h-full overflow-hidden bg-background px-3 pt-14">
-        <SwapCard initialQuery="from=USDC.base&to=PUSD&amount=100" syncUrl={false} />
+        <SwapCard initialQuery="from=ETH.base&to=PUSD&amount=0.02" syncUrl={false} />
       </div>
     ),
   },

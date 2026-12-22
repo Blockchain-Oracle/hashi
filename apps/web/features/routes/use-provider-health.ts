@@ -7,8 +7,8 @@ import { getRouter, routerAsset } from '@/lib/providers/cauldron'
 import { getNearTokens } from '@/lib/providers/near'
 import { getThorInbound } from '@/lib/providers/thorchain'
 
-/** The THORChain chains Hashi uses (its stablecoin pools and Bitcoin Cash). */
-export const THOR_CHAINS = ['BCH', 'ETH', 'BASE', 'BSC', 'AVAX'] as const
+/** The THORChain chains Hashi uses: every one with a pool for a coin on the list, and Bitcoin Cash. */
+export const THOR_CHAINS = ['BCH', 'ETH', 'BASE', 'BSC', 'AVAX', 'SOL', 'TRON', 'BTC'] as const
 
 export type Health = 'up' | 'partial' | 'down' | 'checking'
 

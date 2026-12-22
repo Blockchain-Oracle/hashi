@@ -352,6 +352,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A held coin settling into its row as the wallet panel opens or a wallet connects. */
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@utility animate-settle {
+  animation: settle 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 @utility shadow-gloss {
   box-shadow: var(--shadow-gloss);
 }

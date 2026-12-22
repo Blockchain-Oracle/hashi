@@ -18,7 +18,7 @@ export function Logo({ name, size = 18, className = "" }: { name: string; size?:
       alt=""
       width={size}
       height={size}
-      className={`inline-block shrink-0 rounded-[22%] object-contain align-[-0.22em] ${className}`}
+      className={`m-0! inline-block shrink-0 rounded-[22%] object-contain align-[-0.22em] ${className}`}
     />
   )
 }

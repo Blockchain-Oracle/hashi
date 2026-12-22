@@ -28,6 +28,7 @@ export function PopoverPopup({
   sideOffset = 4,
   alignOffset = 0,
   collisionPadding,
+  collisionAvoidance,
   tooltipStyle = false,
   anchor,
   portalProps,
@@ -39,6 +40,7 @@ export function PopoverPopup({
   sideOffset?: PopoverPrimitive.Positioner.Props['sideOffset']
   alignOffset?: PopoverPrimitive.Positioner.Props['alignOffset']
   collisionPadding?: PopoverPrimitive.Positioner.Props['collisionPadding']
+  collisionAvoidance?: PopoverPrimitive.Positioner.Props['collisionAvoidance']
   tooltipStyle?: boolean
   anchor?: PopoverPrimitive.Positioner.Props['anchor']
 }): React.ReactElement {
@@ -49,6 +51,7 @@ export function PopoverPopup({
         alignOffset={alignOffset}
         anchor={anchor}
         collisionPadding={collisionPadding}
+        {...(collisionAvoidance ? { collisionAvoidance } : {})}
         className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none"
         data-slot="popover-positioner"
         side={side}

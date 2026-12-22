@@ -60,6 +60,10 @@ The session stays until you disconnect, so a returning visit reconnects without 
 
 A connected wallet answers Hashi every 10 seconds. If it stays silent for 25 seconds while Hashi is on screen (the wallet app closed, the phone asleep, or Hashi removed in the wallet), the wallets panel and the swap's page say **Not answering**, and offer to pair again: that drops the old session and shows a fresh code. A wallet that ends the session itself is announced the moment it does.
 
+## When your wallet is on another account
+
+A swap is paid from the account you reviewed it with, because a refund goes back there. Switched since? Hashi says which account to go back to, and nothing is sent. Bitcoin wallets that can sit on another network, such as UniSat on Fractal, are checked for that too.
+
 ## When MetaMask can't open its Solana account
 
 MetaMask can show you its Solana account and still fail to sign with it: its list of accounts and its keys have fallen out of step. Hashi asks it again twice, over 6 seconds. If it still can't, the swap says "MetaMask could not open its Solana account, so nothing was sent." Lock MetaMask, unlock it, then approve again: MetaMask puts the two back in step each time it is unlocked. Any other Solana wallet works too.

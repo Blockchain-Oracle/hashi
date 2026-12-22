@@ -14,7 +14,7 @@ import {
   TRON_SEEN_MS,
 } from '@/lib/constants/limits'
 import { formatAmount, shortAddress } from '@/lib/format'
-import { getNearStatus, submitNearDeposit } from '@/lib/providers/near'
+import { getNearStatus, mayBePaid, submitNearDeposit } from '@/lib/providers/near'
 import { wordsOf } from '@/lib/said-no'
 import { tonPaymentTo } from '@/lib/ton/api'
 import { broadcastTron, latestBlock, tronFate } from '@/lib/tron/node'
@@ -26,7 +26,7 @@ import {
 } from '@/lib/tron/transaction'
 import { quoteDeadline } from './expiry'
 import type { Log, StepOptions } from './runner'
-import { advance, type OutsideSend, type SwapRecord, without } from './swap'
+import { advance, isAsked, type OutsideSend, type SwapRecord, without, withoutSending } from './swap'
 import { PROVIDERS } from './types'
 
 /**
@@ -36,8 +36,9 @@ import { PROVIDERS } from './types'
  *   signs only (Tron, some Bitcoin wallets): Hashi keeps the signed payment and sends it. Lost: the same one is found,
  *   sent again, or proven dead.
  *   signs and sends (TON, most Bitcoin wallets): only the swap's own deposit address can say. Lost: that address is
- *   watched until the request can no longer be paid, and the wallet is asked again only after that. "No" is not taken
- *   for proof either (OKX's TON wallet has answered no to a payment it sent), so the address is read before each new ask.
+ *   watched until the request has run out, and the wallet is asked again only after that. Neither that nor a "no" is
+ *   proof (a Bitcoin wallet's window still pays when it is approved an hour later, and OKX's TON wallet has answered no
+ *   to a payment it sent), so once a wallet was asked the address is read before every new ask, and each minute between.
  */
 
 interface Side {
@@ -54,6 +55,8 @@ export interface TronSide extends Side {
 
 /** A wallet that sends by itself; `until` is when its request runs out. Resolves to the transaction, when it says. */
 export interface AskedSide extends Side {
+  /** Throws when the wallet would pay from another account or network. Checked before it is asked for anything. */
+  ready?: () => Promise<void>
   send: (payment: {
     token: string | null
     to: string
@@ -192,15 +195,16 @@ export async function payFromTron(
   while (Date.now() < until) {
     await sleep(3_000)
     const fate = await tronFate(transaction.txID, expires).catch(() => 'open' as const)
-    if (fate === 'done') break
     if (fate === 'failed') return tronFailed(pending, options)
+    if (fate === 'done') return landed(pending, transaction.txID)
   }
-  return landed(pending, transaction.txID)
+  // A server took it, but no block shows it yet: it can still fail there (too little TRX), with the coins never gone.
+  throw new Error(STILL_OPEN)
 }
 
 /** In a block, but the coins did not move: usually too little TRX for the token's fee. */
 async function tronFailed(record: SwapRecord, options: StepOptions): Promise<never> {
-  await options.checkpoint?.(without(record, 'sending'))
+  await options.checkpoint?.(withoutSending(record))
   const limit = formatAmount(TRON_FEE_LIMIT_SUN, 6, 0)
   throw new Error(
     `The payment failed on Tron, so your ${coinOf(record).symbol} is still in your wallet. It can need up to ${limit} TRX for the fee.`,
@@ -256,14 +260,13 @@ async function payByAsking(
   onAccount(record, side)
   const { address: token } = coinOf(record)
   const to = depositTo(record)
+  await side.ready?.()
   if (record.askedAt !== undefined) {
     const wait = record.askedAt + ASKED_LOOK_MS - Date.now()
     if (wait > 0) await sleep(wait)
-    const before = await paidDeposit(record)
-    if (before) {
-      log('found', `${side.name} had already paid${before.txid ? ` (${before.txid})` : ''}`)
-      return landed(pendingDeposit(record, '', { kind: 'asked', until: 0 }), before.txid)
-    }
+    const before = await landedIfPaid(record, log)
+    if (before) return before
+    await side.ready?.()
   }
   const until = Math.min(Date.now() + life, quoteDeadline(record) ?? Number.POSITIVE_INFINITY)
   const pending = pendingDeposit(record, '', { kind: 'asked', until: until + ASKED_MARGIN_MS })
@@ -336,7 +339,7 @@ async function paidDeposit(record: SwapRecord): Promise<{ txid?: string } | unde
     getNearStatus(to),
   ])
   if (shown.status === 'fulfilled' && shown.value) return { txid: shown.value }
-  if (near.status === 'fulfilled' && near.value.status !== 'PENDING_DEPOSIT') {
+  if (near.status === 'fulfilled' && mayBePaid(near.value)) {
     const txid = near.value.swapDetails.originChainTxHashes[0]?.hash
     return txid ? { txid } : {}
   }
@@ -344,13 +347,16 @@ async function paidDeposit(record: SwapRecord): Promise<{ txid?: string } | unde
   return undefined
 }
 
-/** For a wallet that sends by itself: the swap on its way when its deposit address was paid. */
+/**
+ * For a wallet that sends by itself, once it was asked: the swap on its way when its deposit address was paid. Whether
+ * that ask is still open, was turned down, ran out or was cancelled makes no difference to the address.
+ */
 export async function landedIfPaid(record: SwapRecord, log: Log): Promise<SwapRecord | undefined> {
-  if (record.sending?.outside?.kind !== 'asked') return undefined
+  if (!isAsked(record) && (record.askedAt === undefined || record.sending)) return undefined
   const paid = await paidDeposit(record)
   if (!paid) return undefined
   log('found', `the deposit address was paid${paid.txid ? `: ${paid.txid}` : ''}`)
-  return landed(record, paid.txid)
+  return landed(record.sending ? record : pendingDeposit(record, '', { kind: 'asked', until: 0 }), paid.txid)
 }
 
 /**
@@ -366,9 +372,9 @@ export async function settleOutside(record: SwapRecord, options: StepOptions, lo
     await options.checkpoint?.(next)
     return next
   }
-  const never = (why: string) => {
+  const never = (why: string, patch: Partial<SwapRecord> = {}) => {
     log('never sent', why)
-    return done(without(record, 'sending'))
+    return done(withoutSending(record, patch))
   }
   const unread = () => {
     throw new Error(
@@ -381,7 +387,8 @@ export async function settleOutside(record: SwapRecord, options: StepOptions, lo
     const paid = await landedIfPaid(record, log).catch(unread)
     if (paid) return done(paid)
     if (!ranOut) throw new Error(STILL_OPEN)
-    return never(`${name} shows no payment, and the wallet's request has run out`)
+    // A Bitcoin wallet's window can still be open, and still pay: the address stays watched, and is read before a new ask.
+    return never(`${name} shows no payment, and the wallet's request has run out`, { askedAt: Date.now() })
   }
   if (outside.kind === 'tron') {
     const fate = await tronFate(outside.txid, outside.expires).catch(unread)
@@ -402,5 +409,7 @@ export async function settleOutside(record: SwapRecord, options: StepOptions, lo
     return never(`${outside.txid}: a coin it needed was spent by another transaction`)
   if (sent.state !== 'sent') throw new Error(STILL_OPEN)
   log('sent again', `${outside.txid}: the answer was lost; the same payment is out now`)
+  // Tron can still turn it down in its block: `tronFate` says which, at the next look.
+  if (outside.kind === 'tron') throw new Error(STILL_OPEN)
   return done(landed(record, outside.txid))
 }

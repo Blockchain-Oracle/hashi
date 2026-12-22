@@ -58,6 +58,8 @@ export const TON_KEEP = 50_000_000n
 /** Virtual bytes of a Bitcoin payment with native SegWit coins: the frame and two outputs, then each coin spent. */
 export const BITCOIN_BASE_VBYTES = 75n
 export const BITCOIN_INPUT_VBYTES = 69n
+/** Sats a byte past which a fee server is not believed: Bitcoin has gone over this only for hours at a time. */
+export const BITCOIN_MAX_FEE_RATE = 500
 
 /** A plain Bitcoin Cash send (one or two inputs, two outputs) at 1 sat/byte, with headroom. */
 export const BCH_SEND_FEE_SATS = 300n

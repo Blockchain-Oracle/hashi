@@ -5,7 +5,7 @@ import { useEffect } from 'react'
 import { ENDED_LOOK_BACK_MS } from '@/lib/constants/limits'
 import { watchedAfterEnd } from '@/lib/engine/expiry'
 import { expireIfStale, followDeposit, quoteDeadline, settlePending } from '@/lib/engine/runner'
-import { isTerminal, loadSwap, loadSwaps, type SwapRecord, saveSwap } from '@/lib/engine/swap'
+import { isTerminal, loadSwap, loadSwaps, looksFirst, type SwapRecord, saveSwap } from '@/lib/engine/swap'
 import { askOf } from './asks'
 
 /** Every saved swap, newest first (IndexedDB, this browser only). */
@@ -17,21 +17,27 @@ export function useSwapRecord(id: string) {
   return useQuery({ queryKey: ['swaps', id], queryFn: async () => (await loadSwap(id)) ?? null })
 }
 
-/** Save a new version of a swap and show it everywhere at once. */
-export async function persistSwap(queryClient: QueryClient, record: SwapRecord): Promise<void> {
-  await saveSwap(record)
+/** Shows a saved swap everywhere on this page. */
+export async function showSwap(queryClient: QueryClient, record: SwapRecord): Promise<void> {
   queryClient.setQueryData(['swaps', record.id], record)
   await queryClient.invalidateQueries({ queryKey: ['swaps'], exact: true })
 }
 
+/** Save a new version of a swap and show it everywhere at once. */
+export async function persistSwap(queryClient: QueryClient, record: SwapRecord): Promise<void> {
+  await saveSwap(record)
+  await showSwap(queryClient, record)
+}
+
 /**
- * Saves what a background check found, unless the swap moved on while it ran (cancelled, say): a check that started
- * before must not put it back.
+ * Saves what a background check found, unless the swap moved on while it ran (cancelled, or paid in another tab): a
+ * check that started before must not put it back, and what is saved is shown instead.
  */
 export async function persistChecked(queryClient: QueryClient, checked: SwapRecord, next: SwapRecord) {
   if (next === checked) return
   const saved = await loadSwap(checked.id)
   if (saved?.updatedAt === checked.updatedAt) await persistSwap(queryClient, next)
+  else if (saved) await showSwap(queryClient, saved)
 }
 
 /**
@@ -57,8 +63,12 @@ const SWEEP_MS = 60_000
 /** Ended swaps from earlier visits, asked about once on this page load. */
 const lookedBack = new Set<string>()
 
-/** Whether to ask NEAR about a cancelled or expired swap now: every minute while it can be paid, then once per visit. */
+/**
+ * Whether to look for a deposit now: every minute for a swap whose wallet was asked and may still pay, or that was
+ * cancelled or ran out and whose address can still be paid; after that, once per visit.
+ */
 function askAgain(record: SwapRecord, now: number): boolean {
+  if (looksFirst(record)) return !askOf(record.id).busy
   if (watchedAfterEnd(record, now)) return true
   if (lookedBack.has(record.id) || !watchedAfterEnd(record, now, ENDED_LOOK_BACK_MS)) return false
   lookedBack.add(record.id)

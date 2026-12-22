@@ -38,6 +38,10 @@ On the swap page, a line above the card points at the swap that needs you: "BCH 
 Through NEAR Intents it is one approval: the Cauldron sale pays NEAR's deposit address in the same transaction, so there is nothing in between. Through THORChain it asks your Bitcoin Cash wallet twice: sell on Cauldron, then send the BCH with THORChain's memo. The sale is saved the moment it is out, so stopping between the two is safe.
 </Callout>
 
+## The same swap in two tabs
+
+One tab at a time asks your wallet. Press approve in the other and it says "Your wallet was already asked in another tab", or shows the payment if it is out. Paying from Tron, TON or Bitcoin, a request you approve late is found on the network before your wallet is asked again.
+
 ## Quotes that run out
 
 A swap that has moved nothing ends as **Expired** once its quote runs out: an hour for NEAR Intents (four when you pay on Bitcoin Cash), THORChain's quote expiry, or an hour for a swap that starts with a Cauldron trade. Hashi never pays into an expired quote. Before ending a NEAR Intents swap it asks NEAR whether a deposit arrived after all (say, the tab closed just after you approved), and follows that deposit instead.

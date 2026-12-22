@@ -75,7 +75,8 @@ export async function buildBitcoinPayment(input: {
       ...('redeemScript' in from && from.redeemScript ? { redeemScript: from.redeemScript } : {}),
       ...('tapInternalKey' in from && from.tapInternalKey ? { tapInternalKey: from.tapInternalKey } : {}),
     }))
-  const chosen = btc.selectUTXO(spendable, [{ address: to, amount: sats }], 'accumNewest', {
+  // "Oldest" is the library's word for "in the order given".
+  const chosen = btc.selectUTXO(spendable, [{ address: to, amount: sats }], 'accumOldest', {
     changeAddress: address,
     feePerByte: BigInt(Math.ceil(input.feeRate)),
     bip69: false,

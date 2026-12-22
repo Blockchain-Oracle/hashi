@@ -122,7 +122,8 @@ function adapterOf(id: TronWalletId): Promise<Adapter> {
     }
     adapter.on('connect', sync)
     adapter.on('disconnect', sync)
-    adapter.on('accountsChanged', sync)
+    // MetaMask's adapter announces a switched account just before it takes it on.
+    adapter.on('accountsChanged', () => queueMicrotask(sync))
     adapter.on('stateChanged', sync)
     adapter.on('readyStateChanged', sync)
     return adapter

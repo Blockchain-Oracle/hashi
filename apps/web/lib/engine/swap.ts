@@ -180,12 +180,20 @@ export function without<K extends keyof SwapRecord>(record: SwapRecord, key: K):
   return rest as SwapRecord
 }
 
+/**
+ * The record with its unanswered send settled as "never went out". A new version, so a check that began before it (here
+ * or in another tab) cannot put the old one back.
+ */
+export function withoutSending(record: SwapRecord, patch: Partial<SwapRecord> = {}): SwapRecord {
+  return { ...without(record, 'sending'), ...patch, updatedAt: Date.now() }
+}
+
 /** A wallet that sends by itself has been asked, and nobody has seen the payment yet. */
 export function isAsked(record: SwapRecord): boolean {
   return record.sending?.outside?.kind === 'asked'
 }
 
-/** Such a wallet said no before, so the deposit address is read again first: until then nothing shows in the wallet. */
+/** Such a wallet was asked before, so the deposit address is read again first: until then nothing shows in the wallet. */
 export function looksFirst(record: SwapRecord): boolean {
   return record.askedAt !== undefined && !record.sending && record.status === 'quoted'
 }

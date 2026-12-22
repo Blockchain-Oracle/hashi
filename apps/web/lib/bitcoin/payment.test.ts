@@ -57,6 +57,20 @@ describe('Bitcoin payments', () => {
     },
   )
 
+  it('spends coins already in a block first, and as few as it can', async () => {
+    const waiting = [4, 5, 6, 7].map((n) => coin(40_000, n, false))
+    const coins = [coin(30_000, 1), ...waiting, coin(5_000_000, 2)]
+    const built = await buildBitcoinPayment({
+      ...base,
+      address: KINDS['native SegWit'],
+      sats: 100_000n,
+      coins,
+    })
+    expect(built.inputs).toBe(1)
+    const spent = btc.Transaction.fromPSBT(Uint8Array.from(atob(built.psbt), (c) => c.charCodeAt(0)))
+    expect(Buffer.from(spent.getInput(0).txid ?? []).toString('hex')).toBe('2'.repeat(64))
+  })
+
   it('never spends a small Taproot coin: it may be an inscription', async () => {
     const coins = [coin(546, 1), coin(10_000, 2), coin(90_000, 3)]
     const built = await buildBitcoinPayment({ ...base, address: KINDS.Taproot, coins })

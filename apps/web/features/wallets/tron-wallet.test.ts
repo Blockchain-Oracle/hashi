@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Answer = { yes: (address: string) => void; no: (message: string) => void }
 /** Each question the pretend wallet was asked, in order. */
-const { asked } = vi.hoisted(() => ({ asked: [] as Answer[] }))
+const { asked, made } = vi.hoisted(() => ({
+  asked: [] as Answer[],
+  made: {} as { adapter?: { address: string | null; listeners: (() => void)[] } },
+}))
 
 vi.mock('@tronweb3/tronwallet-adapter-metamask-tron', () => ({
   // As the real ones do: an open question is shared with whoever connects next.
@@ -12,6 +15,9 @@ vi.mock('@tronweb3/tronwallet-adapter-metamask-tron', () => ({
     readyState = 'Found'
     listeners: (() => void)[] = []
     open: Promise<void> | undefined
+    constructor() {
+      made.adapter = this
+    }
     get connected() {
       return this.address !== null
     }
@@ -64,6 +70,21 @@ describe('connecting a Tron wallet', () => {
     asked[0]?.no('User rejected the request.')
     expect(await answer).toMatchObject({ why: 'cancelled' })
     expect(tron.tronStore.get().address).toBeUndefined()
+  })
+
+  it('follows a switched account at once, though the adapter speaks before it switches', async () => {
+    const answer = tron.connectTron(metamask())
+    await settled()
+    asked[0]?.yes('TFirst')
+    await answer
+    const { adapter } = made
+    if (!adapter) throw new Error('no adapter')
+    for (const account of ['TSecond', 'TFirst']) {
+      for (const tell of adapter.listeners) tell()
+      adapter.address = account
+      await settled()
+      expect(tron.tronStore.get().address).toBe(account)
+    }
   })
 
   it('asks the wallet afresh on Try again, and takes that answer', async () => {

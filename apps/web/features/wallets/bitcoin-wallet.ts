@@ -9,10 +9,13 @@ import {
   UnknownAddressError,
 } from '@/lib/bitcoin/payment'
 import type { BitcoinSide } from '@/lib/engine/outside-pay'
+import { shortAddress } from '@/lib/format'
 import { saidNo, wordsOf } from '@/lib/said-no'
 
 /** Wallets built like UniSat. Reown's own transfer reads their sats as whole coins, so they are asked directly. */
 const LIKE_UNISAT = ['unisat', 'bitget', 'binancew3w']
+/** Reown's connector for a wallet on a phone. */
+const WALLET_CONNECT = 'walletConnect'
 
 /** What Reown's connectors keep of the wallet itself. */
 interface Inside {
@@ -20,8 +23,15 @@ interface Inside {
     /** Bitcoin's wallet standard (Phantom): these only sign. */
     features?: Record<string, unknown>
     sendBitcoin?: (to: string, sats: number) => Promise<string>
+    /** UniSat and those like it, and OKX: read without opening the wallet. */
+    getAccounts?: () => Promise<string[]>
+    getChain?: () => Promise<{ enum?: string } | undefined>
+    getNetwork?: () => Promise<string>
+    on?: (event: 'accountsChanged', listener: (accounts: unknown) => void) => void
+    removeListener?: (event: 'accountsChanged', listener: (accounts: unknown) => void) => void
   }
 }
+const insideOf = (provider: BitcoinConnector) => (provider as unknown as Inside).wallet
 
 /**
  * The address a Bitcoin wallet pays from and is paid at. Several (Xverse, Phantom) keep a second one for collectibles,
@@ -45,8 +55,56 @@ function explain(error: unknown, name: string): unknown {
   return error
 }
 
-export function bitcoinSide(provider: BitcoinConnector, address: string, name: string): BitcoinSide {
-  const { wallet } = provider as unknown as Inside
+/**
+ * A wallet that says so must be on this account, and on Bitcoin itself: UniSat can sit on Fractal, whose addresses look
+ * the same, and pay there. Checked before it is asked, so nothing can have gone out.
+ */
+async function readyToPay(wallet: Inside['wallet'], address: string, name: string) {
+  const stop = (words: string, detail?: string) =>
+    new WalletSignError('refused', `${name} ${words} Nothing was sent.`, detail)
+  if (!wallet?.getAccounts) return
+  let account: string | undefined
+  let chain: string | undefined
+  let network: string | undefined
+  try {
+    account = (await wallet.getAccounts())[0]
+    chain = (await wallet.getChain?.())?.enum
+    if (!chain) network = await wallet.getNetwork?.()
+  } catch (error) {
+    throw stop('did not answer. Open it, then try again.', wordsOf(error))
+  }
+  if (!account) throw stop('is locked. Unlock it, then try again.')
+  if ((chain && chain !== 'BITCOIN_MAINNET') || /test|signet|regtest|fractal/i.test(network ?? ''))
+    throw stop('is on another network. Switch it to Bitcoin, then try again.')
+  if (account !== address)
+    throw stop(`is on another account now. Switch it back to ${shortAddress(address)}, then try again.`)
+}
+
+/** UniSat names a switched account as plain text. Reown listens for an object, so it is told in its own words here. */
+export function followAccount(provider: BitcoinConnector | undefined): (() => void) | undefined {
+  if (!provider || !LIKE_UNISAT.includes(provider.id)) return undefined
+  const wallet = insideOf(provider)
+  if (!wallet?.on) return undefined
+  const tell = (accounts: unknown) => {
+    const account: unknown = Array.isArray(accounts) ? accounts[0] : undefined
+    // Locked, it names none: the account it had stays until it says otherwise.
+    if (typeof account !== 'string' || !account) return
+    ;(provider as unknown as { emit: (event: string, accounts: string[]) => void }).emit('accountsChanged', [
+      account,
+    ])
+  }
+  wallet.on('accountsChanged', tell)
+  return () => wallet.removeListener?.('accountsChanged', tell)
+}
+
+/** `shown` is the address Reown shows: over WalletConnect the wallet pays from that one, whatever Hashi picked. */
+export function bitcoinSide(
+  provider: BitcoinConnector,
+  address: string,
+  name: string,
+  shown = address,
+): BitcoinSide {
+  const wallet = insideOf(provider)
   if (wallet?.features)
     return {
       name,
@@ -87,6 +145,11 @@ export function bitcoinSide(provider: BitcoinConnector, address: string, name: s
   return {
     name,
     address,
+    ready: async () => {
+      if (provider.id === WALLET_CONNECT && shown !== address)
+        throw new WalletSignError('refused', `${name} cannot pay from here. Choose "Send it yourself".`)
+      await readyToPay(wallet, address, name)
+    },
     send: async ({ to, amount }) => {
       try {
         // Asked directly: `sendBitcoin` takes sats, in the wallet's own words.

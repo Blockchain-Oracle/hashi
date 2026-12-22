@@ -36,6 +36,7 @@ import {
   depositSeen,
   getNearQuote,
   getNearStatus,
+  mayBePaid,
   type NearQuoteResponse,
   type NearStatusResponse,
   refundWords,
@@ -58,7 +59,7 @@ import {
   type TronSide,
 } from './outside-pay'
 import { coinKey, findPayout, payoutArrived, payoutCoins, watchesPayout } from './payout'
-import { advance, type PendingSend, type SwapRecord, without } from './swap'
+import { advance, type PendingSend, type SwapRecord, without, withoutSending } from './swap'
 import { isLocal, type Pair, PROVIDERS, type RouteVia, type SwapAddresses } from './types'
 
 /**
@@ -494,8 +495,7 @@ export async function expireIfStale(
   if (deadline === undefined || now < deadline) return record
   if (record.provider === 'near' && record.depositAddress) {
     const status = await getNearStatus(record.depositAddress)
-    // Anything but "waiting for a deposit", a status Hashi does not know included, means money may have moved.
-    if (status.status !== 'PENDING_DEPOSIT') {
+    if (mayBePaid(status)) {
       log('bridge', `NEAR ${status.statusText} after the deadline: a deposit was made`)
       return advance(record, 'deposit-sent', 'NEAR Intents found a deposit')
     }
@@ -522,7 +522,7 @@ export async function followDeposit(record: SwapRecord, log: Log): Promise<SwapR
   const paid = await landedIfPaid(record, log)
   if (paid) return paid
   const status = await getNearStatus(record.depositAddress)
-  if (status.status === 'PENDING_DEPOSIT') return record
+  if (!mayBePaid(status)) return record
   // A swap already ended comes back only for a deposit NEAR can show, never for a word about an address that closed unpaid.
   if (record.status === 'expired' && !depositSeen(status)) return record
   const tx = status.swapDetails.originChainTxHashes[0]?.hash
@@ -934,7 +934,7 @@ async function sendSigned(
   next: Omit<PendingSend, 'raw'>,
   options: StepOptions,
 ): Promise<SwapRecord> {
-  const pending: SwapRecord = { ...record, sending: { ...next, raw: signed } }
+  const pending: SwapRecord = { ...record, updatedAt: Date.now(), sending: { ...next, raw: signed } }
   await options.checkpoint?.(pending)
   try {
     // A bridge payment goes out only while its quote is good (checked after the save, right before sending).
@@ -978,7 +978,7 @@ export async function settlePending(record: SwapRecord, options: StepOptions, lo
     const dead = await conflictConfirmed(sending.raw)
     if (dead === true) {
       log('never sent', `${txid}: a coin it needed was spent by another confirmed transaction`)
-      const cleared = without(record, 'sending')
+      const cleared = withoutSending(record)
       await options.checkpoint?.(cleared)
       return cleared
     }

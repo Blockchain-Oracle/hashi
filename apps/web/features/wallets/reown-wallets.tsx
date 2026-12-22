@@ -36,7 +36,7 @@ import {
 import { appIconUrl } from '@/lib/links'
 import { solanaTransferTransaction } from '@/lib/solana/transfer'
 import { currentTheme } from '@/lib/theme'
-import { bitcoinSide, paymentAddress } from './bitcoin-wallet'
+import { bitcoinSide, followAccount, paymentAddress } from './bitcoin-wallet'
 import { ACCENT, type WalletIdentity } from './identity'
 
 /**
@@ -219,7 +219,9 @@ function AccountBridge({ children }: { children: ReactNode }) {
     [solanaProvider, connection, solanaOwner],
   )
   const { walletProvider: bitcoinProvider } = useAppKitProvider<BitcoinConnector>('bip122')
-  const btcAddress = btc.isConnected ? paymentAddress(btc.address, btc.allAccounts) : undefined
+  useEffect(() => followAccount(bitcoinProvider), [bitcoinProvider])
+  const btcShown = btc.isConnected ? btc.address : undefined
+  const btcAddress = paymentAddress(btcShown, btc.allAccounts)
 
   const identity = useMemo<ReownWallets['identity']>(() => {
     const [evm, solana, bitcoin] = [identityOf(evmInfo), identityOf(solInfo), identityOf(btcInfo)]
@@ -246,12 +248,15 @@ function AccountBridge({ children }: { children: ReactNode }) {
       disconnect: (kind) => void disconnect({ namespace: NAMESPACE[kind] }),
       sendSolana,
       bitcoin:
-        bitcoinProvider && btcAddress ? bitcoinSide(bitcoinProvider, btcAddress, bitcoinName) : undefined,
+        bitcoinProvider && btcAddress
+          ? bitcoinSide(bitcoinProvider, btcAddress, bitcoinName, btcShown)
+          : undefined,
     }),
     [
       evmAddress,
       solanaOwner,
       btcAddress,
+      btcShown,
       checking,
       evmReturning,
       solReturning,

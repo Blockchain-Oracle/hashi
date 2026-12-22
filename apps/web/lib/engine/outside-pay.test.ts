@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WalletSignError } from '@/lib/bch/ask-wallet'
-import { ASKED_LOOK_MS, ASKED_MARGIN_MS, TON_PAYMENT_LIFE_MS } from '@/lib/constants/limits'
+import { ASKED_LOOK_MS, ASKED_MARGIN_MS, BITCOIN_ASKED_MS, TON_PAYMENT_LIFE_MS } from '@/lib/constants/limits'
 
 vi.mock('@/lib/tron/node', () => ({ latestBlock: vi.fn(), broadcastTron: vi.fn(), tronFate: vi.fn() }))
 vi.mock('@/lib/tron/transaction', async (real) => ({
@@ -14,17 +14,18 @@ vi.mock('@/lib/bitcoin/api', () => ({
   bitcoinKnows: vi.fn(),
   broadcastBitcoin: vi.fn(),
 }))
-vi.mock('@/lib/providers/near', () => ({
+vi.mock('@/lib/providers/near', async (real) => ({
+  ...(await real<typeof import('@/lib/providers/near')>()),
   getNearStatus: vi.fn(),
   submitNearDeposit: vi.fn(async () => {}),
 }))
 
-import { bitcoinKnows, broadcastBitcoin } from '@/lib/bitcoin/api'
+import { bitcoinKnows, bitcoinPaymentTo, broadcastBitcoin } from '@/lib/bitcoin/api'
 import { getNearStatus } from '@/lib/providers/near'
 import { tonPaymentTo } from '@/lib/ton/api'
 import { broadcastTron, latestBlock, tronFate } from '@/lib/tron/node'
 import { cancellable } from './expiry'
-import { payFromBitcoin, payFromTon, payFromTron, settleOutside } from './outside-pay'
+import { landedIfPaid, payFromBitcoin, payFromTon, payFromTron, settleOutside } from './outside-pay'
 import type { OutsideSend, SwapRecord } from './swap'
 
 const NOW = Date.parse('2026-12-22T09:00:00Z')
@@ -53,6 +54,7 @@ const onBitcoin: SwapRecord = {
   bridgeQuote: { quoteRequest: { deadline: new Date(NOW + 4 * 3_600_000).toISOString() } },
 }
 const log = () => {}
+const nearSays = (status: string) => ({ status, swapDetails: { originChainTxHashes: [] } }) as never
 const no = () => new WalletSignError('declined', 'You declined in Tonkeeper. Nothing was sent.')
 
 /** What the browser has saved, in order. */
@@ -81,7 +83,7 @@ const failure = (step: Promise<unknown>) =>
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   saved = []
-  vi.mocked(getNearStatus).mockResolvedValue({ status: 'PENDING_DEPOSIT' } as never)
+  vi.mocked(getNearStatus).mockResolvedValue(nearSays('PENDING_DEPOSIT'))
   vi.mocked(tonPaymentTo).mockResolvedValue(undefined)
   vi.mocked(latestBlock).mockResolvedValue({ id: 'b', number: 1, at: NOW })
   vi.mocked(tronFate).mockResolvedValue('done')
@@ -178,6 +180,11 @@ describe('settling an asked payment later', () => {
     expect(next.status).toBe('quoted')
   })
 
+  it('is not paid because NEAR closed an address nobody paid', async () => {
+    vi.mocked(getNearStatus).mockResolvedValue(nearSays('FAILED'))
+    expect((await settleOutside(asked(NOW - 1), options, log)).status).toBe('quoted')
+  })
+
   it('never lets go while the network cannot be read', async () => {
     vi.mocked(tonPaymentTo).mockRejectedValue(new Error('429'))
     expect((await failure(settleOutside(asked(NOW - 1), options, log))).message).toContain('cannot reach TON')
@@ -223,6 +230,16 @@ describe('a Tron wallet, which only signs', () => {
     expect(last().sending).toBeUndefined()
   })
 
+  it('is not on its way until a block shows it: it can still fail there', async () => {
+    vi.mocked(broadcastTron).mockResolvedValue({ state: 'sent' })
+    vi.mocked(tronFate).mockResolvedValue('open')
+    expect((await failure(payFromTron(onTron, coin, tron, log, options))).message).toContain("can't tell yet")
+    expect(last().sending?.outside?.kind).toBe('tron')
+    vi.mocked(tronFate).mockResolvedValue('failed')
+    expect((await failure(settleOutside(last(), options, log))).message).toContain('still in your wallet')
+    expect(last()).toMatchObject({ status: 'quoted' })
+  })
+
   it('sends the very same payment again after a lost answer, and never a new one', async () => {
     vi.mocked(broadcastTron).mockResolvedValue({ state: 'unknown' })
     await failure(payFromTron(onTron, coin, tron, log, options))
@@ -230,8 +247,11 @@ describe('a Tron wallet, which only signs', () => {
     expect(lost.sending?.raw).toBe('signed')
     expect(cancellable(lost)).toBe(false)
 
+    // A server has it now, but only a block can say the coins moved.
     vi.mocked(tronFate).mockResolvedValue('open')
     vi.mocked(broadcastTron).mockResolvedValue({ state: 'sent' })
+    expect((await failure(settleOutside(lost, options, log))).message).toContain("can't tell yet")
+    vi.mocked(tronFate).mockResolvedValue('done')
     expect(await settleOutside(lost, options, log)).toMatchObject({ status: 'deposit-sent', depositTx: TXID })
     expect(vi.mocked(broadcastTron).mock.lastCall).toEqual(['signed'])
     expect(tron.sign).toHaveBeenCalledTimes(1)
@@ -247,6 +267,47 @@ describe('a Tron wallet, which only signs', () => {
     expect((await settleOutside(record, options, log)).sending).toBeUndefined()
     vi.mocked(tronFate).mockRejectedValue(new Error('offline'))
     expect((await failure(settleOutside(record, options, log))).message).toContain('cannot reach Tron')
+  })
+})
+
+describe('a Bitcoin wallet that sends by itself', () => {
+  it('finds a payment approved long after Hashi stopped waiting, and never asks for a second', async () => {
+    const silent = { name: 'UniSat', address: 'owner', send: vi.fn(() => new Promise<string>(() => {})) }
+    await failure(payFromBitcoin(onBitcoin, silent, log, options))
+    expect(Date.now()).toBeGreaterThan(NOW + BITCOIN_ASKED_MS)
+    const open = await settleOutside(last(), options, log)
+    expect(open).toMatchObject({ status: 'quoted', askedAt: expect.any(Number) })
+    expect(open.sending).toBeUndefined()
+
+    // The window was still there, and the person approves it now.
+    vi.mocked(bitcoinPaymentTo).mockResolvedValue('late')
+    const again = { ...silent, send: vi.fn(async () => 'second') }
+    expect(await finish(payFromBitcoin(open, again, log, options))).toMatchObject({
+      status: 'deposit-sent',
+      depositTx: 'late',
+      approvals: 1,
+    })
+    expect(again.send).not.toHaveBeenCalled()
+    // The same for one that was cancelled meanwhile: it comes back.
+    const cancelled: SwapRecord = { ...open, status: 'expired' }
+    expect(await landedIfPaid(cancelled, log)).toMatchObject({ status: 'deposit-sent', depositTx: 'late' })
+  })
+
+  it('saves nothing when the wallet is on another network: it was never asked, so the next try does not wait', async () => {
+    const wrong = {
+      name: 'UniSat',
+      address: 'owner',
+      ready: () => Promise.reject(new WalletSignError('refused', 'UniSat is on another network.')),
+      send: vi.fn(),
+    }
+    expect((await failure(payFromBitcoin(onBitcoin, wrong, log, options))).message).toContain('network')
+    expect(saved).toEqual([])
+    expect(wrong.send).not.toHaveBeenCalled()
+  })
+
+  it('looks at no address for a swap no wallet was ever asked to pay', async () => {
+    expect(await landedIfPaid(onBitcoin, log)).toBeUndefined()
+    expect(bitcoinPaymentTo).not.toHaveBeenCalled()
   })
 })
 

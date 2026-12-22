@@ -39,6 +39,19 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
+/**
+ * Runs one step of a swap while no other tab is running one: each tab has its own page, and two of them could each have
+ * the wallet asked for the same deposit.
+ */
+export async function alone<T>(id: string, step: () => Promise<T>): Promise<T> {
+  // Browsers from before 2022 have no locks: there the saved swap, read right before each step, is what is left.
+  if (!navigator.locks) return step()
+  return navigator.locks.request(`hashi-swap:${id}`, { ifAvailable: true }, (lock) => {
+    if (!lock) throw new Error('Your wallet was already asked in another tab. Finish there, or close it.')
+    return step()
+  })
+}
+
 export function useAsk(id: string): Ask {
   return useSyncExternalStore(
     subscribe,

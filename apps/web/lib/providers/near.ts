@@ -245,6 +245,14 @@ export function depositSeen({ status, swapDetails }: NearStatusResponse): boolea
   )
 }
 
+/**
+ * Whether money may have reached the address: anything but "waiting for a deposit", a status Hashi does not know
+ * included. A failure that shows no deposit is an address that closed unpaid.
+ */
+export function mayBePaid(answer: NearStatusResponse): boolean {
+  return !['PENDING_DEPOSIT', 'FAILED'].includes(answer.status) || depositSeen(answer)
+}
+
 export function getNearStatus(depositAddress: string, signal?: AbortSignal) {
   const url = `${NEAR_ONE_CLICK_URL}/v0/status?depositAddress=${encodeURIComponent(depositAddress)}`
   return fetchJson(PROVIDER, url, statusSchema, signal ? { signal } : {})

@@ -5,6 +5,7 @@
 import { countsBlocks, readDepositChain } from '../../../web/features/activity/chain-reading'
 import { type ChainReading, type LiveProgress, liveProgress } from '../../../web/features/activity/progress'
 import { ArrivalWaiting, finishArrival } from '../../../web/lib/engine/arrival'
+import { payableUntil } from '../../../web/lib/engine/expiry'
 import { type BridgeReading, checkBridge, expireIfStale } from '../../../web/lib/engine/runner'
 import { advance, isTerminal } from '../../../web/lib/engine/swap'
 import { settleBroadcast } from './bch-wallet'
@@ -91,7 +92,8 @@ async function stepNow(id: string): Promise<void> {
       if (waiting.get(id) === CHECKING) waiting.delete(id)
       next = settled
     }
-    if (next.status === 'quoted') next = await expireIfStale(next, Date.now(), log)
+    // Watched for as long as its address can be paid, past the time the card asks a wallet to pay (deposit.ts).
+    if (next.status === 'quoted') next = await expireIfStale(next, Date.now(), log, payableUntil(next))
     if (!isTerminal(next) && ['quoted', 'deposit-sent', 'bridging'].includes(next.status))
       next = await checkBridge(next, log, (reading) => readings.set(id, reading))
     // A deposit arrived after all: the cancel no longer stands.

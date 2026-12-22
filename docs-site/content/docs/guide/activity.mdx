@@ -30,6 +30,7 @@ Each step is saved in your browser before the next one starts. When you come bac
 | PUSD or MUSD sold through THORChain, the BCH not sent yet | **Send the BCH to THORChain**: the bridge is asked then, for exactly the BCH the sale produced |
 | BCH at the swap contract, PUSD or MUSD to come | Hashi makes the trade with no approval while a tab is open. If the BCH went back to your wallet, **Swap the BCH into PUSD** (one approval) |
 | its quote ran out before your first approval | it ends as **Expired**, with nothing sent |
+| you don't want it any more, and nothing was sent | **Cancel this swap**, under the approve button |
 
 On the swap page, a line above the card points at the swap that needs you: "BCH arrived: turn it into PUSD", "PUSD sold: send the BCH on", "A swap is waiting for you", or "A swap is on its way".
 
@@ -39,7 +40,15 @@ Through NEAR Intents it is one approval: the Cauldron sale pays NEAR's deposit a
 
 ## Quotes that run out
 
-A swap that has moved nothing ends as **Expired** once its quote runs out: NEAR Intents' deposit deadline, THORChain's quote expiry, or an hour for a swap that starts with a Cauldron trade. Hashi never pays into an expired quote. Before ending a NEAR Intents swap it asks NEAR whether a deposit arrived after all (say, the tab closed just after you approved), and follows that deposit instead.
+A swap that has moved nothing ends as **Expired** once its quote runs out: an hour for NEAR Intents (four when you pay on Bitcoin Cash), THORChain's quote expiry, or an hour for a swap that starts with a Cauldron trade. Hashi never pays into an expired quote. Before ending a NEAR Intents swap it asks NEAR whether a deposit arrived after all (say, the tab closed just after you approved), and follows that deposit instead.
+
+## Cancelling a swap
+
+Open the swap and press **Cancel this swap**. It is there until something is sent, even while your wallet is still asking. **Back** and **Start over** in the swap window cancel it too.
+
+For a swap coming from another network, Hashi asks NEAR Intents first. If your deposit is already there, the swap carries on instead. Hashi keeps checking that address after you cancel, and looks again the next time you open it. So if you approve a request left open in your wallet, or your exchange had already sent the coins, the swap comes back by itself.
+
+A swap from another network through THORChain has no Cancel: all deposits share one address there, so Hashi couldn't look for yours. Its quote runs out on its own.
 
 ## No account
 

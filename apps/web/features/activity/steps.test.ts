@@ -54,6 +54,19 @@ describe('tracker steps', () => {
   it('says a cancelled swap was cancelled, not that its quote expired', () => {
     const cancelled = advance(base, 'expired', CANCELLED_NOTE)
     expect(headline(cancelled)).toEqual({ title: 'Swap cancelled', close: 'Nothing was sent.' })
+    expect(trackerSteps(cancelled, 0).at(-1)).toMatchObject({
+      id: 'end',
+      title: 'You cancelled it',
+      detail: 'Nothing was sent.',
+    })
+  })
+
+  it('links the bridge only once a deposit is out: before that there is no transaction to view', () => {
+    const bridge = (record: SwapRecord) => trackerSteps(record, 0).find((s) => s.id === 'bridge')
+    expect(bridge(base)?.href).toBeUndefined()
+    expect(bridge(advance({ ...base, depositTx: '0xabc' }, 'deposit-sent', 'sent'))?.href).toContain(
+      '0xdeposit',
+    )
   })
 
   it('never says nothing was sent while a send is unresolved', () => {

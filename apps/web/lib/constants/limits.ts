@@ -41,6 +41,14 @@ export const WALLET_RETURN_MS = 20 * SECOND
 /** How long Hashi waits for the Bitcoin Cash wallet to answer a signature request before cancelling it there. */
 export const WALLET_SIGN_TIMEOUT_MS = 5 * MINUTE
 
+/** An ended swap's NEAR address is still asked about this long after it closes: a deposit can show up late. */
+export const ENDED_WATCH_MS = HOUR
+/** Past that, it is asked about once per visit this long: Hashi may have been closed when the deposit landed. */
+export const ENDED_LOOK_BACK_MS = 30 * 24 * HOUR
+
+/** The pauses before asking MetaMask again while it is still opening its Solana account (lib/solana/ask-wallet.ts). */
+export const SOLANA_KEYRING_RETRY_MS = [2 * SECOND, 4 * SECOND]
+
 /** Slippage Hashi asks for unless the person sets their own (100 = 1%). */
 export const DEFAULT_SLIPPAGE_BPS = 100
 

@@ -26,6 +26,7 @@ import { transactionHeight } from '@/lib/bch/electrum'
 import { CHAINS } from '@/lib/constants/chains'
 import { STATUS_TROUBLE_MS } from '@/lib/constants/limits'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
+import { wasCancelled } from '@/lib/engine/expiry'
 import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatShort, shortAddress } from '@/lib/format'
@@ -59,6 +60,7 @@ export const STATUS_PILL: Record<SwapStatus, { tone: PillTone; label: string }> 
 /** The status pill for a swap: a swap contract trading by itself is "Swapping", not "One approval left". */
 export function statusPill(record: SwapRecord): { tone: PillTone; label: string } {
   if (record.status === 'bch-arrived' && tradesOnArrival(record)) return STATUS_PILL.swapping
+  if (wasCancelled(record)) return { tone: 'ink', label: 'Cancelled' }
   return STATUS_PILL[record.status]
 }
 
@@ -374,6 +376,23 @@ function toAddress(record: SwapRecord): string | undefined {
 }
 
 /** The one thing the person can do now, if anything. The swap's own window uses it too. */
+/** Closes a swap nothing was sent for; absent where it can't be (see `cancellable` in lib/engine/expiry.ts). */
+export function CancelSwap({ runner }: { runner: ReturnType<typeof useSwapRunner> }) {
+  if (!runner.canCancel && !runner.cancelling) return null
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="self-center"
+      onClick={runner.cancel}
+      disabled={runner.cancelling}
+    >
+      {runner.cancelling ? <Spinner className="size-3.5" /> : null}
+      Cancel this swap
+    </Button>
+  )
+}
+
 export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; record: SwapRecord }) {
   const evm = useEvmWallet()
   const { openConnect, restoring, answering, paired } = useBchWallet()
@@ -407,7 +426,13 @@ export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRu
   }
   if (record.status === 'quoted') {
     // Paid by the person from an exchange or any wallet: where to send, and Hashi watching for it.
-    if (record.selfSend) return <SendPanel record={record} />
+    if (record.selfSend)
+      return (
+        <div className="flex flex-col gap-2">
+          <SendPanel record={record} />
+          <CancelSwap runner={runner} />
+        </div>
+      )
     const needsBch = record.direction !== 'in'
     const what =
       record.direction === 'local'
@@ -443,20 +468,10 @@ export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRu
       )
     // Nothing can be moving yet: the swap can be closed instead of waiting for its quote to run out. It needs no
     // wallet, so it sits under whatever the main button is (connect, reconnecting, pair again or approve).
-    if (!runner.canCancel && !runner.cancelling) return main
     return (
       <div className="flex flex-col gap-2 [&>*:first-child]:w-full">
         {main}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-center"
-          onClick={runner.cancel}
-          disabled={runner.cancelling}
-        >
-          {runner.cancelling ? <Spinner className="size-3.5" /> : null}
-          Cancel this swap
-        </Button>
+        <CancelSwap runner={runner} />
       </div>
     )
   }

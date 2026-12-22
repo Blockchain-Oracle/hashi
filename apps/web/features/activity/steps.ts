@@ -5,7 +5,8 @@ import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS, type OutsideSymbol } from '
 import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import { nearIntentsUrl, thorchainUrl, txUrl } from '@/lib/constants/explorers'
 import { NEAR_BCH_CONFIRMATIONS } from '@/lib/constants/limits'
-import { CANCELLED_NOTE, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
+import { wasCancelled } from '@/lib/engine/expiry'
+import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatDuration } from '@/lib/format'
 
@@ -106,7 +107,8 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
   const pay = paySide(record)
   const provider = PROVIDERS[record.provider].name
   const amountIn = `${formatAmount(BigInt(record.amountIn), pay.decimals, displayDecimals(pay.symbol))} ${pay.symbol}`
-  const bridgeHref = bridgeExplorerUrl(record)
+  // NEAR's page is there from the quote on, but until a deposit it has no transaction to show.
+  const bridgeHref = reached(record, 'deposit-sent') ? bridgeExplorerUrl(record) : undefined
   const left = secondsLeft(record, now)
   const bridgeAt =
     live ?? (left === undefined ? timeOf(record, 'bridging') : left > 0 ? formatDuration(left) : 'any moment')
@@ -287,10 +289,12 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
         ? amount
           ? `${amount} back with you`
           : 'Back with you'
-        : record.status === 'expired'
-          ? 'The quote expired'
-          : 'The swap failed',
-      ...(note ? { detail: note } : {}),
+        : wasCancelled(record)
+          ? 'You cancelled it'
+          : record.status === 'expired'
+            ? 'The quote expired'
+            : 'The swap failed',
+      ...(note ? { detail: wasCancelled(record) ? headline(record).close : note } : {}),
       state: refunded ? 'done' : 'failed',
       ...(timeOf(record, record.status) ? { at: timeOf(record, record.status) as string } : {}),
       ...(record.payoutTx
@@ -369,8 +373,13 @@ export function headline(record: SwapRecord): Headline {
     case 'failed':
       return { title: 'The swap failed', close: 'See the details below.' }
     case 'expired':
-      if (record.events.at(-1)?.note === CANCELLED_NOTE)
-        return { title: 'Swap cancelled', close: 'Nothing was sent.' }
+      if (wasCancelled(record))
+        return {
+          title: 'Swap cancelled',
+          close: record.selfSend
+            ? 'Nothing had arrived. If you already sent it, the swap carries on by itself.'
+            : 'Nothing was sent.',
+        }
       return {
         title: 'Quote expired',
         close: 'Nothing was sent: the quote ran out before your first approval. Start again for a fresh one.',

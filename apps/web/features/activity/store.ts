@@ -2,7 +2,9 @@
 
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { expireIfStale, quoteDeadline } from '@/lib/engine/runner'
+import { ENDED_LOOK_BACK_MS } from '@/lib/constants/limits'
+import { watchedAfterEnd } from '@/lib/engine/expiry'
+import { expireIfStale, followDeposit, quoteDeadline } from '@/lib/engine/runner'
 import { isTerminal, loadSwap, loadSwaps, type SwapRecord, saveSwap } from '@/lib/engine/swap'
 
 /** Every saved swap, newest first (IndexedDB, this browser only). */
@@ -19,6 +21,16 @@ export async function persistSwap(queryClient: QueryClient, record: SwapRecord):
   await saveSwap(record)
   queryClient.setQueryData(['swaps', record.id], record)
   await queryClient.invalidateQueries({ queryKey: ['swaps'], exact: true })
+}
+
+/**
+ * Saves what a background check found, unless the swap moved on while it ran (cancelled, say): a check that started
+ * before must not put it back.
+ */
+export async function persistChecked(queryClient: QueryClient, checked: SwapRecord, next: SwapRecord) {
+  if (next === checked) return
+  const saved = await loadSwap(checked.id)
+  if (saved?.updatedAt === checked.updatedAt) await persistSwap(queryClient, next)
 }
 
 /**
@@ -41,9 +53,21 @@ export function inProgress(records: SwapRecord[] | undefined): SwapRecord[] {
 
 const SWEEP_MS = 60_000
 
+/** Ended swaps from earlier visits, asked about once on this page load. */
+const lookedBack = new Set<string>()
+
+/** Whether to ask NEAR about a cancelled or expired swap now: every minute while it can be paid, then once per visit. */
+function askAgain(record: SwapRecord, now: number): boolean {
+  if (watchedAfterEnd(record, now)) return true
+  if (lookedBack.has(record.id) || !watchedAfterEnd(record, now, ENDED_LOOK_BACK_MS)) return false
+  lookedBack.add(record.id)
+  return true
+}
+
 /**
- * Ends swaps whose quote ran out before anything was sent, so none stays "in progress" for good. Runs wherever the
- * nav is, on load and every minute, so the in-progress count is right on every page.
+ * Ends swaps whose quote ran out before anything was sent, so none stays "in progress" for good, and brings back an
+ * ended one if its address was paid after all. Runs wherever the nav is, on load and every minute, so the
+ * in-progress count is right on every page.
  */
 export function useExpirySweep() {
   const records = useSwapRecords()
@@ -53,9 +77,13 @@ export function useExpirySweep() {
       const now = Date.now()
       for (const record of records.data ?? []) {
         const deadline = quoteDeadline(record)
-        if (deadline === undefined || now < deadline) continue
-        const next = await expireIfStale(record, now, () => {}).catch(() => record)
-        if (next !== record) await persistSwap(queryClient, next)
+        const late = deadline !== undefined && now >= deadline
+        if (!late && !askAgain(record, now)) continue
+        const next = await (late
+          ? expireIfStale(record, now, () => {})
+          : followDeposit(record, () => {})
+        ).catch(() => record)
+        await persistChecked(queryClient, record, next)
       }
     }
     void sweep()

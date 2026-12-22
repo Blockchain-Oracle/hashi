@@ -15,7 +15,7 @@ import { clock, liveProgress } from '@/features/activity/progress'
 import { SendPanel } from '@/features/activity/send-panel'
 import { headline, paySide, receiveSide, secondsLeft, trackerSteps } from '@/features/activity/steps'
 import { markAutostart, persistSwap } from '@/features/activity/store'
-import { Action } from '@/features/activity/tracker'
+import { Action, CancelSwap } from '@/features/activity/tracker'
 import { type SwapRunner, useSwapRunner } from '@/features/activity/use-swap-runner'
 import { WalletMark } from '@/features/wallets/wallet-mark'
 import { txUrl } from '@/lib/constants/explorers'
@@ -215,6 +215,9 @@ function LiveSwap({
         </ModalHeader>
         <ModalBody className="px-4">
           <SendPanel record={record} />
+          <div className="flex justify-center pt-2">
+            <CancelSwap runner={runner} />
+          </div>
         </ModalBody>
       </>
     )
@@ -436,6 +439,11 @@ function Footer({
     </Button>
   )
   const pair = 'grid grid-cols-[auto_1fr] gap-2'
+  // Walking away from a swap nothing was sent for closes it, so it does not wait in Activity.
+  const leave = () => {
+    if (runner.canCancel) runner.cancel()
+    onAgain()
+  }
 
   if (asking) {
     const app = signer.identity?.app
@@ -449,7 +457,7 @@ function Footer({
           </Button>
         ) : null}
         {silent ? (
-          <Button variant="soft" size="xl" onClick={onAgain}>
+          <Button variant="soft" size="xl" onClick={leave}>
             Start over
           </Button>
         ) : null}
@@ -487,7 +495,7 @@ function Footer({
   if (runner.error && record.status === 'quoted' && !record.sending && connected(runner, record))
     return (
       <ModalFooter className={pair}>
-        <Button variant="soft" size="xl" onClick={onAgain}>
+        <Button variant="soft" size="xl" onClick={leave}>
           Back
         </Button>
         <Button size="xl" onClick={runner.deposit}>

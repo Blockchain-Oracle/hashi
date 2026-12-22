@@ -6,7 +6,7 @@ import { finishArrival } from '@/lib/engine/arrival'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
 import { checkBridge, nextStep } from '@/lib/engine/runner'
 import type { SwapRecord } from '@/lib/engine/swap'
-import { persistSwap } from './store'
+import { persistChecked } from './store'
 
 const RECHECK_MS = 20_000
 
@@ -33,7 +33,7 @@ export function useRecheck(records: SwapRecord[] | undefined): number {
         for (const record of waiting) {
           const step = nextStep(record) === 'wait' ? checkBridge : finishArrival
           const next = await step(record, () => {}).catch(() => record)
-          if (next !== record) await persistSwap(queryClient, next)
+          await persistChecked(queryClient, record, next)
         }
       } finally {
         checking.current = false

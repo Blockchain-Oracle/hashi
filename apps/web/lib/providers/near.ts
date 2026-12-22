@@ -236,6 +236,15 @@ export function parseNearStatus(body: unknown): NearStatusResponse {
   return statusSchema.parse(body)
 }
 
+/** Whether NEAR's answer shows a deposit: a status only a deposit leads to, or the deposit itself. */
+export function depositSeen({ status, swapDetails }: NearStatusResponse): boolean {
+  return (
+    ['KNOWN_DEPOSIT_TX', 'INCOMPLETE_DEPOSIT', 'PROCESSING', 'SUCCESS', 'REFUNDED'].includes(status) ||
+    swapDetails.originChainTxHashes.length > 0 ||
+    Number(swapDetails.depositedAmount ?? 0) > 0
+  )
+}
+
 export function getNearStatus(depositAddress: string, signal?: AbortSignal) {
   const url = `${NEAR_ONE_CLICK_URL}/v0/status?depositAddress=${encodeURIComponent(depositAddress)}`
   return fetchJson(PROVIDER, url, statusSchema, signal ? { signal } : {})

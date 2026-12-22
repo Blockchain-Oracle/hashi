@@ -33,6 +33,7 @@ import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferCo
 import { displayDecimals, formatAmount } from '@/lib/format'
 import { getRouter, offeredBelowFloor, routerAsset } from '@/lib/providers/cauldron'
 import {
+  depositSeen,
   getNearQuote,
   getNearStatus,
   type NearQuoteResponse,
@@ -41,6 +42,7 @@ import {
   submitNearDeposit,
 } from '@/lib/providers/near'
 import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from '@/lib/providers/thorchain'
+import { askSolana } from '@/lib/solana/ask-wallet'
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
 import { bridgeDeadline, quoteDeadline } from './expiry'
@@ -457,11 +459,15 @@ async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
  * A swap still waiting for its first approval when its quote runs out ends as expired: nothing was sent. NEAR is
  * asked first, in case a deposit went out but the tab closed before it was saved.
  */
-export async function expireIfStale(record: SwapRecord, now: number, log: Log): Promise<SwapRecord> {
+export async function expireIfStale(
+  record: SwapRecord,
+  now: number,
+  log: Log,
+  deadline = quoteDeadline(record),
+): Promise<SwapRecord> {
   // A send whose answer was lost may have gone out: it is settled (found, proven dead, or still open), never expired
   // as "nothing was sent", and the swap keeps its "Check your last approval".
   if (record.sending) return record
-  const deadline = quoteDeadline(record)
   if (deadline === undefined || now < deadline) return record
   if (record.provider === 'near' && record.depositAddress) {
     const status = await getNearStatus(record.depositAddress)
@@ -483,6 +489,21 @@ function stillOpen(record: SwapRecord) {
   const deadline = bridgeDeadline(record) ?? quoteDeadline(record)
   if (deadline !== undefined && Date.now() >= deadline)
     throw new Error('The quote ran out while your wallet was signing. Nothing was sent: start a new swap.')
+}
+
+/**
+ * Asks NEAR about a swap's own deposit address: the same record while it still waits for a deposit, or the swap on its
+ * way once one is there, whoever sent it. A swap someone cancels, or cancelled, carries on from here.
+ */
+export async function followDeposit(record: SwapRecord, log: Log): Promise<SwapRecord> {
+  if (record.provider !== 'near' || !record.depositAddress) return record
+  const status = await getNearStatus(record.depositAddress)
+  if (status.status === 'PENDING_DEPOSIT') return record
+  // A swap already ended comes back only for a deposit NEAR can show, never for a word about an address that closed unpaid.
+  if (record.status === 'expired' && !depositSeen(status)) return record
+  const tx = status.swapDetails.originChainTxHashes[0]?.hash
+  log('bridge', `NEAR saw the deposit${tx ? ` ${tx}` : ''}: ${status.statusText}`)
+  return advance(record, 'deposit-sent', 'NEAR Intents received your deposit', tx ? { depositTx: tx } : {})
 }
 
 /** The person's deposit: one or two wallet approvals, depending on the route (the trade itself, on Bitcoin Cash). */
@@ -516,14 +537,13 @@ export async function sendDeposit(
     const coin = coinOf(record)
     if (CHAINS[coin.chain].kind === 'solana') {
       // Solana: NEAR Intents only, one approval in the Solana wallet.
-      if (!sides.solana) throw new Error('Connect a Solana wallet first')
+      const { solana } = sides
+      if (!solana) throw new Error('Connect a Solana wallet first')
       log('approve', `transfer ${amount} ${coin.symbol} to ${depositAddress} on Solana`)
-      const signature = await sides.solana.send({
-        mint: coin.address,
-        to: depositAddress,
-        amount,
-        decimals: coin.decimals,
-      })
+      const signature = await askSolana(
+        () => solana.send({ mint: coin.address, to: depositAddress, amount, decimals: coin.decimals }),
+        log,
+      )
       log('sent', signature)
       void submitNearDeposit(signature, depositAddress).catch(() => {})
       return advance(record, 'deposit-sent', 'Deposit sent to NEAR Intents', {

@@ -8,6 +8,7 @@ import {
   useDisconnect,
   useWalletInfo,
 } from '@reown/appkit/react'
+import type { BitcoinConnector } from '@reown/appkit-adapter-bitcoin'
 import { type Provider as SolanaProvider, useAppKitConnection } from '@reown/appkit-adapter-solana/react'
 import {
   createContext,
@@ -21,12 +22,13 @@ import {
 } from 'react'
 import { WagmiProvider } from 'wagmi'
 import { useTheme } from '@/components/shell/use-theme'
-import type { WalletKind } from '@/lib/constants/chains'
 import { WALLET_RETURN_MS } from '@/lib/constants/limits'
+import type { BitcoinSide } from '@/lib/engine/outside-pay'
 import { env } from '@/lib/env'
 import {
   type AppKitAdapters,
   appkitNetworks,
+  bitcoinAdapter,
   reownProjectId,
   solanaAdapter,
   wagmiAdapter,
@@ -34,20 +36,19 @@ import {
 import { appIconUrl } from '@/lib/links'
 import { solanaTransferTransaction } from '@/lib/solana/transfer'
 import { currentTheme } from '@/lib/theme'
-
-/** Hashi's vermilion in each theme (the dark one is lifted for contrast on ink). */
-const ACCENT = { light: '#FF2F00', dark: '#FF4419' } as const
+import { bitcoinSide, paymentAddress } from './bitcoin-wallet'
+import { ACCENT, type WalletIdentity } from './identity'
 
 /**
- * EVM and Solana wallets through Reown AppKit (WalletConnect plus browser wallets). `createAppKit` may run only
+ * EVM, Solana and Bitcoin wallets through Reown AppKit (WalletConnect plus browser wallets). `createAppKit` may run only
  * once per page, so it runs here at module load, as Reown's Next.js guide does. Email and social logins, AppKit's
  * own swap and on-ramp screens, and analytics are off: Hashi connects self-custody wallets and keeps every flow on
  * its own pages.
  */
 const appKit =
-  reownProjectId && wagmiAdapter && solanaAdapter
+  reownProjectId && wagmiAdapter && solanaAdapter && bitcoinAdapter
     ? createAppKit({
-        adapters: [wagmiAdapter, solanaAdapter] as unknown as AppKitAdapters,
+        adapters: [wagmiAdapter, solanaAdapter, bitcoinAdapter] as unknown as AppKitAdapters,
         networks: appkitNetworks,
         projectId: reownProjectId,
         metadata: {
@@ -74,10 +75,9 @@ const appKit =
       })
     : undefined
 
-export type EvmNamespace = 'eip155' | 'solana'
-
-/** What Reown calls each wallet family. */
-export const NAMESPACE: Record<WalletKind, EvmNamespace> = { evm: 'eip155', solana: 'solana' }
+/** The wallet families Reown connects, and what it calls each. */
+const NAMESPACE = { evm: 'eip155', solana: 'solana', bitcoin: 'bip122' } as const
+export type ReownKind = keyof typeof NAMESPACE
 
 export interface SolanaTransfer {
   /** Null sends SOL itself. */
@@ -87,49 +87,40 @@ export interface SolanaTransfer {
   decimals: number
 }
 
-/** What a connected wallet calls itself, with its own icon. */
-export interface WalletIdentity {
-  name: string
-  icon?: string
-  /** Paired with a phone: Reown keeps one such pairing for every network, and ending it ends them all. */
-  phone?: boolean
-  /** The link that brings that phone's wallet app to the front. */
-  app?: string
-}
-
-interface EvmWallet {
+export interface ReownWallets {
   /** False until a Reown project ID is set: there is no AppKit without one. */
   enabled: boolean
-  evmAddress: string | undefined
-  solanaAddress: string | undefined
+  addresses: Partial<Record<ReownKind, string>>
   /** The page is not running yet (first paint), so whether a wallet is coming back is not known. */
   checking: boolean
   /** Connected before this page opened, and still coming back: say so, never "connect". */
-  returning: Partial<Record<WalletKind, boolean>>
+  returning: Partial<Record<ReownKind, boolean>>
   /** The wallet behind each address: "MetaMask" and its icon. */
-  identity: Partial<Record<WalletKind, WalletIdentity>>
-  connect: (namespace: EvmNamespace) => void
-  disconnect: (namespace: EvmNamespace) => void
+  identity: Partial<Record<ReownKind, WalletIdentity>>
+  connect: (kind: ReownKind) => void
+  disconnect: (kind: ReownKind) => void
   /** Sends SOL, USDC or USDT from the connected Solana wallet (one approval); resolves to the transaction signature. */
   sendSolana: (transfer: SolanaTransfer) => Promise<string>
+  /** Pays from the connected Bitcoin wallet. */
+  bitcoin: BitcoinSide | undefined
 }
 
-const DISABLED: EvmWallet = {
+const DISABLED: ReownWallets = {
   enabled: false,
-  evmAddress: undefined,
-  solanaAddress: undefined,
+  addresses: {},
   checking: false,
   returning: {},
   identity: {},
   connect: () => {},
   disconnect: () => {},
   sendSolana: () => Promise.reject(new Error('Wallets are not set up')),
+  bitcoin: undefined,
 }
 
-const EvmWalletContext = createContext<EvmWallet>(DISABLED)
+const ReownContext = createContext<ReownWallets>(DISABLED)
 
-export function EvmWalletProvider({ children }: { children: ReactNode }) {
-  if (!wagmiAdapter) return <EvmWalletContext.Provider value={DISABLED}>{children}</EvmWalletContext.Provider>
+export function ReownWalletsProvider({ children }: { children: ReactNode }) {
+  if (!wagmiAdapter) return <ReownContext.Provider value={DISABLED}>{children}</ReownContext.Provider>
   return (
     <WagmiProvider config={wagmiAdapter.wagmiConfig}>
       <AccountBridge>{children}</AccountBridge>
@@ -173,15 +164,12 @@ const no = () => false
  * starts, wallet or not, and on a slow connection that lasts many seconds. It is over for good once the wallet answers,
  * turns out to be gone, or takes too long: a later "connecting" is the person connecting one.
  */
-function useReturning(
-  namespace: EvmNamespace,
-  account: { isConnected: boolean; status?: string | undefined },
-) {
+function useReturning(kind: ReownKind, account: { isConnected: boolean; status?: string | undefined }) {
   const had = useSyncExternalStore(
     never,
     () => HAD_WALLET,
     () => NONE,
-  ).includes(namespace)
+  ).includes(NAMESPACE[kind])
   const [over, setOver] = useState(false)
   const settled = account.isConnected || account.status === 'disconnected'
   useEffect(() => {
@@ -205,11 +193,14 @@ function AccountBridge({ children }: { children: ReactNode }) {
 
   const evm = useAppKitAccount({ namespace: 'eip155' })
   const sol = useAppKitAccount({ namespace: 'solana' })
+  const btc = useAppKitAccount({ namespace: 'bip122' })
   const checking = useSyncExternalStore(never, no, yes)
-  const evmReturning = useReturning('eip155', evm)
+  const evmReturning = useReturning('evm', evm)
   const solReturning = useReturning('solana', sol)
+  const btcReturning = useReturning('bitcoin', btc)
   const { walletInfo: evmInfo } = useWalletInfo('eip155')
   const { walletInfo: solInfo } = useWalletInfo('solana')
+  const { walletInfo: btcInfo } = useWalletInfo('bip122')
   const { open } = useAppKit()
   const { disconnect } = useDisconnect()
 
@@ -227,39 +218,55 @@ function AccountBridge({ children }: { children: ReactNode }) {
     },
     [solanaProvider, connection, solanaOwner],
   )
-  const identity = useMemo<EvmWallet['identity']>(() => {
-    const [evm, solana] = [identityOf(evmInfo), identityOf(solInfo)]
-    return { ...(evm ? { evm } : {}), ...(solana ? { solana } : {}) }
-  }, [evmInfo, solInfo])
-  const value = useMemo<EvmWallet>(
+  const { walletProvider: bitcoinProvider } = useAppKitProvider<BitcoinConnector>('bip122')
+  const btcAddress = btc.isConnected ? paymentAddress(btc.address, btc.allAccounts) : undefined
+
+  const identity = useMemo<ReownWallets['identity']>(() => {
+    const [evm, solana, bitcoin] = [identityOf(evmInfo), identityOf(solInfo), identityOf(btcInfo)]
+    return { ...(evm ? { evm } : {}), ...(solana ? { solana } : {}), ...(bitcoin ? { bitcoin } : {}) }
+  }, [evmInfo, solInfo, btcInfo])
+  const evmAddress = evm.isConnected ? evm.address : undefined
+  const bitcoinName = identity.bitcoin?.name ?? 'Your Bitcoin wallet'
+  const value = useMemo<ReownWallets>(
     () => ({
       enabled: true,
-      evmAddress: evm.isConnected ? evm.address : undefined,
-      solanaAddress: sol.isConnected ? sol.address : undefined,
+      addresses: {
+        ...(evmAddress ? { evm: evmAddress } : {}),
+        ...(solanaOwner ? { solana: solanaOwner } : {}),
+        ...(btcAddress ? { bitcoin: btcAddress } : {}),
+      },
       checking,
-      returning: { evm: evmReturning, solana: solReturning },
+      returning: {
+        evm: evmReturning,
+        solana: solReturning,
+        bitcoin: btcReturning,
+      },
       identity,
-      connect: (namespace) => void open({ view: 'Connect', namespace }),
-      disconnect: (namespace) => void disconnect({ namespace }),
+      connect: (kind) => void open({ view: 'Connect', namespace: NAMESPACE[kind] }),
+      disconnect: (kind) => void disconnect({ namespace: NAMESPACE[kind] }),
       sendSolana,
+      bitcoin:
+        bitcoinProvider && btcAddress ? bitcoinSide(bitcoinProvider, btcAddress, bitcoinName) : undefined,
     }),
     [
-      evm.isConnected,
-      evm.address,
-      sol.isConnected,
-      sol.address,
+      evmAddress,
+      solanaOwner,
+      btcAddress,
       checking,
       evmReturning,
       solReturning,
+      btcReturning,
       identity,
       open,
       disconnect,
       sendSolana,
+      bitcoinProvider,
+      bitcoinName,
     ],
   )
-  return <EvmWalletContext.Provider value={value}>{children}</EvmWalletContext.Provider>
+  return <ReownContext.Provider value={value}>{children}</ReownContext.Provider>
 }
 
-export function useEvmWallet(): EvmWallet {
-  return useContext(EvmWalletContext)
+export function useReownWallets(): ReownWallets {
+  return useContext(ReownContext)
 }

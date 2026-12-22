@@ -11,7 +11,7 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: 'Can I pay from an exchange?',
-    a: 'Yes. Choose Send from exchange or wallet, give an address of your own for refunds, and Hashi shows where to send and watches for it. Tron, TON and Bitcoin always work this way, so there is nothing to connect.',
+    a: 'Yes. Choose Send from exchange or wallet, give an address of your own for refunds, and Hashi shows where to send and watches for it. It works on every network, with nothing to connect.',
   },
   {
     q: 'Does Hashi hold my money?',
@@ -27,7 +27,7 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: 'Why do I need two wallets?',
-    a: 'Your coin lives on one network and PUSD, MUSD or BCH on another, so each side has its own wallet. WalletConnect connects the first (MetaMask, Phantom, Rabby, Coinbase Wallet and hundreds more); WizardConnect connects the second (Selene, Paytaca, Cashonize, or Electron Cash with its plugin).',
+    a: 'Your coin lives on one network and PUSD, MUSD or BCH on another, so each side has its own wallet. MetaMask, Phantom, Rabby, TronLink, Tonkeeper, Xverse and hundreds more connect the first; WizardConnect connects the second (Selene, Paytaca, Cashonize, or Electron Cash with its plugin).',
   },
   {
     q: 'What are PUSD and MUSD?',

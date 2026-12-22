@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from 'react'
 import type { StepOptions } from '@/lib/engine/runner'
 
-export type AskKind = 'deposit' | 'finish'
+/** `check`: no wallet is asked, a payment whose answer was lost is being looked for. */
+export type AskKind = 'deposit' | 'finish' | 'check'
 export type Accept = NonNullable<StepOptions['accept']>
 
 /**

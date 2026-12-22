@@ -2,6 +2,7 @@ import {
   arbitrum,
   avalanche,
   base,
+  bitcoin,
   bsc,
   mainnet,
   optimism,
@@ -10,13 +11,14 @@ import {
   solana,
 } from '@reown/appkit/networks'
 import type { createAppKit } from '@reown/appkit/react'
+import { BitcoinAdapter } from '@reown/appkit-adapter-bitcoin'
 import { SolanaAdapter } from '@reown/appkit-adapter-solana'
 import { WagmiAdapter } from '@reown/appkit-adapter-wagmi'
 import { env } from '@/lib/env'
 
 /**
  * Reown AppKit's recommended multichain setup (docs: appkit/shared/multichain): one wagmi adapter for the EVM
- * chains and one Solana adapter, created once. Without a Reown project ID there is no AppKit; the app says so
+ * chains, one Solana adapter and one Bitcoin adapter, created once. Without a Reown project ID there is no AppKit; the app says so
  * instead of failing.
  */
 
@@ -30,7 +32,7 @@ type AppKitOptions = Parameters<typeof createAppKit>[0]
  */
 export type AppKitAdapters = NonNullable<AppKitOptions['adapters']>
 
-/** Every chain Hashi takes coins from with a connected wallet. */
+/** The chains whose wallets Reown connects. Tron and TON have their own way (features/wallets/{tron,ton}-wallet.ts). */
 export const appkitNetworks = [
   base,
   mainnet,
@@ -41,6 +43,7 @@ export const appkitNetworks = [
   bsc,
   robinhood,
   solana,
+  bitcoin,
 ] as unknown as AppKitOptions['networks']
 
 export const wagmiAdapter = reownProjectId
@@ -48,3 +51,7 @@ export const wagmiAdapter = reownProjectId
   : undefined
 
 export const solanaAdapter = reownProjectId ? new SolanaAdapter() : undefined
+
+export const bitcoinAdapter = reownProjectId
+  ? new BitcoinAdapter({ projectId: reownProjectId, networks: appkitNetworks as never })
+  : undefined

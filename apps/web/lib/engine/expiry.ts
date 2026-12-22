@@ -1,5 +1,16 @@
-import { CAULDRON_QUOTE_TTL_MS, ENDED_WATCH_MS, NEAR_DEADLINE_MS } from '@/lib/constants/limits'
-import { CANCELLED_NOTE, type SwapRecord } from './swap'
+import type { ChainId } from '@/lib/constants/chains'
+import {
+  CAULDRON_QUOTE_TTL_MS,
+  ENDED_WATCH_MS,
+  NEAR_DEADLINE_MS,
+  NEAR_UTXO_DEADLINE_MS,
+} from '@/lib/constants/limits'
+import { CANCELLED_NOTE, isAsked, type SwapRecord } from './swap'
+
+/** How long NEAR waits for a deposit into Bitcoin Cash: a Bitcoin block can take most of an hour. */
+export function nearDepositMs(chain: ChainId): number {
+  return chain === 'bitcoin' ? NEAR_UTXO_DEADLINE_MS : NEAR_DEADLINE_MS
+}
 
 /**
  * When a swap that has moved nothing stops being usable: its bridge quote's deadline (the time Hashi asked NEAR for, or
@@ -20,7 +31,11 @@ function payBy(record: SwapRecord): number | undefined {
   if (record.provider !== 'near' || record.selfSend) return undefined
   const quote = record.bridgeQuote as { quoteRequest?: { deadline?: string } } | undefined
   const at = Date.parse(quote?.quoteRequest?.deadline ?? '')
-  return Number.isFinite(at) ? at : undefined
+  if (!Number.isFinite(at)) return undefined
+  // A Bitcoin deposit is given hours to get into a block, not hours to be approved.
+  return record.direction === 'in' && record.stable
+    ? at - (nearDepositMs(record.stable.chain) - NEAR_DEADLINE_MS)
+    : at
 }
 
 /**
@@ -57,9 +72,16 @@ export function bridgeDeadline(record: SwapRecord): number | undefined {
  */
 export function cancellable(record: SwapRecord): boolean {
   if (record.status !== 'quoted') return false
-  if (record.cauldronTxid || record.bchTxid || record.depositTx || record.sentRaw || record.sending)
-    return false
+  if (record.cauldronTxid || record.bchTxid || record.depositTx || record.sentRaw) return false
+  // A wallet that sends by itself can be left waiting; a payment Hashi holds signed is settled first.
+  if (record.sending && !isAsked(record)) return false
   return record.direction !== 'in' || (record.provider === 'near' && Boolean(record.depositAddress))
+}
+
+/** The bridge's quote has run out: a deposit sent now would come back as a refund. */
+export function quoteRanOut(record: SwapRecord): boolean {
+  const deadline = bridgeDeadline(record) ?? quoteDeadline(record)
+  return deadline !== undefined && Date.now() >= deadline
 }
 
 export function wasCancelled(record: SwapRecord): boolean {

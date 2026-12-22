@@ -9,7 +9,7 @@ import { AssetLogo, AssetOnChain, BrandLogo } from '@/components/kit/logos'
 import { type PillTone, StatusPill } from '@/components/kit/status-pill'
 import { Button } from '@/components/ui/button'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { BCH_ASSETS, type BchAssetId, OUTSIDE_COINS } from '@/lib/constants/assets'
 import { BCH_EXPLORER_TX_URL, CHAINS } from '@/lib/constants/chains'
 import { DEFAULT_SLIPPAGE_BPS, STATUS_POLL_MS } from '@/lib/constants/limits'
@@ -53,7 +53,7 @@ function stamp() {
  */
 export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void }) {
   const { wc, scan } = useBchWallet()
-  const evm = useEvmWallet()
+  const { addresses, sides } = useOutsideWallets()
   const [provider, setProvider] = useState<ProviderId>('near')
   const [direction, setDirection] = useState<BridgeDirection>('in')
   const [coinIndex, setCoinIndex] = useState(0)
@@ -75,7 +75,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
     wc.manager && receive
       ? { manager: wc.manager, receive, coins: async () => (await scan.refetch()).data?.utxos ?? [] }
       : undefined
-  const ready = Boolean(bch && evm.evmAddress && coin)
+  const ready = Boolean(bch && addresses.evm && coin)
   const gaslessAllowed =
     provider === 'near' && direction === 'in' && coin?.chain === 'base' && coin.symbol === 'USDC'
 
@@ -100,7 +100,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
   }
 
   function start() {
-    if (!coin || !receive || !evm.evmAddress) return
+    if (!coin || !receive || !addresses.evm) return
     const decimals = direction === 'in' ? coin.decimals : BCH_ASSETS[bchAsset].decimals
     const amount = parseUnits(text || '0', decimals)
     void run('Getting a real quote', () =>
@@ -111,7 +111,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
           amount,
           slippageBps: DEFAULT_SLIPPAGE_BPS,
           addresses: {
-            stableSide: evm.evmAddress as string,
+            stableSide: addresses.evm as string,
             bchPlain: receive.plain,
             bchToken: receive.token,
           },
@@ -242,7 +242,7 @@ export function SwapRunnerPanel({ onLog }: { onLog: (entry: LogEntry) => void })
               disabled={Boolean(busy)}
               onClick={() =>
                 void run('Waiting for your wallet', () =>
-                  sendDeposit(record, { bch, solana: { send: evm.sendSolana } }, log, {
+                  sendDeposit(record, { bch, ...sides }, log, {
                     checkpoint: persist,
                   }),
                 )

@@ -1,25 +1,39 @@
 ---
 title: Wallets
-description: "Your own wallets in one panel: EVM, Solana and Bitcoin Cash, with what they hold and what they are doing."
+description: "Your own wallets in one panel: EVM, Solana, Bitcoin Cash, Bitcoin, Tron and TON, with what they hold and what they are doing."
 icon: Wallet
 ---
 
 <Wallets />
 
-<Shot src="/shots/wide/wallets.webp" alt="The wallets panel under Connect in the top bar: Ethereum and 7 more networks with MetaMask, Rabby or Coinbase; Solana with Phantom, Solflare or Backpack; Bitcoin Cash with Selene, Paytaca or Cashonize; each with a Connect button, and the line Tron, TON and Bitcoin work without connecting" caption="Connect, in the top bar." />
+<Shot src="/shots/wide/wallets.webp" alt="The wallets panel under Connect in the top bar: Ethereum and 7 more networks with MetaMask, Rabby or Coinbase; Solana with Phantom, Solflare or Backpack; Bitcoin Cash with Selene, Paytaca or Cashonize; Bitcoin with Xverse, Leather or Phantom; Tron with MetaMask, TronLink or OKX; TON with Tonkeeper, MyTonWallet or Walt; each with a Connect button" caption="Connect, in the top bar." />
 
 | Connect | For | Through |
 |---|---|---|
 | An EVM wallet: MetaMask, Rabby, Coinbase and hundreds more | Base, Ethereum, BNB Chain, Arbitrum, Polygon, Optimism, Avalanche and Robinhood | Reown AppKit (WalletConnect) |
 | A Solana wallet: Phantom, Solflare, Backpack and more | Solana | Reown AppKit (WalletConnect) |
 | A Bitcoin Cash wallet: Selene, Paytaca, Cashonize, Electron Cash | PUSD, MUSD and BCH | WizardConnect |
-| Nothing | Tron, TON and Bitcoin | [you send the coins, or give an address](/docs/guide/send-it-yourself) |
+| A Bitcoin wallet: Xverse, Leather, Phantom, UniSat, OKX and more | Bitcoin | Reown AppKit (WalletConnect) |
+| A Tron wallet: MetaMask, TronLink, OKX, Trust, Bitget, TokenPocket | Tron | the wallet itself |
+| A TON wallet: Tonkeeper, MyTonWallet, Walt and more | TON | TON Connect |
 
-You never need a wallet you don't have: on any network you can [send the coins yourself](/docs/guide/send-it-yourself), or receive at an address.
+Connect one of each if you like: they stay side by side, the coin you pay with picks the wallet that signs, and disconnecting one leaves the others alone. You never need a wallet you don't have: on any network you can [send the coins yourself](/docs/guide/send-it-yourself), or receive at an address.
 
 ## The panel
 
 Once a wallet is connected, the same button opens everything you have: each wallet with its address, a copy button and its own disconnect, the total in dollars, and two tabs. **Tokens** lists what you hold, largest first; tap one to pay with it. **Activity** lists your latest swaps, with the ones on their way first.
+
+## Tron, TON and Bitcoin
+
+- **Tron**: pick your wallet from the list; the ones in your browser say **Installed**. On a phone, a tap opens Hashi inside the wallet's own browser. MetaMask has Tron in its browser extension, for accounts made from a recovery phrase.
+- **TON**: TON Connect's own window opens. Pick a wallet in this browser, or scan the code with the one on your phone.
+- **Bitcoin**: some wallets have two addresses, one for payments and one for collectibles. Hashi reads, pays from and pays out to the payment one.
+
+<Phones>
+  <Phone src="/shots/phone/connect-tron.webp" alt="Connect a Tron wallet on a phone: a drawer with TronLink, OKX Wallet, Trust Wallet, Bitget Wallet and TokenPocket" caption="Tron on a phone: tap your wallet" />
+</Phones>
+
+Changed your mind in the wallet? You are back at the list, and nothing else changes. A wallet you used before is first in the list, and comes back on its own after a reload.
 
 ## Your Bitcoin Cash wallet
 

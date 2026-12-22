@@ -4,14 +4,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toastManager } from '@/components/ui/toast'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { holdRelay, WalletSignError } from '@/lib/bch/ask-wallet'
 import { BroadcastRefused } from '@/lib/bch/electrum'
 import { BCH_ASSETS } from '@/lib/constants/assets'
+import { CHAINS, connects } from '@/lib/constants/chains'
 import {
   ARRIVAL_COINS_REFRESH_MS,
   ARRIVAL_PRICE_RETRY_MS,
   ARRIVAL_RETRY_MS,
+  ASKED_CHECK_MS,
   CHAIN_READ_MS,
   STATUS_POLL_MS,
 } from '@/lib/constants/limits'
@@ -31,11 +33,12 @@ import {
   sendDeposit,
   settlePending,
 } from '@/lib/engine/runner'
-import { advance, CANCELLED_NOTE, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
+import { advance, CANCELLED_NOTE, type SwapRecord, type SwapStatus, without } from '@/lib/engine/swap'
 import { celebrate } from '@/lib/feedback'
+import { saidNo } from '@/lib/said-no'
 import { type Accept, type AskKind, askOf, setAsk, useAsk } from './asks'
 import { countsBlocks, readDepositChain } from './chain-reading'
-import { persistSwap, takeAutostart, useSwapRecord } from './store'
+import { persistChecked, persistSwap, takeAutostart, useSwapRecord } from './store'
 
 export interface RunLog {
   /** When it last happened. */
@@ -58,20 +61,12 @@ const UNREACHABLE = /failed to fetch|load failed|networkerror|network request fa
 const CANCELLED = CANCELLED_NOTE
 
 /**
- * How EVM and Solana wallets say the person said no (viem and wallet adapters word it like this). Solflare's whole
- * answer is "Transaction cancelled", also when it is set to devnet: its own popup says so, and Solana's wallet standard
- * has no request to switch network (the EVM one is used by ensureChain in lib/evm/actions.ts).
- */
-const SAID_NO =
-  /user rejected|user denied|rejected the request|request rejected|denied transaction|user cancell?ed|^(transaction )?cancell?ed\.?$/i
-
-/**
  * What went wrong, in the words people see. "You declined" only when a wallet said the person said no: before, any
  * message with "reject" or "cancel" read that way, so a signed Bitcoin Cash transaction the network refused
  * ("rejected by network rules") told someone who had just approved that they had declined.
  */
 function friendly(error: unknown): string {
-  // Already worded where the wallet was asked: lib/bch/ask-wallet.ts, and lib/solana/ask-wallet.ts for MetaMask's Solana.
+  // Already worded where the wallet was asked: lib/bch/ask-wallet.ts, lib/solana/ask-wallet.ts, features/wallets.
   if (error instanceof WalletSignError) return error.message
   if (error instanceof BroadcastRefused) {
     if (error.uncertain)
@@ -81,7 +76,8 @@ function friendly(error: unknown): string {
       : `The network refused the transaction: ${error.message}. Nothing was sent.`
   }
   const message = error instanceof Error ? error.message : String(error)
-  if (SAID_NO.test(message)) return 'You declined in your wallet. Nothing was sent.'
+  // Solflare set to devnet says no here too: Solana's wallet standard has no request to switch network.
+  if (saidNo(error)) return 'You declined in your wallet. Nothing was sent.'
   if (/insufficient funds|exceeds balance/i.test(message))
     return 'Not enough balance (or gas) for this deposit.'
   return message
@@ -140,7 +136,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
   const queryClient = useQueryClient()
   const query = useSwapRecord(id)
   const record = query.data ?? undefined
-  const evm = useEvmWallet()
+  const outside = useOutsideWallets()
   const { wc, scan, receive } = useBchWallet()
   const { busy, since, error, offer } = useAsk(id)
   const setError = useCallback((message: string | null) => setAsk(id, { error: message }), [id])
@@ -239,19 +235,25 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
 
   // Between a sale's two approvals the record is saved, so closing the tab there resumes after the sale.
   const checkpoint = useCallback((next: SwapRecord) => persistSwap(queryClient, next), [queryClient])
+  /** Closed while its wallet was still asking (the cancel button). */
+  const ended = useCallback(
+    () => queryClient.getQueryData<SwapRecord>(['swaps', id])?.status === 'expired',
+    [queryClient, id],
+  )
 
   const deposit = useCallback(
     (accept?: Accept) => {
       // Never while a cancel is checking with NEAR: the swap could be closed under a deposit being signed.
       if (!record || cancellingRef.current === record.id) return
       void run('deposit', () =>
-        sendDeposit(record, { bch, solana: { send: evm.sendSolana } }, push, {
+        sendDeposit(record, { bch, ...outside.sides }, push, {
           checkpoint,
+          ended,
           ...(accept ? { accept } : {}),
         }),
       )
     },
-    [record, run, bch, evm.sendSolana, push, checkpoint],
+    [record, run, bch, outside.sides, push, checkpoint, ended],
   )
 
   const finish = useCallback(
@@ -274,9 +276,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
    */
   const settle = useCallback(() => {
     if (!record?.sending) return
-    void run(record.status === 'quoted' ? 'deposit' : 'finish', () =>
-      settlePending(record, { checkpoint }, push),
-    )
+    void run('check', () => settlePending(record, { checkpoint }, push))
   }, [record, run, checkpoint, push])
 
   /** Swap contract: send the BCH to the wallet now instead (the trade key's `release`), to finish by hand. */
@@ -321,7 +321,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
         }
       }
       setError(null)
-      await persistSwap(queryClient, advance(record, 'expired', CANCELLED))
+      await persistSwap(queryClient, advance(without(record, 'sending'), 'expired', CANCELLED))
     } catch (e) {
       setError(`Not cancelled: ${friendly(e)}`)
     } finally {
@@ -360,6 +360,31 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
   useEffect(() => {
     if (record?.status === 'quoted' && !record.selfSend && takeAutostart(record.id)) deposit()
   }, [record, deposit])
+
+  // Paid from Tron, TON or Bitcoin with the answer lost: looked for by itself until it is found, or can no longer
+  // happen and the wallet may be asked again.
+  useEffect(() => {
+    if (!record?.sending?.outside || busy !== null) return
+    let checkingNow = false
+    const tick = async () => {
+      if (checkingNow) return
+      checkingNow = true
+      try {
+        const settled = await settlePending(
+          record,
+          { checkpoint: (next) => persistChecked(queryClient, record, next) },
+          push,
+        )
+        if (settled !== record) setError(null)
+      } catch {
+        // Still open, or its network is out of reach: the same question again in a moment.
+      } finally {
+        checkingNow = false
+      }
+    }
+    const timer = setInterval(() => void tick(), ASKED_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [record, busy, queryClient, push, setError])
 
   // While the bridge works: one status check at a time, every 5 s, until an end state.
   useEffect(() => {
@@ -458,6 +483,9 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
     }
   }, [record, quiet])
 
+  const outsideKind = record?.stable ? CHAINS[record.stable.chain].kind : undefined
+  const paysFrom = outsideKind && connects(outsideKind) ? outsideKind : undefined
+
   return {
     record,
     loading: query.isLoading,
@@ -486,9 +514,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
     finish: () => finish(),
     acceptNewPrice,
     bchConnected: Boolean(bch),
-    outsideConnected: Boolean(
-      record?.stable && (record.stable.chain === 'solana' ? evm.solanaAddress : evm.evmAddress),
-    ),
+    outsideConnected: Boolean(paysFrom && outside.addresses[paysFrom]),
   }
 }
 

@@ -15,15 +15,14 @@ import { Panel } from '@/components/kit/panel'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { useSavedAddresses } from '@/features/wallets/address-book'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { NAMESPACE, useEvmWallet } from '@/features/wallets/evm-wallet'
+import { aWallet, FAMILY } from '@/features/wallets/identity'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { WalletMark } from '@/features/wallets/wallet-mark'
-import type { ChainId, WalletKind } from '@/lib/constants/chains'
+import type { ChainId } from '@/lib/constants/chains'
 import { shortAddress } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Side } from './state'
 import type { Swap } from './use-swap'
-
-export const FAMILY: Record<WalletKind, string> = { evm: 'EVM', solana: 'Solana' }
 
 /** How many addresses from before a menu offers; the address window has them all. */
 const RECENT = 3
@@ -44,7 +43,7 @@ export function SideMenu({
 }) {
   const { pair, pay, receive, wallet, outsideKind, outsideAddress, recipient, selfSend, dispatch } = swap
   const [open, setOpen] = useState(false)
-  const evm = useEvmWallet()
+  const outside = useOutsideWallets()
   const bch = useBchWallet()
   const asset = side === 'pay' ? pay : receive
   const onBch = !asset.coin
@@ -60,10 +59,8 @@ export function SideMenu({
     ? bch.wc.walletName
       ? { name: bch.wc.walletName, ...(bch.wc.walletIcon ? { icon: bch.wc.walletIcon } : {}) }
       : undefined
-    : wallet
-      ? evm.identity[wallet]
-      : undefined
-  const family = onBch ? 'Bitcoin Cash' : wallet ? FAMILY[wallet] : undefined
+    : wallet && outside.identity[wallet]
+  const family = onBch ? 'Bitcoin Cash' : wallet && FAMILY[wallet]
 
   // A wallet's own window opens next: this one leaves first, or its focus trap would hold the other.
   const leave = (next: () => void) => {
@@ -73,32 +70,16 @@ export function SideMenu({
   const connect = () =>
     leave(() => {
       if (onBch) bch.openConnect()
-      else if (wallet) evm.connect(NAMESPACE[wallet])
+      else if (wallet) outside.connect(wallet)
       if (side === 'pay') dispatch({ type: 'payBy', value: 'wallet' })
       else dispatch({ type: 'receiveBy', value: 'wallet' })
     })
-
-  // Nothing connects on Tron, TON and Bitcoin: the one thing to give is an address.
-  if (!family) {
-    const given = side === 'pay' ? swap.refundText : custom
-    const purpose = side === 'pay' ? 'refund' : 'receive'
-    return (
-      <button type="button" onClick={() => onAddress(purpose)} className={cn(CHIP, given && PASTED)}>
-        {given
-          ? `${side === 'pay' ? 'refund to' : 'to'} ${nameOf(saved, given)}`
-          : side === 'pay'
-            ? 'Add refund address'
-            : 'Add address'}
-        <Icon icon={given ? PencilEdit02Icon : PlusSignIcon} size={14} />
-      </button>
-    )
-  }
 
   const waiting =
     !address &&
     (onBch
       ? bch.checking || bch.restoring || bch.paired
-      : wallet !== undefined && evm.returning[wallet] === true)
+      : wallet !== undefined && outside.returning[wallet] === true)
   // Nothing connected on the other network: the switch above the big button asks (pay-by.tsx), so this stays quiet.
   if (!onBch && !address && !waiting && !custom && !byHand) return null
   return (
@@ -180,7 +161,9 @@ export function SideMenu({
         <Option
           icon={<Round icon={address ? PlusSignIcon : Wallet01Icon} />}
           title={
-            address ? 'Connect another wallet' : `Connect ${family === 'EVM' ? 'an' : 'a'} ${family} wallet`
+            address
+              ? 'Connect another wallet'
+              : `Connect ${onBch || !wallet ? 'a Bitcoin Cash wallet' : aWallet(wallet)}`
           }
           onClick={connect}
         />

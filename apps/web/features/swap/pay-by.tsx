@@ -3,7 +3,7 @@
 import { PencilEdit02Icon, QrCodeIcon, Wallet01Icon } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/kit/icon'
 import { useSavedAddresses } from '@/features/wallets/address-book'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { shortAddress } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Swap } from './use-swap'
@@ -62,7 +62,7 @@ export function PayBy({
   onAddress: (purpose: 'receive' | 'refund') => void
 }) {
   const { dispatch, pair, selfSend, toAddress, refundCheck, wallet, outsideAddress, outsideKind } = swap
-  const { returning } = useEvmWallet()
+  const { returning } = useOutsideWallets()
   const saved = useSavedAddresses(outsideKind)
   if (pair.direction === 'local') return null
   const choosing = wallet !== undefined && !outsideAddress && !returning[wallet]

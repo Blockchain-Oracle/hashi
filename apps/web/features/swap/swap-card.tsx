@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { askOf } from '@/features/activity/asks'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { NAMESPACE, useEvmWallet } from '@/features/wallets/evm-wallet'
+import { aWallet } from '@/features/wallets/identity'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { coinId, type PickedAsset } from '@/lib/coins'
 import { isDollarCoin } from '@/lib/constants/assets'
 import type { WalletKind } from '@/lib/constants/chains'
@@ -70,8 +71,6 @@ function presetsFor(side: SideAsset, prices: UsdPrices | undefined, max: bigint 
   })
 }
 
-const WALLET_LABEL: Record<WalletKind, string> = { evm: 'an EVM', solana: 'a Solana' }
-
 function pickedKey(asset: PickedAsset) {
   return asset.kind === 'coin' ? coinId(asset.coin) : asset.id
 }
@@ -91,8 +90,8 @@ export function SwapCard({
 }) {
   const swap = useSwap(new URLSearchParams(initialQuery), { syncUrl })
   const { state, dispatch, pay, receive, selected, step, balances, prices } = swap
-  const evm = useEvmWallet()
-  const outsideReturning = swap.wallet !== undefined && evm.returning[swap.wallet] === true
+  const outside = useOutsideWallets()
+  const outsideReturning = swap.wallet !== undefined && outside.returning[swap.wallet] === true
   const bch = useBchWallet()
   const [picker, setPicker] = useState<Side | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -234,10 +233,10 @@ export function SwapCard({
           <StepButton
             step={step}
             onUseMinimum={(value) => dispatch({ type: 'amount', value })}
-            onConnectOutside={(wallet) => evm.connect(NAMESPACE[wallet])}
+            onConnectOutside={outside.connect}
             onConnectBch={bch.openConnect}
             onAddress={setAsking}
-            outsideWaiting={evm.checking ? 'checking' : outsideReturning ? 'restoring' : null}
+            outsideWaiting={outside.checking ? 'checking' : outsideReturning ? 'restoring' : null}
             bchWaiting={
               bch.checking
                 ? 'checking'
@@ -329,7 +328,7 @@ export function StepButton({
       return (
         <Button size="xl" variant="secondary" onClick={() => onConnectOutside(step.wallet)}>
           <Icon icon={Wallet01Icon} />
-          Connect {WALLET_LABEL[step.wallet]} wallet
+          Connect {aWallet(step.wallet)}
         </Button>
       )
     case 'connect-bch':

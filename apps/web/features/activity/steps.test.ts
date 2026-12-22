@@ -78,6 +78,23 @@ describe('tracker steps', () => {
     expect(headline(sending).close).not.toContain('Nothing')
   })
 
+  it('waits for a wallet that sends by itself, and never says its payment did not happen', () => {
+    const asked: SwapRecord = {
+      ...base,
+      stable: { chain: 'ton', symbol: 'USDT' },
+      sending: {
+        stage: 'deposit',
+        raw: '',
+        status: 'deposit-sent',
+        note: 'x',
+        patch: {},
+        outside: { kind: 'asked', until: 1 },
+      },
+    }
+    expect(headline(asked).title).toBe('Waiting for your TON wallet')
+    expect(headline(asked).close).not.toContain('Nothing')
+  })
+
   it('after selling PUSD, asks only for sending the BCH on', () => {
     const sold = advance(
       {

@@ -21,13 +21,14 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { transactionHeight } from '@/lib/bch/electrum'
-import { CHAINS } from '@/lib/constants/chains'
+import { CHAINS, connects } from '@/lib/constants/chains'
 import { STATUS_TROUBLE_MS } from '@/lib/constants/limits'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
 import { wasCancelled } from '@/lib/engine/expiry'
-import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
+import { STILL_OPEN } from '@/lib/engine/outside-pay'
+import { isAsked, looksFirst, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatShort, shortAddress } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -239,7 +240,7 @@ export function Tracker({ id }: { id: string }) {
                 : `Taking longer than usual. ${PROVIDERS[record.provider].name} waits for confirmations on ${record.stable ? CHAINS[record.stable.chain].name : 'the paying chain'}; if it cannot fill, it refunds the deposit on its own.`}
             </p>
           ) : null}
-          {runner.error ? (
+          {runner.error && !(record.sending && runner.error === STILL_OPEN) ? (
             <div
               className={cn(
                 'flex flex-col gap-3 rounded-2xl p-3 text-sm',
@@ -394,11 +395,11 @@ export function CancelSwap({ runner }: { runner: ReturnType<typeof useSwapRunner
 }
 
 export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRunner>; record: SwapRecord }) {
-  const evm = useEvmWallet()
+  const outside = useOutsideWallets()
   const { openConnect, restoring, answering, paired } = useBchWallet()
   const chain = record.stable ? CHAINS[record.stable.chain] : CHAINS.bch
   const outsideReturning =
-    record.direction === 'in' && evm.returning[chain.kind === 'solana' ? 'solana' : 'evm'] === true
+    record.direction === 'in' && connects(chain.kind) && outside.returning[chain.kind] === true
   // After a refresh the paired wallet comes back on its own: say so, never ask to connect it again.
   // Paired, with its addresses still being read: say that, not "connect".
   const reconnecting = (
@@ -417,11 +418,21 @@ export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRu
 
   // A send whose answer was lost: settled first, with no wallet (found, or the same transaction sent again).
   if (record.sending) {
+    const waiting = isAsked(record) && runner.busy === 'deposit'
     return (
-      <Button size="xl" onClick={runner.settle} disabled={runner.busy !== null}>
-        {runner.busy ? <Spinner className="size-4" /> : null}
-        {runner.busy ? 'Checking…' : 'Check your last approval'}
-      </Button>
+      <div className="flex flex-col gap-2 [&>*:first-child]:w-full">
+        <Button size="xl" onClick={runner.settle} disabled={runner.busy !== null}>
+          {runner.busy ? <Spinner className="size-4" /> : null}
+          {waiting
+            ? 'Waiting for your wallet…'
+            : runner.busy
+              ? 'Checking…'
+              : isAsked(record)
+                ? 'Check for the payment now'
+                : 'Check your last approval'}
+        </Button>
+        <CancelSwap runner={runner} />
+      </div>
     )
   }
   if (record.status === 'quoted') {
@@ -450,9 +461,7 @@ export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRu
         <Button
           size="xl"
           variant="secondary"
-          onClick={() =>
-            needsBch ? openConnect() : evm.connect(chain.kind === 'solana' ? 'solana' : 'eip155')
-          }
+          onClick={() => (connects(chain.kind) && !needsBch ? outside.connect(chain.kind) : openConnect())}
         >
           <Icon icon={Wallet01Icon} />
           Connect your {needsBch ? 'Bitcoin Cash' : chain.name} wallet
@@ -462,7 +471,9 @@ export function Action({ runner, record }: { runner: ReturnType<typeof useSwapRu
         <Button size="xl" onClick={runner.deposit} disabled={runner.busy !== null || runner.cancelling}>
           {runner.busy ? <Spinner className="size-4" /> : null}
           {runner.busy
-            ? 'Waiting for your wallet…'
+            ? looksFirst(record)
+              ? 'Making sure nothing went out…'
+              : 'Waiting for your wallet…'
             : `Approve ${what} in your ${needsBch ? 'Bitcoin Cash' : chain.name} wallet`}
         </Button>
       )

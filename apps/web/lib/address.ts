@@ -73,10 +73,19 @@ function crc16(bytes: Uint8Array): number {
   return crc
 }
 
-/** `UQ…` for a TON account: the form that keeps the money even when the wallet has never been used. */
-function writeTon(workchain: number, hash: Uint8Array): string {
+/** A TON account: its workchain (one signed byte, 0xff for the masterchain) and the hash of its contract. */
+export interface TonAccount {
+  workchain: number
+  hash: Uint8Array
+}
+
+/**
+ * `UQ…` for a TON account: the form that keeps the money even when the wallet has never been used. `EQ…` for a
+ * contract, so a payment it cannot take comes back.
+ */
+export function writeTon({ workchain, hash }: TonAccount, contract = false): string {
   const bytes = new Uint8Array(TON_ADDRESS_BYTES)
-  bytes[0] = TON_NON_BOUNCEABLE
+  bytes[0] = contract ? TON_BOUNCEABLE : TON_NON_BOUNCEABLE
   bytes[1] = workchain
   bytes.set(hash, 2)
   const crc = crc16(bytes.subarray(0, 34))
@@ -87,15 +96,12 @@ function writeTon(workchain: number, hash: Uint8Array): string {
     .replace(/\//g, '_')
 }
 
-/**
- * `UQ…`, `EQ…` or the raw `0:<hex>` form, mainnet only. Always returned as `UQ…`: coins sent to the `EQ…` form of a
- * wallet that has never been used bounce back to the sender.
- */
-export function tonAddress(text: string): string | undefined {
+/** The account behind `UQ…`, `EQ…` or the raw `0:<hex>` form, mainnet only. */
+export function tonAccount(text: string): TonAccount | undefined {
   const raw = /^(0|-1):([0-9a-f]{64})$/i.exec(text)
   if (raw) {
     const hash = Uint8Array.from((raw[2] as string).match(/../g) as string[], (h) => Number.parseInt(h, 16))
-    return writeTon(raw[1] === '0' ? 0 : 0xff, hash)
+    return { workchain: raw[1] === '0' ? 0 : 0xff, hash }
   }
   if (!/^[\w+/-]{48}$/.test(text)) return undefined
   const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
@@ -104,7 +110,16 @@ export function tonAddress(text: string): string | undefined {
     return undefined
   const crc = crc16(bytes.subarray(0, 34))
   if (bytes[34] !== crc >> 8 || bytes[35] !== (crc & 0xff)) return undefined
-  return writeTon(bytes[1] as number, bytes.subarray(2, 34))
+  return { workchain: bytes[1] as number, hash: bytes.slice(2, 34) }
+}
+
+/**
+ * A TON address in the form to pay. Always `UQ…`: coins sent to the `EQ…` form of a wallet that has never been used
+ * bounce back to the sender.
+ */
+export function tonAddress(text: string): string | undefined {
+  const account = tonAccount(text)
+  return account && writeTon(account)
 }
 
 const SOLANA_KEY_BYTES = 32

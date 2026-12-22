@@ -33,6 +33,32 @@ export const SOLANA_SIGNATURE_LAMPORTS = 5_000n
  */
 export const SPL_TOKEN_ACCOUNT_BYTES = 165
 
+/**
+ * Energy a USDT transfer on Tron burns: about 65,000 to an address that already holds USDT (THORChain's vault: 64,285
+ * on real deposits, read 2026-12-22) and twice that to one that never has (NEAR Intents' fresh deposit address).
+ */
+export const TRON_USDT_ENERGY = { used: 65_000n, fresh: 131_000n } as const
+/** Bytes a transfer takes in a Tron block: TRX, and a token's contract call. A memo adds its own length. */
+export const TRON_TRANSFER_BYTES = { coin: 270n, token: 347n } as const
+/** The most TRX a USDT transfer may burn before the network stops it (its `fee_limit`), in sun. */
+export const TRON_FEE_LIMIT_SUN = 30_000_000n
+/** Max on TRX leaves this much for the fee: 1 TRX opens the deposit address (or pays for a memo), plus bandwidth. */
+export const TRON_KEEP_SUN = 2_000_000n
+
+/**
+ * A USDT transfer on TON carries this much GRAM along; what the contracts do not use comes back in the same trace.
+ * Nine real transfers used 0.0010 to 0.0017 (read 2026-12-22); opening the receiver's USDT account costs more.
+ */
+export const TON_TOKEN_ATTACHED = 50_000_000n
+/** What a TON payment really costs, in nanogram, for the price shown: a token to a new address, and GRAM itself. */
+export const TON_FEE = { token: 10_000_000n, coin: 5_000_000n } as const
+/** Max on GRAM leaves this much in the wallet: its fee, and the storage a TON wallet pays for over time. */
+export const TON_KEEP = 50_000_000n
+
+/** Virtual bytes of a Bitcoin payment with native SegWit coins: the frame and two outputs, then each coin spent. */
+export const BITCOIN_BASE_VBYTES = 75n
+export const BITCOIN_INPUT_VBYTES = 69n
+
 /** A plain Bitcoin Cash send (one or two inputs, two outputs) at 1 sat/byte, with headroom. */
 export const BCH_SEND_FEE_SATS = 300n
 
@@ -48,3 +74,5 @@ export const ARRIVAL_RESERVE_SATS = 300n
  * at least 546 (the dust limit). Smaller coins (dust from strangers) are left alone.
  */
 export const ARRIVAL_MIN_COIN_SATS = 1_000n
+/** Max leaves this many times the expected Bitcoin fee: the wallet picks its own rate. */
+export const BITCOIN_FEE_HEADROOM = 2n

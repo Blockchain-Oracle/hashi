@@ -6,7 +6,6 @@ import {
   BCH_BLOCK_SECONDS,
   CAULDRON_LEG_SECONDS,
   NEAR_BCH_CONFIRMATIONS,
-  NEAR_DEADLINE_MS,
   NEAR_UTXO_DEADLINE_MS,
   THORCHAIN_PAYOUT_SECONDS,
 } from '@/lib/constants/limits'
@@ -21,6 +20,7 @@ import {
 } from '@/lib/providers/thorchain'
 import { minerFeeSats, proceedsFromSell, routerFeeSats, spendableForBuy } from './cauldron-fees'
 import { depositApprovals } from './costs'
+import { nearDepositMs } from './expiry'
 import { PLACEHOLDER_ADDRESS } from './placeholders'
 import {
   type BridgePair,
@@ -51,8 +51,12 @@ export async function quoteRoute(
       message: `THORChain has no ${req.pair.coin.symbol} pool on ${chain}`,
     }
   }
-  // Paying in, THORChain needs its instructions inside the payment itself, which Hashi writes on EVM chains only.
-  if (provider === 'thorchain' && req.pair.direction === 'in' && CHAINS[req.pair.coin.chain].kind !== 'evm') {
+  // Paying in, THORChain needs its instructions inside the payment itself, which Hashi writes on EVM chains and Tron.
+  if (
+    provider === 'thorchain' &&
+    req.pair.direction === 'in' &&
+    !['evm', 'tron'].includes(CHAINS[req.pair.coin.chain].kind)
+  ) {
     return {
       ok: false,
       provider,
@@ -107,7 +111,7 @@ async function quoteIn(
         recipient: bchRecipient,
         refundTo: req.addresses?.stableSide ?? PLACEHOLDER_ADDRESS[kind],
         slippageBps: req.slippageBps,
-        deadline: new Date(now + NEAR_DEADLINE_MS),
+        deadline: new Date(now + nearDepositMs(coin.chain)),
       },
       signal,
     )

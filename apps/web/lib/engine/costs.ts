@@ -1,4 +1,5 @@
 import type { OutsideCoin } from '@/lib/constants/assets'
+import { CHAINS } from '@/lib/constants/chains'
 import { BCH_SEND_FEE_SATS, THORCHAIN_DEPOSIT_GAS, THORCHAIN_NATIVE_DEPOSIT_GAS } from '@/lib/constants/fees'
 import type { ProviderId, Route } from './types'
 import { isLocal } from './types'
@@ -24,11 +25,11 @@ export function depositGas(provider: ProviderId, coin: OutsideCoin): bigint | un
 }
 
 /**
- * How often the paying wallet is asked for the deposit. THORChain's router has to be allowed to take a token first;
- * a network's own coin goes in with the deposit itself, so there is nothing to allow.
+ * How often the paying wallet is asked for the deposit. On EVM chains THORChain's router has to be allowed to take a
+ * token first; a network's own coin goes in with the deposit itself, and Tron pays THORChain's vault directly.
  */
 export function depositApprovals(provider: ProviderId, coin: OutsideCoin): 1 | 2 {
-  return provider === 'thorchain' && coin.address !== null ? 2 : 1
+  return provider === 'thorchain' && coin.address !== null && CHAINS[coin.chain].kind === 'evm' ? 2 : 1
 }
 
 function satUsd(prices: UsdPrices): number | undefined {

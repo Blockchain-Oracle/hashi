@@ -6,7 +6,8 @@ import { formatUnits, parseUnits } from 'viem'
 import { useDepositFees, usePrices } from '@/features/market/use-market'
 import { useDebounced, useRouteQuote } from '@/features/routes/use-route-quotes'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
+import { prepareTon } from '@/features/wallets/ton-wallet'
 import { useBalances } from '@/features/wallets/use-balances'
 import { toTokenAddress } from '@/lib/bch/address'
 import { maxPayment } from '@/lib/bch/tx'
@@ -84,7 +85,7 @@ export type SwapStep =
  */
 export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { syncUrl?: boolean } = {}) {
   const [state, dispatch] = useReducer(swapReducer, initialParams, (params) => stateFromParams(params))
-  const evm = useEvmWallet()
+  const outside = useOutsideWallets()
   const bch = useBchWallet()
   const balances = useBalances()
   const prices = usePrices()
@@ -120,11 +121,10 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   )
   const local = direction === 'local'
   const stableChain = CHAINS[coin.chain]
-  /** The other chain's wallet family, and the one Hashi connects there (none on Tron, TON and Bitcoin). */
+  /** The other chain's wallet family: it pays going in, and is paid coming out. */
   const outsideKind = stableChain.kind
   const wallet = connects(outsideKind) ? outsideKind : undefined
-  const outsideAddress =
-    wallet === 'solana' ? evm.solanaAddress : wallet === 'evm' ? evm.evmAddress : undefined
+  const outsideAddress = wallet && outside.addresses[wallet]
 
   const sides = useMemo(() => pairSides(pair), [pair])
   const pay = { ...sides.pay, key: sides.pay.coin ? coinId(sides.pay.coin) : sides.pay.symbol }
@@ -139,8 +139,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   const customTo = recipient?.ok ? recipient.address : undefined
 
   // Into Bitcoin Cash, sent from an exchange or any wallet: no wallet on the paying side, and the refund address the
-  // person gives (their connected wallet's, if one is connected) stands where that wallet's address would. The only
-  // way in from a network whose wallets do not connect.
+  // person gives (their connected wallet's, if one is connected) stands where that wallet's address would.
   const selfSend = direction === 'in' && (state.payBy === 'send' || !wallet)
   // Out of Bitcoin Cash to an address typed in (a wallet or an exchange): no wallet to connect on that side. An
   // address set in settings counts too.
@@ -198,7 +197,11 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   const cauldron = useRouteQuote('cauldron', req, prices)
   const queries = { near, thorchain: thor, cauldron } as const
 
-  const depositFees = useDepositFees(direction === 'in' ? coin : undefined, prices)
+  const depositFees = useDepositFees(
+    direction === 'in' ? coin : undefined,
+    prices,
+    selfSend ? undefined : outsideAddress,
+  )
   // Gasless: USDC on Base through NEAR Intents, when Hashi's relayer holds Base ETH to pay for it.
   const relay = useRelay()
   const gaslessAvailable =
@@ -215,7 +218,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
   )
 
   const ranked = useMemo(() => {
-    // THORChain takes a token only through its router contract, which a plain send cannot call.
+    // THORChain reads its instructions inside the payment itself, which a plain send has no room for.
     const thorOutcome: RouteOutcome | undefined =
       selfSend && thor.data?.ok
         ? {
@@ -228,15 +231,15 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     const outcomes = [near.data, thorOutcome, cauldron.data]
       .filter((o): o is RouteOutcome => Boolean(o))
       .map((o) => minimumInCoin(o, prices?.[pay.symbol], pay.decimals))
-    const outside: OutsideCosts = {}
+    const sending: OutsideCosts = {}
     for (const outcome of outcomes) {
       if (!outcome.ok || !prices) continue
       const { route } = outcome
       const fee = gasUsd(route.provider)
       const units = fee === undefined ? undefined : costInReceiveUnits(route, prices, fee)
-      if (units !== undefined) outside[route.provider] = units
+      if (units !== undefined) sending[route.provider] = units
     }
-    return rankRoutes(outcomes, outside)
+    return rankRoutes(outcomes, sending)
   }, [near.data, thor.data, cauldron.data, gasUsd, prices, selfSend, pay.symbol, pay.decimals])
 
   const selected: Route | undefined =
@@ -349,7 +352,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     if (direction === 'in' && selected.provider !== 'cauldron' && !selfSend) {
       const fee = depositFees[selected.provider]
       const native = balances.native.get(coin.chain)
-      const needed = fee ? fee.native + (paysOwnCoin ? selected.amountIn : 0n) : 0n
+      const needed = fee ? (fee.needs ?? fee.native) + (paysOwnCoin ? selected.amountIn : 0n) : 0n
       if (fee && native !== undefined && native < needed) {
         // No ETH for gas: the relayer can still carry a NEAR deposit of Base USDC.
         if (gaslessAvailable && selected.provider === 'near') return { kind: 'review', needsGasless: true }
@@ -392,6 +395,12 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     toAddress,
   ])
 
+  // TON's connect window is a big download: fetched while the person is still typing the amount.
+  const tonNext = wallet === 'ton' && !outsideAddress && !outside.checking
+  useEffect(() => {
+    if (tonNext) prepareTon()
+  }, [tonNext])
+
   return {
     state,
     dispatch,
@@ -399,7 +408,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     pay,
     receive,
     outsideKind,
-    /** The wallet family Hashi connects on the other chain; undefined where a person sends and pastes by hand. */
+    /** The wallet family that pays or is paid on the other chain. */
     wallet,
     outsideAddress,
     recipientAllowed,

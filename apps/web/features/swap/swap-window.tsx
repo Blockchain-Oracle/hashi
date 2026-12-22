@@ -21,8 +21,9 @@ import { WalletMark } from '@/features/wallets/wallet-mark'
 import { txUrl } from '@/lib/constants/explorers'
 import { ONE_APPROVAL_SALE } from '@/lib/constants/features'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
+import { STILL_OPEN } from '@/lib/engine/outside-pay'
 import { startSwap } from '@/lib/engine/runner'
-import { isTerminal, type SwapRecord } from '@/lib/engine/swap'
+import { isAsked, isTerminal, looksFirst, type SwapRecord } from '@/lib/engine/swap'
 import { unlockSound } from '@/lib/feedback'
 import { displayDecimals, formatShort, formatUsd, shortAddress } from '@/lib/format'
 import { Crossing, type CrossingState } from './crossing'
@@ -178,7 +179,8 @@ function LiveSwap({
 }) {
   const signerOf = useSigner()
   const travelling = ['deposit-sent', 'bridging'].includes(record.status)
-  const asking = runner.busy !== null && !record.sending
+  // A TON or Bitcoin wallet that sends by itself is still being asked while its payment is already noted down.
+  const asking = runner.busy !== null && runner.busy !== 'check' && (!record.sending || isAsked(record))
   const now = useNow(travelling || asking)
 
   const pay = paySide(record)
@@ -259,7 +261,7 @@ function LiveSwap({
           <StepTimeline compact className="mx-2 mt-5" steps={windowSteps(record, now, progress?.title)} />
         )}
 
-        {runner.error && !asking ? (
+        {runner.error && !asking && !(record.sending && runner.error === STILL_OPEN) ? (
           <Notice>
             {runner.error}
             {runner.offer ? (
@@ -332,6 +334,8 @@ function wordsFor({
   travelling: boolean
 }): { title: string; line: string } {
   const own = headline(record)
+  if (asking && looksFirst(record))
+    return { title: 'One moment', line: `Making sure nothing went out. ${signer.name} opens next.` }
   if (asking) {
     // THORChain asks an EVM wallet twice for a token: leave to use it, then the deposit itself.
     const last = runner.log.findLast((l) => l.step === 'approve')?.detail ?? ''
@@ -344,7 +348,7 @@ function wordsFor({
           : 'Nothing leaves your wallet until you do.',
     }
   }
-  if (runner.error && record.status === 'quoted')
+  if (runner.error && record.status === 'quoted' && !record.sending)
     return { title: 'Not sent', line: 'Your coins have not moved.' }
   if (travelling) return { title: 'On its way', line: own.close }
   if (record.status === 'completed') return { title: 'Done', line: own.close }

@@ -37,5 +37,20 @@ export const REOWN_RPC_URL = 'https://rpc.walletconnect.org/v1/'
 /** BNB Chain's own node: it keeps receipts that Reown's forgets after about a day. */
 export const BNB_RPC_URL = 'https://bsc-dataseed.bnbchain.org'
 
+/**
+ * Tron full nodes, asked in this order (both answered a browser on 2026-12-22). TronGrid slows down a busy address
+ * (HTTP 429), so it comes second. api.tronstack.io also answered, but shuts down on 2026-12-31.
+ */
+export const TRON_NODES = ['https://tron-rpc.publicnode.com', 'https://api.trongrid.io'] as const
+
+/** TON reads: balances, and whether a deposit address was paid. No key needed; each answers a browser. */
+export const TONAPI_URL = 'https://tonapi.io/v2'
+export const TONCENTER_URL = 'https://toncenter.com/api/v3'
+
+/** Bitcoin reads and sends (the same API at both), asked in this order. */
+export const BITCOIN_APIS = ['https://mempool.space/api', 'https://blockstream.info/api'] as const
+/** Bitcoin's fee rates right now, in sats per virtual byte. */
+export const BITCOIN_FEES_URL = 'https://mempool.space/api/v1/fees/recommended'
+
 /** Solana mainnet, as a CAIP-2 chain id. */
 export const SOLANA_MAINNET_CAIP2 = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'

@@ -11,6 +11,11 @@ const schema = z.object({
   NEXT_PUBLIC_DOCS_URL: z.url().default('https://docs.hashi.cash'),
   /** Reown (WalletConnect) project id. Free at dashboard.reown.com; the site's domains must be allowed there. */
   NEXT_PUBLIC_REOWN_PROJECT_ID: z.string().min(1).optional(),
+  /**
+   * A public copy of /tonconnect-manifest.json, for a site only this computer can open: a phone's TON wallet reads the
+   * file itself. Unset, the site's own is used.
+   */
+  NEXT_PUBLIC_TON_MANIFEST_URL: z.url().optional(),
   /** The source code, linked from the footers. */
   NEXT_PUBLIC_REPO_URL: z.url().default('https://github.com/Blockchain-Oracle/hashi'),
   /** The deck's Google Slides copy, linked from /slides when set. */
@@ -21,6 +26,7 @@ export const env = schema.parse({
   NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || undefined,
   NEXT_PUBLIC_DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || undefined,
   NEXT_PUBLIC_REOWN_PROJECT_ID: process.env.NEXT_PUBLIC_REOWN_PROJECT_ID || undefined,
+  NEXT_PUBLIC_TON_MANIFEST_URL: process.env.NEXT_PUBLIC_TON_MANIFEST_URL || undefined,
   NEXT_PUBLIC_REPO_URL: process.env.NEXT_PUBLIC_REPO_URL || undefined,
   NEXT_PUBLIC_BLAZE_DECK_URL: process.env.NEXT_PUBLIC_BLAZE_DECK_URL || undefined,
 })

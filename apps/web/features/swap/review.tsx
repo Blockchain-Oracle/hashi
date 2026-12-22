@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button'
 import { DialogDescription } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet, type WalletIdentity } from '@/features/wallets/evm-wallet'
+import type { WalletIdentity } from '@/features/wallets/identity'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import { WalletMark } from '@/features/wallets/wallet-mark'
-import { CHAINS, type ChainId } from '@/lib/constants/chains'
+import { CHAINS, type ChainId, connects } from '@/lib/constants/chains'
 import { depositApprovals, type FeeLineId } from '@/lib/engine/costs'
 import type { SideAsset } from '@/lib/engine/pair'
 import { PROVIDERS, type Route } from '@/lib/engine/types'
@@ -39,14 +40,15 @@ export interface Signer {
 
 /** The connected wallet behind a network, named as it names itself. */
 export function useSigner(): (chain: ChainId) => Signer {
-  const { identity } = useEvmWallet()
+  const { identity } = useOutsideWallets()
   const { wc } = useBchWallet()
   return (chain) => {
     if (chain === 'bch') {
       const name = wc.walletName ?? 'your Bitcoin Cash wallet'
       return { chain, name, identity: wc.walletIcon ? { name, icon: wc.walletIcon } : undefined }
     }
-    const own = CHAINS[chain].kind === 'solana' ? identity.solana : identity.evm
+    const { kind } = CHAINS[chain]
+    const own = connects(kind) ? identity[kind] : undefined
     return { chain, name: own?.name ?? `your ${CHAINS[chain].name} wallet`, identity: own }
   }
 }

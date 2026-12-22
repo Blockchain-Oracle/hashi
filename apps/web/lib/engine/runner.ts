@@ -26,9 +26,9 @@ import {
   OUTSIDE_COINS,
   THORCHAIN_BCH_ASSET,
 } from '@/lib/constants/assets'
-import { CHAINS } from '@/lib/constants/chains'
+import { CHAINS, type ChainKind } from '@/lib/constants/chains'
 import { ARRIVAL_MIN_COIN_SATS, BCH_SEND_FEE_SATS } from '@/lib/constants/fees'
-import { DEFAULT_SLIPPAGE_BPS, NEAR_DEADLINE_MS, NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
+import { DEFAULT_SLIPPAGE_BPS, NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
 import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferCoin } from '@/lib/evm/actions'
 import { displayDecimals, formatAmount } from '@/lib/format'
 import { getRouter, offeredBelowFloor, routerAsset } from '@/lib/providers/cauldron'
@@ -45,9 +45,20 @@ import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from 
 import { askSolana } from '@/lib/solana/ask-wallet'
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
-import { bridgeDeadline, quoteDeadline } from './expiry'
+import { nearDepositMs, quoteDeadline, quoteRanOut } from './expiry'
+import {
+  type AskedSide,
+  type BitcoinSide,
+  landedIfPaid,
+  payFromBitcoin,
+  payFromTon,
+  payFromTron,
+  RAN_OUT,
+  settleOutside,
+  type TronSide,
+} from './outside-pay'
 import { coinKey, findPayout, payoutArrived, payoutCoins, watchesPayout } from './payout'
-import { advance, type PendingSend, type SwapRecord } from './swap'
+import { advance, type PendingSend, type SwapRecord, without } from './swap'
 import { isLocal, type Pair, PROVIDERS, type RouteVia, type SwapAddresses } from './types'
 
 /**
@@ -72,15 +83,18 @@ export interface BchSide {
   receive: WalletAddress
 }
 
-/** The Solana wallet: sends a token, or SOL (`mint` null), and resolves to the signature (see evm-wallet.tsx). */
+/** The Solana wallet: sends a token, or SOL (`mint` null), and resolves to the signature (see reown-wallets.tsx). */
 export interface SolanaSide {
   send: (transfer: { mint: string | null; to: string; amount: bigint; decimals: number }) => Promise<string>
 }
 
-/** The wallets a deposit may need: the Bitcoin Cash wallet (reverse) or the Solana wallet (forward from Solana). */
+/** The wallets a deposit may need: the Bitcoin Cash wallet (reverse), or the paying network's own (forward). */
 export interface DepositSides {
   bch?: BchSide | undefined
   solana?: SolanaSide | undefined
+  tron?: TronSide | undefined
+  ton?: AskedSide | undefined
+  bitcoin?: BitcoinSide | undefined
 }
 
 export type Log = (step: string, detail: string) => void
@@ -111,6 +125,8 @@ export interface StepOptions {
   beforeBroadcast?: (stage: 'sale' | 'deposit', signedHex: string, record: SwapRecord) => Promise<void>
   /** A lower floor the person accepted after a PriceMovedError, for the stage that raised it. */
   accept?: { stage: FloorStage; floor: bigint }
+  /** Whether the person closed the swap while their wallet was still asking: nothing Hashi holds signed goes out. */
+  ended?: () => boolean
 }
 
 export { quoteDeadline }
@@ -134,13 +150,20 @@ function stableSideOf(record: Pick<SwapRecord, 'addresses'>): Address {
   return address as Address
 }
 
-const TX_HASH = { bch: /^[0-9a-f]{64}$/i, evm: /^0x[0-9a-f]{64}$/i, solana: /^[1-9A-HJ-NP-Za-km-z]{80,90}$/ }
+const HEX_HASH = /^[0-9a-f]{64}$/i
+const TX_HASH: Record<ChainKind, RegExp> = {
+  bch: HEX_HASH,
+  evm: /^0x[0-9a-f]{64}$/i,
+  solana: /^[1-9A-HJ-NP-Za-km-z]{80,90}$/,
+  tron: HEX_HASH,
+  ton: HEX_HASH,
+  bitcoin: HEX_HASH,
+}
 
 /** The refund's own transaction, only when the hash reads as one of the chain the deposit was paid on. */
 function refundTxOf(record: SwapRecord, hash: string | undefined): { payoutTx?: string } {
   const kind = record.direction === 'in' && record.stable ? CHAINS[record.stable.chain].kind : 'bch'
-  const reads = kind in TX_HASH ? TX_HASH[kind as keyof typeof TX_HASH].test(hash ?? '') : false
-  return hash && reads ? { payoutTx: hash } : {}
+  return hash && TX_HASH[kind].test(hash) ? { payoutTx: hash } : {}
 }
 
 function evmChainId(record: Pick<SwapRecord, 'stable'>) {
@@ -353,7 +376,7 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
       recipient: bchRecipient,
       refundTo: stableSide,
       slippageBps,
-      deadline: new Date(now + NEAR_DEADLINE_MS),
+      deadline: new Date(now + nearDepositMs(pair.coin.chain)),
     })
     const depositAddress = response.quote.depositAddress
     if (!depositAddress) throw new Error('NEAR Intents returned no deposit address')
@@ -486,9 +509,7 @@ export async function expireIfStale(
  * past it, nothing is broadcast and the person starts a new swap (a late deposit would come back as a refund).
  */
 function stillOpen(record: SwapRecord) {
-  const deadline = bridgeDeadline(record) ?? quoteDeadline(record)
-  if (deadline !== undefined && Date.now() >= deadline)
-    throw new Error('The quote ran out while your wallet was signing. Nothing was sent: start a new swap.')
+  if (quoteRanOut(record)) throw new Error(RAN_OUT)
 }
 
 /**
@@ -497,6 +518,9 @@ function stillOpen(record: SwapRecord) {
  */
 export async function followDeposit(record: SwapRecord, log: Log): Promise<SwapRecord> {
   if (record.provider !== 'near' || !record.depositAddress) return record
+  // Asked of a wallet that sends by itself: its own network shows the payment before NEAR does.
+  const paid = await landedIfPaid(record, log)
+  if (paid) return paid
   const status = await getNearStatus(record.depositAddress)
   if (status.status === 'PENDING_DEPOSIT') return record
   // A swap already ended comes back only for a deposit NEAR can show, never for a word about an address that closed unpaid.
@@ -535,7 +559,11 @@ export async function sendDeposit(
     const depositAddress = record.depositAddress
     if (!depositAddress) throw new Error('No deposit address on this swap')
     const coin = coinOf(record)
-    if (CHAINS[coin.chain].kind === 'solana') {
+    const { kind } = CHAINS[coin.chain]
+    if (kind === 'tron') return payFromTron(record, coin, sides.tron, log, options)
+    if (kind === 'ton') return payFromTon(record, sides.ton, log, options)
+    if (kind === 'bitcoin') return payFromBitcoin(record, sides.bitcoin, log, options)
+    if (kind === 'solana') {
       // Solana: NEAR Intents only, one approval in the Solana wallet.
       const { solana } = sides
       if (!solana) throw new Error('Connect a Solana wallet first')
@@ -852,12 +880,6 @@ async function dropped(txid: string): Promise<boolean> {
   return true
 }
 
-/** The record without one optional field (a transaction that turned out never to have happened). */
-function without<K extends keyof SwapRecord>(record: SwapRecord, key: K): SwapRecord {
-  const { [key]: _gone, ...rest } = record
-  return rest as SwapRecord
-}
-
 /** A deposit is checked for having been dropped only this long after it was sent (propagation takes seconds). */
 const DROP_CHECK_AFTER_MS = 3 * 60_000
 /** And at most this often while NEAR still waits for it (a real deposit waits two blocks there). */
@@ -936,12 +958,6 @@ async function sendSigned(
 const UNCONFIRMED =
   "Hashi can't confirm yet whether your last payment went out: the network hasn't seen it, and nothing proves it never will. Your approval stays saved and nothing new is signed; check again in a few minutes."
 
-/** The bridge's quote has run out (a deposit sent now would come back as a refund). */
-function quoteRanOut(record: SwapRecord) {
-  const deadline = bridgeDeadline(record) ?? quoteDeadline(record)
-  return deadline !== undefined && Date.now() >= deadline
-}
-
 /**
  * Settles a send whose answer was lost. On the network: the swap moves on as if the answer had come. Proven dead
  * (a coin it spends was spent by another confirmed transaction): it never went out, and the swap carries on to a
@@ -951,6 +967,7 @@ function quoteRanOut(record: SwapRecord) {
 export async function settlePending(record: SwapRecord, options: StepOptions, log: Log): Promise<SwapRecord> {
   const sending = record.sending
   if (!sending) return record
+  if (sending.outside) return settleOutside(record, options, log)
   const txid = txidOf(sending.raw)
   const height = await transactionHeight(txid).catch(() => null)
   if (height === null)

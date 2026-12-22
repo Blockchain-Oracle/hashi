@@ -39,4 +39,9 @@ export const WALLETS: Brand[] = [
   { name: "Selene", logo: "selene.png" },
   { name: "Paytaca", logo: "paytaca.png" },
   { name: "Cashonize", logo: "cashonize.png" },
+  { name: "TronLink", logo: "tronlink.png" },
+  { name: "OKX Wallet", logo: "okx" },
+  { name: "Trust Wallet", logo: "trust" },
+  { name: "Bitget Wallet", logo: "bitget" },
+  { name: "TokenPocket", logo: "tokenpocket" },
 ]

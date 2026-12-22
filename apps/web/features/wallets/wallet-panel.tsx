@@ -23,7 +23,8 @@ import { CHAINS, type ChainId, EXTERNAL_CHAIN_IDS, type WalletKind } from '@/lib
 import { shortAddress } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useBchWallet } from './bch-wallet'
-import { NAMESPACE, useEvmWallet, type WalletIdentity } from './evm-wallet'
+import { FAMILY, type WalletIdentity } from './identity'
+import { useOutsideWallets } from './outside-wallets'
 import { useBalances } from './use-balances'
 import { WalletMark } from './wallet-mark'
 
@@ -32,7 +33,7 @@ const RECENT = 6
 
 const EVM_NETWORKS = EXTERNAL_CHAIN_IDS.filter((id) => CHAINS[id].kind === 'evm').length
 
-/** The three kinds of wallet Hashi connects, each on its own. */
+/** The kinds of wallet Hashi connects, each on its own. */
 const FAMILIES: {
   kind: WalletKind | 'bch'
   chain: ChainId
@@ -61,7 +62,31 @@ const FAMILIES: {
     short: 'Bitcoin Cash',
     wallets: ['Selene', 'Paytaca', 'Cashonize'],
   },
+  {
+    kind: 'bitcoin',
+    chain: 'bitcoin',
+    name: 'Bitcoin',
+    short: 'Bitcoin',
+    wallets: ['Xverse', 'Leather', 'Phantom'],
+  },
+  {
+    kind: 'tron',
+    chain: 'tron',
+    name: 'Tron',
+    short: 'Tron',
+    wallets: ['MetaMask', 'TronLink', 'OKX'],
+  },
+  {
+    kind: 'ton',
+    chain: 'ton',
+    name: 'TON',
+    short: 'TON',
+    wallets: ['Tonkeeper', 'MyTonWallet', 'Walt'],
+  },
 ]
+
+/** The families one phone pairing covers: ending it ends them all. */
+const SHARED: readonly (WalletKind | 'bch')[] = ['evm', 'solana', 'bitcoin']
 
 /**
  * What you have and what you did, behind the wallet button: every connected wallet with the total on top, then the
@@ -69,22 +94,31 @@ const FAMILIES: {
  * others alone.
  */
 export function WalletPanel({ onLeave }: { onLeave: () => void }) {
-  const evm = useEvmWallet()
+  const outside = useOutsideWallets()
   const bch = useBchWallet()
-  const addresses = {
-    // Empty while it is still coming back.
-    evm: evm.evmAddress ?? (evm.returning.evm ? '' : undefined),
-    solana: evm.solanaAddress ?? (evm.returning.solana ? '' : undefined),
-    bch: bch.paired || bch.restoring ? (bch.receive?.token ?? '') : undefined,
+  /** Empty while it is still coming back; undefined when there is none. */
+  const addressOf = (kind: WalletKind | 'bch') =>
+    kind === 'bch'
+      ? bch.paired || bch.restoring
+        ? (bch.receive?.token ?? '')
+        : undefined
+      : (outside.addresses[kind] ?? (outside.returning[kind] ? '' : undefined))
+  const connected = FAMILIES.filter((f) => addressOf(f.kind) !== undefined)
+  const missing = FAMILIES.filter((f) => addressOf(f.kind) === undefined)
+  /** What else goes when a phone's pairing ends, in words. */
+  const endsWith = (kind: WalletKind) => {
+    if (!outside.identity[kind]?.phone || !SHARED.includes(kind)) return undefined
+    const others = connected.filter((f) => f.kind !== kind && SHARED.includes(f.kind))
+    return others.length
+      ? others.map((f) => (f.kind === 'evm' ? 'Ethereum' : f.name)).join(' and ')
+      : undefined
   }
-  const connected = FAMILIES.filter((f) => addresses[f.kind] !== undefined)
-  const missing = FAMILIES.filter((f) => addresses[f.kind] === undefined)
 
   // A wallet's own window opens next: this one leaves first, or its focus trap would hold the other.
   const connect = (kind: WalletKind | 'bch') => {
     onLeave()
     if (kind === 'bch') bch.openConnect()
-    else evm.connect(NAMESPACE[kind])
+    else outside.connect(kind)
   }
 
   if (!connected.length)
@@ -103,7 +137,7 @@ export function WalletPanel({ onLeave }: { onLeave: () => void }) {
             <Button
               variant="soft"
               size="sm"
-              disabled={family.kind !== 'bch' && !evm.enabled}
+              disabled={family.kind !== 'bch' && !outside.enabled[family.kind]}
               onClick={() => connect(family.kind)}
               className="max-sm:h-10"
               aria-label={`Connect a ${family.name} wallet`}
@@ -112,9 +146,6 @@ export function WalletPanel({ onLeave }: { onLeave: () => void }) {
             </Button>
           </div>
         ))}
-        <p className="px-2 pt-2 text-muted-foreground text-xs">
-          Tron, TON and Bitcoin work without connecting.
-        </p>
       </div>
     )
 
@@ -129,18 +160,12 @@ export function WalletPanel({ onLeave }: { onLeave: () => void }) {
             <WalletLine
               key={family.kind}
               chain={family.chain}
-              identity={evm.identity[family.kind]}
-              fallback={`${family.short} wallet`}
-              address={addresses[family.kind] as string}
+              identity={outside.identity[family.kind]}
+              fallback={`${FAMILY[family.kind]} wallet`}
+              address={addressOf(family.kind) ?? ''}
               // Reown ends every network at once for a phone-paired wallet: said before it happens.
-              alsoEnds={
-                evm.identity[family.kind]?.phone && connected.some((f) => f.kind !== 'bch' && f !== family)
-                  ? family.kind === 'evm'
-                    ? 'Solana'
-                    : 'Ethereum'
-                  : undefined
-              }
-              onDisconnect={() => evm.disconnect(NAMESPACE[family.kind as WalletKind])}
+              alsoEnds={endsWith(family.kind)}
+              onDisconnect={() => outside.disconnect(family.kind as WalletKind)}
             />
           ),
         )}
@@ -226,14 +251,14 @@ function WalletLine({
   if (!address)
     return (
       <Line
-        mark={<WalletMark identity={identity} chain={chain} size={30} />}
+        mark={<WalletMark identity={identity} chain={chain} size={30} badge />}
         name={name}
         note={<Waiting>Reconnecting…</Waiting>}
       />
     )
   return (
     <Line
-      mark={<WalletMark identity={identity} chain={chain} size={30} />}
+      mark={<WalletMark identity={identity} chain={chain} size={30} badge />}
       name={name}
       note={<span className="font-mono">{shortAddress(address, 6, 4)}</span>}
     >

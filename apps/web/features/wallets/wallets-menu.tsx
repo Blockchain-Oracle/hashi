@@ -6,10 +6,22 @@ import { Icon } from '@/components/kit/icon'
 import { ChainLogo } from '@/components/kit/logos'
 import { Panel } from '@/components/kit/panel'
 import { PopoverTrigger } from '@/components/ui/popover'
+import type { ChainId, WalletKind } from '@/lib/constants/chains'
 import { cn } from '@/lib/utils'
 import { useBchWallet } from './bch-wallet'
-import { useEvmWallet } from './evm-wallet'
+import { useOutsideWallets } from './outside-wallets'
 import { WalletPanel } from './wallet-panel'
+
+/** The mark that stands for each family. */
+const MARKS: [WalletKind, ChainId][] = [
+  ['evm', 'ethereum'],
+  ['solana', 'solana'],
+  ['bitcoin', 'bitcoin'],
+  ['tron', 'tron'],
+  ['ton', 'ton'],
+]
+/** Marks side by side in the button; past it, a count. */
+const SHOWN = 3
 
 /**
  * The wallet button in the nav pill, and the panel under it. Nothing behind the panel is dimmed or locked: a click
@@ -17,14 +29,14 @@ import { WalletPanel } from './wallet-panel'
  */
 export function WalletsMenu() {
   const [open, setOpen] = useState(false)
-  const evm = useEvmWallet()
+  const { addresses, returning } = useOutsideWallets()
   const { paired, checking, restoring } = useBchWallet()
   // A wallet still coming back after a refresh counts: it was never disconnected.
-  const logos = [
-    evm.evmAddress || evm.returning.evm ? 'ethereum' : null,
-    evm.solanaAddress || evm.returning.solana ? 'solana' : null,
-    paired || restoring ? 'bch' : null,
-  ].filter((c): c is 'ethereum' | 'solana' | 'bch' => c !== null)
+  const logos: ChainId[] = [
+    ...(paired || restoring ? (['bch'] as const) : []),
+    ...MARKS.flatMap(([kind, chain]) => (addresses[kind] || returning[kind] ? [chain] : [])),
+  ]
+  const shown = logos.length > SHOWN + 1 ? logos.slice(0, SHOWN) : logos
 
   return (
     <Panel
@@ -49,7 +61,7 @@ export function WalletsMenu() {
         >
           {logos.length ? (
             <span className="flex -space-x-1.5">
-              {logos.map((chain) => (
+              {shown.map((chain) => (
                 <ChainLogo
                   key={chain}
                   chain={chain}
@@ -57,6 +69,11 @@ export function WalletsMenu() {
                   className="ring-2 ring-[#171717] dark:ring-[#211f1e]"
                 />
               ))}
+              {shown.length < logos.length ? (
+                <span className="z-1 grid size-5 place-items-center rounded-full bg-[#3a3634] font-mono text-[0.625rem] ring-2 ring-[#171717] dark:ring-[#211f1e]">
+                  +{logos.length - shown.length}
+                </span>
+              ) : null}
             </span>
           ) : (
             <Icon icon={Wallet01Icon} className="ml-0.5" />

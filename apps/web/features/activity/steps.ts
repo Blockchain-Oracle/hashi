@@ -6,7 +6,7 @@ import { CHAINS, type ChainId } from '@/lib/constants/chains'
 import { nearIntentsUrl, thorchainUrl, txUrl } from '@/lib/constants/explorers'
 import { NEAR_BCH_CONFIRMATIONS } from '@/lib/constants/limits'
 import { wasCancelled } from '@/lib/engine/expiry'
-import type { SwapRecord, SwapStatus } from '@/lib/engine/swap'
+import { isAsked, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatDuration } from '@/lib/format'
 
@@ -317,6 +317,12 @@ export function headline(record: SwapRecord): Headline {
     record.direction === 'in' || !coin
       ? 'into Bitcoin Cash'
       : `to ${coin.symbol} on ${CHAINS[coin.chain].name}`
+  // A TON or Bitcoin wallet that sends by itself: until its request runs out, the payment can show up at any moment.
+  if (isAsked(record) && coin)
+    return {
+      title: `Waiting for your ${CHAINS[coin.chain].name} wallet`,
+      close: 'The swap carries on by itself once the payment shows.',
+    }
   // A send whose answer was lost: nobody knows yet whether it went out, so the page never says nothing was sent.
   if (record.sending)
     return {

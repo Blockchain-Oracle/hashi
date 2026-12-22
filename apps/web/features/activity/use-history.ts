@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useBchWallet } from '@/features/wallets/bch-wallet'
-import { useEvmWallet } from '@/features/wallets/evm-wallet'
+import { useOutsideWallets } from '@/features/wallets/outside-wallets'
 import type { PublicCrossing } from '@/lib/explorer/crossings.server'
 import { type Entry, entryOfCrossing, entryOfRecord } from './entry'
 import { useSwapRecords } from './store'
@@ -27,12 +27,12 @@ async function swapsElsewhere(addresses: string[]): Promise<PublicCrossing[]> {
  */
 export function useHistory(now: number): { entries: Entry[]; loading: boolean } {
   const records = useSwapRecords()
-  const { evmAddress, solanaAddress } = useEvmWallet()
+  const { addresses: outside } = useOutsideWallets()
   const { scan, receive } = useBchWallet()
   const addresses = useMemo(() => {
     const bch = [receive, ...(scan.data?.addresses ?? [])].flatMap((a) => (a ? [a.plain] : []))
-    return [...new Set([evmAddress, solanaAddress, ...bch].filter((a) => a !== undefined))].sort()
-  }, [evmAddress, solanaAddress, scan.data, receive])
+    return [...new Set([...Object.values(outside), ...bch])].sort()
+  }, [outside, scan.data, receive])
   const elsewhere = useQuery({
     queryKey: ['history', addresses],
     enabled: addresses.length > 0,

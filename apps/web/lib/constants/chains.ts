@@ -6,17 +6,14 @@
  * Which assets a provider supports on a chain lives in ./assets.ts; whether it is open right now is checked live.
  */
 
-/** A wallet family: one wallet of each can be connected at once. Tron, TON and Bitcoin have no wallet connection yet. */
+/** A wallet family: one wallet of each can be connected at once, side by side. */
 export type ChainKind = 'bch' | 'evm' | 'solana' | 'tron' | 'ton' | 'bitcoin'
 
-/**
- * The families whose wallets connect to Hashi. On the others a person pays from any wallet or exchange by hand, and
- * is paid at an address they paste.
- */
-export type WalletKind = 'evm' | 'solana'
+/** The families on the other side of the bridge. Bitcoin Cash wallets connect their own way (WizardConnect). */
+export type WalletKind = Exclude<ChainKind, 'bch'>
 
 export function connects(kind: ChainKind): kind is WalletKind {
-  return kind === 'evm' || kind === 'solana'
+  return kind !== 'bch'
 }
 
 export interface ChainInfo {

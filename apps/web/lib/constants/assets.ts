@@ -32,7 +32,7 @@ export interface OutsideCoin {
   /**
    * Gas for a transfer to a fresh address (a deposit address holds nothing yet, which costs more) and for an
    * approval (none for a network's own coin), measured with `eth_estimateGas` on each chain. Null where a network
-   * has no gas (Solana, Bitcoin) or no wallet connection yet (Tron, TON).
+   * counts its fee another way (Solana, Tron, TON, Bitcoin: features/market/use-market.ts).
    */
   gas: { transfer: bigint; approve: bigint } | null
 }
@@ -282,7 +282,7 @@ export const OUTSIDE_COINS: readonly OutsideCoin[] = [
     thorchainAsset: null,
     gas: NATIVE_GAS,
   },
-  // Tron, TON and Bitcoin: paid from an exchange or any wallet, received at an address.
+  // Tron, TON and Bitcoin: their fees are worked out in features/market/use-market.ts, not from gas.
   {
     symbol: 'USDT',
     chain: 'tron',

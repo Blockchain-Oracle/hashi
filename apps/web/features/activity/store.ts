@@ -4,8 +4,9 @@ import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect } from 'react'
 import { ENDED_LOOK_BACK_MS } from '@/lib/constants/limits'
 import { watchedAfterEnd } from '@/lib/engine/expiry'
-import { expireIfStale, followDeposit, quoteDeadline } from '@/lib/engine/runner'
+import { expireIfStale, followDeposit, quoteDeadline, settlePending } from '@/lib/engine/runner'
 import { isTerminal, loadSwap, loadSwaps, type SwapRecord, saveSwap } from '@/lib/engine/swap'
+import { askOf } from './asks'
 
 /** Every saved swap, newest first (IndexedDB, this browser only). */
 export function useSwapRecords() {
@@ -76,6 +77,16 @@ export function useExpirySweep() {
     const sweep = async () => {
       const now = Date.now()
       for (const record of records.data ?? []) {
+        // Paid from Tron, TON or Bitcoin with the answer lost: found, or let go, with its page closed too.
+        if (record.sending?.outside) {
+          if (askOf(record.id).busy) continue
+          await settlePending(
+            record,
+            { checkpoint: (next) => persistChecked(queryClient, record, next) },
+            () => {},
+          ).catch(() => {})
+          continue
+        }
         const deadline = quoteDeadline(record)
         const late = deadline !== undefined && now >= deadline
         if (!late && !askAgain(record, now)) continue

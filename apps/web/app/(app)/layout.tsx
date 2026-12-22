@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { SiteFooter } from '@/components/shell/site-footer'
 import { SiteHeader } from '@/components/shell/site-header'
 import { BchWalletProvider } from '@/features/wallets/bch-wallet'
-import { EvmWalletProvider } from '@/features/wallets/evm-wallet'
+import { OutsideWalletsProvider } from '@/features/wallets/outside-wallets'
 
 /**
  * The app's routes. Wallet connections live here, not in the root layout, so the landing page never loads
@@ -10,7 +10,7 @@ import { EvmWalletProvider } from '@/features/wallets/evm-wallet'
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <EvmWalletProvider>
+    <OutsideWalletsProvider>
       <BchWalletProvider>
         {/* The glows behind the swap card and a finished swap bleed past a phone's edges: clipped here (clip, not
             hidden, so the page does not become a scroll box and the sticky nav keeps working). */}
@@ -20,6 +20,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <SiteFooter />
         </div>
       </BchWalletProvider>
-    </EvmWalletProvider>
+    </OutsideWalletsProvider>
   )
 }

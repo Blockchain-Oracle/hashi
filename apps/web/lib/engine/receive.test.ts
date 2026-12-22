@@ -50,6 +50,23 @@ describe('typing what should arrive', () => {
     expect(received(outcome)).toBeLessThanOrEqual(1_010_000n)
   })
 
+  it('keeps going when the trade moves the pool, until the amount is covered', async () => {
+    // A pool of $10,000 a side: $8,000 out takes $40,000 in, and every quote on the way up falls short.
+    const pool = (paid: bigint) => (1_000_000n * (paid / 10_000n)) / (1_000_000n + paid / 10_000n)
+    const { quote, asked } = route(pool)
+    const out = received(await quoteForReceive({ ...request, amount: 800_000n }, 8_000_000_000n, quote))
+    expect(out).toBeGreaterThanOrEqual(800_000n)
+    expect(out).toBeLessThanOrEqual(808_000n)
+    expect(asked.length).toBeLessThanOrEqual(10)
+  })
+
+  it('says so when a route can never bring that much, instead of offering less', async () => {
+    const pool = (paid: bigint) => (1_000_000n * (paid / 10_000n)) / (1_000_000n + paid / 10_000n)
+    const { quote } = route(pool)
+    const outcome = await quoteForReceive({ ...request, amount: 1_200_000n }, 8_000_000_000n, quote)
+    expect(outcome).toMatchObject({ ok: false, reason: 'no-liquidity' })
+  })
+
   it("passes on a provider's refusal", async () => {
     const refused = { ok: false, reason: 'unavailable' } as unknown as RouteOutcome
     expect(await quoteForReceive(request, 1_000_000_000n, async () => refused)).toBe(refused)

@@ -10,7 +10,10 @@ import type { Pair, QuoteRequest, RouteOutcome } from './types'
  * back until the swap settles; this does not.)
  */
 
-const MAX_ROUNDS = 4
+/** Quotes spent getting close to the amount; after these, the first one that covers it will do. */
+const CLOSE_ROUNDS = 4
+/** Quotes spent on covering it at all: a pool this trade moves a lot gives less with every step up. */
+const MAX_ROUNDS = 10
 /** Close enough: within 0.05% above what was asked for, or one step of the smallest amount the asset shows. */
 const CLOSE_BPS = 5n
 const BPS = 10_000n
@@ -43,6 +46,17 @@ export function firstGuess(pair: Pair, wanted: bigint, prices: UsdPrices | undef
   return BigInt(Math.ceil((value / payUsd) * 10 ** pay.decimals))
 }
 
+/** A quote that brings less than was typed is never offered as the answer to it. */
+function short(outcome: RouteOutcome): RouteOutcome {
+  if (!outcome.ok) return outcome
+  return {
+    ok: false,
+    provider: outcome.route.provider,
+    reason: 'no-liquidity',
+    message: 'This route cannot bring that much right now',
+  }
+}
+
 export async function quoteForReceive(
   request: QuoteRequest,
   guess: bigint,
@@ -56,7 +70,7 @@ export async function quoteForReceive(
   let amount = roundUpToShown(guess, pay.decimals, pay.symbol)
   let last: { amount: bigint; out: bigint } | undefined
   let enough: RouteOutcome | undefined
-  for (let round = 0; round < MAX_ROUNDS; round++) {
+  for (let round = 0; ; round++) {
     const outcome = await quote({ ...request, exact: 'pay', amount })
     if (!outcome.ok) return enough ?? outcome
     const out = outcome.route.amountOut
@@ -64,7 +78,8 @@ export async function quoteForReceive(
       enough = outcome
       if (out <= wanted + slack) return outcome
     }
-    if (out <= 0n) return enough ?? outcome
+    if (enough && round >= CLOSE_ROUNDS - 1) return enough
+    if (out <= 0n || round === MAX_ROUNDS - 1) return enough ?? short(outcome)
     // Two quotes give the route's real slope (its fixed fees fall out of it); one gives the plain ratio.
     const aim = wanted + slack / 4n
     const next =
@@ -73,8 +88,7 @@ export async function quoteForReceive(
         : ceilDiv(amount * aim, out)
     last = { amount, out }
     const rounded = roundUpToShown(max(next, 1n), pay.decimals, pay.symbol)
-    if (rounded === amount) return enough ?? outcome
+    if (rounded === amount) return enough ?? short(outcome)
     amount = rounded
   }
-  return enough ?? quote({ ...request, exact: 'pay', amount })
 }

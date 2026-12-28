@@ -12,14 +12,20 @@ export type WalletPath = 'receive' | 'change'
 
 const CHILD_INDEX: Record<WalletPath, number> = { receive: 0, change: 1 }
 
-/** Stop scanning a path after this many unused addresses in a row: the gap limit wallets such as Cashonize use. */
+/**
+ * How many unused addresses in a row end the first look at a wallet: Paytaca's own recovery scan uses the same. Paytaca
+ * moves receive and change forward together, on every spend and every new address asked for, so its coins can sit far
+ * past a run of addresses nobody ever paid. Stopping at 20 read such a wallet as empty.
+ */
+const FIRST_GAP_LIMIT = 200
+/** The same for every later look, which starts from the last used address the first one found. */
 const GAP_LIMIT = 20
-/** A path is never read past this index (a wallet that far out is beyond any test or demo). */
-const MAX_SCAN_PER_PATH = 400
+/** A path is never read past this index: Paytaca's own cap. */
+const MAX_SCAN_PER_PATH = 2000
 
 /** Addresses seen used once stay used: later scans read their coins without asking about their history again. */
 const knownUsed = new Set<string>()
-/** Each path's last used index at the previous scan (keyed by the path's first address): rescans start from there. */
+/** Each wallet's last used index, on either path, at the previous scan (keyed by its first addresses). */
 const lastUsedOf = new Map<string, number>()
 
 export interface WalletAddress {
@@ -74,55 +80,54 @@ async function everUsed(address: WalletAddress): Promise<boolean> {
 }
 
 /**
- * One path, read the way the wallet itself discovers it (addresses until GAP_LIMIT unused ones follow the last used
- * one), in as few round trips as it allows: the first window already covers two gaps past the last address used at
- * the previous scan, every history check in a window goes out at once, and coins are read in the same burst wherever
- * they are likely (the first gap and addresses known used). A used address found further out costs one more trip.
- * The earlier scan read each used address's coins one after another, which on a well-used wallet held the signature
- * prompt for seconds.
+ * The whole wallet: every address with history, the next fresh one on each path, every coin. Both paths are read to
+ * the same depth, past the last address used on either, in as few round trips as that allows: the first window already
+ * reaches past the last address used at the previous scan, every history check in a window goes out at once, and coins
+ * are read in the same burst wherever they are likely (the first addresses and those known used). The first look goes
+ * deep (under a second more); later ones stay short, since one runs before every signature and holds its prompt.
  */
-async function scanPath(manager: DappConnectionManager, path: WalletPath) {
-  const first = deriveAddress(manager, path, 0)
-  if (!first) return { used: [] as WalletAddress[], fresh: undefined, utxos: [] as WalletUtxo[] }
-  const reads = new Map<number, Promise<WalletUtxo[]>>()
+export async function scanWallet(manager: DappConnectionManager): Promise<WalletScan> {
+  const firsts = (['receive', 'change'] as const).flatMap((path) => deriveAddress(manager, path, 0) ?? [])
+  const wallet = firsts.map((address) => address.plain).join()
+  const before = lastUsedOf.get(wallet)
+  const gap = before === undefined ? FIRST_GAP_LIMIT : GAP_LIMIT
+
+  const reads = new Map<string, Promise<WalletUtxo[]>>()
   const read = (address: WalletAddress) => {
-    if (!reads.has(address.index))
+    if (!reads.has(address.plain))
       reads.set(
-        address.index,
+        address.plain,
         listUnspent(address.plain).then((coins) => coins.map((coin) => ({ ...coin, address }))),
       )
   }
   const used: WalletAddress[] = []
   let lastUsed = -1
   let from = 0
-  let to = Math.min((lastUsedOf.get(first.plain) ?? -1) + 1 + 2 * GAP_LIMIT, MAX_SCAN_PER_PATH)
+  let to = Math.min((before ?? -1) + 1 + gap + GAP_LIMIT, MAX_SCAN_PER_PATH)
   while (from < to) {
-    const window = Array.from({ length: to - from }, (_, i) => deriveAddress(manager, path, from + i)).filter(
-      (a): a is WalletAddress => Boolean(a),
+    const window = firsts.flatMap(({ path }) =>
+      Array.from({ length: to - from }, (_, i) => deriveAddress(manager, path, from + i) ?? []).flat(),
     )
     if (window.length === 0) break
     for (const address of window) if (address.index < GAP_LIMIT || knownUsed.has(address.plain)) read(address)
     const seen = await Promise.all(window.map(everUsed))
     window.forEach((address, i) => {
       if (!seen[i]) return
-      lastUsed = address.index
+      lastUsed = Math.max(lastUsed, address.index)
       used.push(address)
       read(address)
     })
     from = to
-    to = Math.min(lastUsed + 1 + GAP_LIMIT, MAX_SCAN_PER_PATH)
+    to = Math.min(lastUsed + 1 + gap, MAX_SCAN_PER_PATH)
   }
-  lastUsedOf.set(first.plain, lastUsed)
-  const utxos = (await Promise.all(reads.values())).flat()
-  return { used, fresh: deriveAddress(manager, path, lastUsed + 1), utxos }
-}
 
-/** The whole wallet, both paths at once: every address with history, the next fresh one on each path, every coin. */
-export async function scanWallet(manager: DappConnectionManager): Promise<WalletScan> {
-  const paths = await Promise.all((['receive', 'change'] as const).map((path) => scanPath(manager, path)))
-  const addresses = paths.flatMap((p) => (p.fresh ? [...p.used, p.fresh] : p.used))
-  // A coin read for an address that turned out unused has nothing in it; keep only real coins.
-  const utxos = paths.flatMap((p) => p.utxos)
+  // A coin read for an address that turned out unused has nothing in it; only real coins are left.
+  const utxos = (await Promise.all(reads.values())).flat()
+  lastUsedOf.set(wallet, lastUsed)
+  const addresses = firsts.flatMap(({ path }) => {
+    const known = used.filter((address) => address.path === path)
+    return [...known, deriveAddress(manager, path, (known.at(-1)?.index ?? -1) + 1) ?? []].flat()
+  })
   return { addresses, utxos }
 }
 

@@ -1,5 +1,6 @@
 import {
   getAccount,
+  getBalance,
   readContract,
   sendTransaction,
   signTypedData,
@@ -45,6 +46,19 @@ export async function transferCoin(params: {
     abi: erc20Abi,
     functionName: 'transfer',
     args: [params.to, params.amount],
+  })
+}
+
+/** What an address holds right now: a token, or the chain's own coin (`token` null). Needs no wallet. */
+export async function heldAt(params: { chainId: number; token: Address | null; address: Address }) {
+  const { chainId, token, address } = params
+  if (token === null) return (await getBalance(config(), { chainId, address })).value
+  return readContract(config(), {
+    chainId,
+    address: token,
+    abi: erc20Abi,
+    functionName: 'balanceOf',
+    args: [address],
   })
 }
 

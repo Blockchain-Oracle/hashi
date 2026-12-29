@@ -149,11 +149,12 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
     steps.push({
       id: 'deposit',
       title: `Deposit ${amountIn}`,
-      detail: record.depositTx
-        ? `On ${CHAINS[coin.chain].name}`
-        : record.selfSend
-          ? `Send it from an exchange or any wallet, on ${CHAINS[coin.chain].name}`
-          : `Approve in your ${CHAINS[coin.chain].name} wallet`,
+      detail:
+        record.depositTx || reached(record, 'deposit-sent')
+          ? `On ${CHAINS[coin.chain].name}`
+          : record.selfSend
+            ? `Send it from an exchange or any wallet, on ${CHAINS[coin.chain].name}`
+            : `Approve in your ${CHAINS[coin.chain].name} wallet`,
       chain: coin.chain,
       state: state(Boolean(record.depositTx) || reached(record, 'deposit-sent'), record.status === 'quoted'),
       ...(timeOf(record, 'deposit-sent') ? { at: timeOf(record, 'deposit-sent') as string } : {}),
@@ -317,7 +318,7 @@ export function headline(record: SwapRecord): Headline {
     record.direction === 'in' || !coin
       ? 'into Bitcoin Cash'
       : `to ${coin.symbol} on ${CHAINS[coin.chain].name}`
-  // A TON or Bitcoin wallet that sends by itself: until its request runs out, the payment can show up at any moment.
+  // A wallet that sends by itself (EVM, Solana, TON, Bitcoin): until its request runs out, the payment can show up at any moment.
   if (isAsked(record) && coin)
     return {
       title: `Waiting for your ${CHAINS[coin.chain].name} wallet`,

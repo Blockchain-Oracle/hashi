@@ -380,7 +380,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
     if (record?.status === 'quoted' && !record.selfSend && takeAutostart(record.id)) deposit()
   }, [record, deposit])
 
-  // Paid from Tron, TON or Bitcoin with the answer lost: looked for by itself until it is found, or can no longer
+  // Paid from another network with the answer lost: looked for by itself until it is found, or can no longer
   // happen and the wallet may be asked again.
   useEffect(() => {
     if (!record?.sending?.outside || busy !== null) return

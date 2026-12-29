@@ -22,6 +22,7 @@ import {
 } from 'react'
 import { WagmiProvider } from 'wagmi'
 import { useTheme } from '@/components/shell/use-theme'
+import { WalletSignError } from '@/lib/bch/ask-wallet'
 import { WALLET_RETURN_MS } from '@/lib/constants/limits'
 import type { BitcoinSide } from '@/lib/engine/outside-pay'
 import { env } from '@/lib/env'
@@ -34,6 +35,7 @@ import {
   wagmiAdapter,
 } from '@/lib/evm/appkit'
 import { appIconUrl } from '@/lib/links'
+import { wordsOf } from '@/lib/said-no'
 import { solanaTransferTransaction } from '@/lib/solana/transfer'
 import { currentTheme } from '@/lib/theme'
 import { bitcoinSide, followAccount, paymentAddress } from './bitcoin-wallet'
@@ -211,7 +213,14 @@ function AccountBridge({ children }: { children: ReactNode }) {
   const sendSolana = useCallback(
     async (transfer: SolanaTransfer) => {
       if (!solanaProvider || !connection || !solanaOwner) throw new Error('Connect a Solana wallet first')
-      const transaction = await solanaTransferTransaction({ connection, owner: solanaOwner, ...transfer })
+      const transaction = await solanaTransferTransaction({
+        connection,
+        owner: solanaOwner,
+        ...transfer,
+      }).catch((error: unknown) => {
+        // Before the wallet is asked, so nothing can have been sent.
+        throw new WalletSignError('refused', wordsOf(error))
+      })
       const result: unknown = await solanaProvider.signAndSendTransaction(transaction)
       // Most wallets answer with the signature; Coinbase's wraps it in an object.
       return typeof result === 'string' ? result : (result as { signature: string }).signature

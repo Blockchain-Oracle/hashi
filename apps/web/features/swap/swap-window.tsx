@@ -179,7 +179,7 @@ function LiveSwap({
 }) {
   const signerOf = useSigner()
   const travelling = ['deposit-sent', 'bridging'].includes(record.status)
-  // A TON or Bitcoin wallet that sends by itself is still being asked while its payment is already noted down.
+  // A wallet that sends by itself (EVM, Solana, TON, Bitcoin) is still being asked while its payment is already noted down.
   const asking = runner.busy !== null && runner.busy !== 'check' && (!record.sending || isAsked(record))
   const now = useNow(travelling || asking)
 

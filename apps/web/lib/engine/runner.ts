@@ -2,6 +2,7 @@ import { binToHex, hash256, hexToBin } from '@bitauth/libauth'
 import type { DappConnectionManager } from '@wizardconnect/dapp'
 import { type Address, type Hash, toHex } from 'viem'
 import { normalizeBchAddress } from '@/lib/bch/address'
+import { WalletSignError } from '@/lib/bch/ask-wallet'
 import {
   prepareBchBuy,
   prepareTokenBuy,
@@ -28,8 +29,14 @@ import {
 } from '@/lib/constants/assets'
 import { CHAINS, type ChainKind } from '@/lib/constants/chains'
 import { ARRIVAL_MIN_COIN_SATS, BCH_SEND_FEE_SATS } from '@/lib/constants/fees'
-import { DEFAULT_SLIPPAGE_BPS, NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
-import { approveIfNeeded, signUsdcTransferAuthorization, thorDeposit, transferCoin } from '@/lib/evm/actions'
+import { ASKED_LOOK_MS, DEFAULT_SLIPPAGE_BPS, NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
+import {
+  approveIfNeeded,
+  ensureChain,
+  signUsdcTransferAuthorization,
+  thorDeposit,
+  transferCoin,
+} from '@/lib/evm/actions'
 import { displayDecimals, formatAmount } from '@/lib/format'
 import { getRouter, offeredBelowFloor, routerAsset } from '@/lib/providers/cauldron'
 import {
@@ -43,6 +50,7 @@ import {
   submitNearDeposit,
 } from '@/lib/providers/near'
 import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from '@/lib/providers/thorchain'
+import { wordsOf } from '@/lib/said-no'
 import { askSolana } from '@/lib/solana/ask-wallet'
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
@@ -51,7 +59,9 @@ import {
   type AskedSide,
   type BitcoinSide,
   landedIfPaid,
+  notSent,
   payFromBitcoin,
+  payFromEvmOrSolana,
   payFromTon,
   payFromTron,
   RAN_OUT,
@@ -560,6 +570,16 @@ export async function sendDeposit(
     if (!depositAddress) throw new Error('No deposit address on this swap')
     const coin = coinOf(record)
     const { kind } = CHAINS[coin.chain]
+    // Not a swap just started, and not known to have been asked: a wallet may still have paid it (an answer lost before
+    // Hashi kept that a wallet was asked). NEAR is read first.
+    if (
+      (kind === 'evm' || kind === 'solana') &&
+      record.askedAt === undefined &&
+      Date.now() - record.createdAt > ASKED_LOOK_MS
+    ) {
+      const paid = await followDeposit(record, log)
+      if (paid !== record) return paid
+    }
     if (kind === 'tron') return payFromTron(record, coin, sides.tron, log, options)
     if (kind === 'ton') return payFromTon(record, sides.ton, log, options)
     if (kind === 'bitcoin') return payFromBitcoin(record, sides.bitcoin, log, options)
@@ -568,41 +588,23 @@ export async function sendDeposit(
       const { solana } = sides
       if (!solana) throw new Error('Connect a Solana wallet first')
       log('approve', `transfer ${amount} ${coin.symbol} to ${depositAddress} on Solana`)
-      const signature = await askSolana(
-        () => solana.send({ mint: coin.address, to: depositAddress, amount, decimals: coin.decimals }),
-        log,
-      )
-      log('sent', signature)
-      void submitNearDeposit(signature, depositAddress).catch(() => {})
-      return advance(record, 'deposit-sent', 'Deposit sent to NEAR Intents', {
-        depositTx: signature,
-        approvals: record.approvals + 1,
-      })
+      const send = () =>
+        askSolana(
+          () => solana.send({ mint: coin.address, to: depositAddress, amount, decimals: coin.decimals }),
+          log,
+        )
+      return payFromEvmOrSolana(record, { send }, log, options)
     }
     const chainId = evmChainId(record)
     /** The token's contract; null for the chain's own coin. */
     const token = coin.address as Address | null
     if (record.provider === 'near') {
-      const hash = record.gasless
-        ? await relayDeposit(record, chainId, token as Address, log)
-        : await (async () => {
-            log(
-              'approve',
-              `transfer ${amount} ${coin.symbol} to ${depositAddress} on ${CHAINS[coin.chain].name}`,
-            )
-            return transferCoin({
-              chainId,
-              token,
-              to: depositAddress as Address,
-              amount,
-            })
-          })()
-      log('sent', hash)
-      void submitNearDeposit(hash, depositAddress).catch(() => {})
-      return advance(record, 'deposit-sent', 'Deposit sent to NEAR Intents', {
-        depositTx: hash,
-        approvals: record.approvals + 1,
-      })
+      const send = () => {
+        if (record.gasless) return relayDeposit(record, chainId, token as Address, log)
+        log('approve', `transfer ${amount} ${coin.symbol} to ${depositAddress} on ${CHAINS[coin.chain].name}`)
+        return transferCoin({ chainId, token, to: depositAddress as Address, amount })
+      }
+      return payFromEvmOrSolana(record, { ready: () => ensureChain(chainId), send }, log, options)
     }
     const quote = record.bridgeQuote as ThorQuote
     if (!record.router || !record.memo) throw new Error('THORChain quote has no router or memo')
@@ -843,6 +845,9 @@ async function relayDeposit(record: SwapRecord, chainId: number, usdc: Address, 
     validAfter,
     validBefore,
     nonce,
+  }).catch((error: unknown) => {
+    // Only the relayer can send it, and it has nothing yet: whatever went wrong, nothing was sent.
+    throw notSent(error) ?? new WalletSignError('refused', wordsOf(error))
   })
   const response = await fetch('/api/relay', {
     method: 'POST',
@@ -861,7 +866,9 @@ async function relayDeposit(record: SwapRecord, chainId: number, usdc: Address, 
     }),
   })
   const body = (await response.json().catch(() => ({}))) as { hash?: Hash; error?: string }
-  if (!response.ok || !body.hash) throw new Error(body.error ?? 'The relayer refused the deposit')
+  if (body.error) throw new WalletSignError('refused', body.error)
+  // Neither a hash nor a reason: the relayer may have sent it before its answer was lost.
+  if (!response.ok || !body.hash) throw new Error(`The relayer gave no answer (${response.status})`)
   log('relayed', body.hash)
   return body.hash
 }
@@ -1085,6 +1092,7 @@ export async function checkBridge(
       throw error
     }
     const details = status.swapDetails
+    const depositTx = details.originChainTxHashes[0]?.hash
     const updatedAt = Date.parse(status.updatedAt)
     onReading?.({
       at: Date.now(),
@@ -1149,7 +1157,10 @@ export async function checkBridge(
       case 'PROCESSING':
         return current.status === 'bridging'
           ? current
-          : advance(current, 'bridging', 'NEAR Intents is swapping')
+          : advance(current, 'bridging', 'NEAR Intents is swapping', {
+              // Found at its address after a lost answer, the deposit has no transaction yet: NEAR names it.
+              ...(forward && !current.depositTx && depositTx ? { depositTx } : {}),
+            })
       case 'INCOMPLETE_DEPOSIT':
         log('bridge', `NEAR INCOMPLETE_DEPOSIT (deposited ${details.depositedAmount ?? '?'})`)
         return current

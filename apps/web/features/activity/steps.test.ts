@@ -31,6 +31,11 @@ describe('tracker steps', () => {
     expect(headline(base).close).toBe('Nothing has been sent yet.')
   })
 
+  it('does not ask to approve a deposit that was found paid, before its transaction is known', () => {
+    const found = advance(base, 'deposit-sent', 'sent')
+    expect(trackerSteps(found, 0)[0]).toMatchObject({ state: 'done', detail: expect.stringMatching(/^On /) })
+  })
+
   it('waits on the Cauldron approval once BCH has arrived', () => {
     const sent = advance({ ...base, depositTx: '0xabc' }, 'deposit-sent', 'sent')
     const arrived = advance({ ...sent, bchTxid: 'f00d' }, 'bch-arrived', 'BCH delivered')

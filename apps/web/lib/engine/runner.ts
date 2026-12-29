@@ -528,8 +528,9 @@ function stillOpen(record: SwapRecord) {
  */
 export async function followDeposit(record: SwapRecord, log: Log): Promise<SwapRecord> {
   if (record.provider !== 'near' || !record.depositAddress) return record
-  // Asked of a wallet that sends by itself: its own network shows the payment before NEAR does.
-  const paid = await landedIfPaid(record, log)
+  // Asked of a wallet that sends by itself: its own network shows the payment before NEAR does. When that network cannot
+  // be read, NEAR's word is enough here: a swap closed on it stays watched, and nothing new is asked.
+  const paid = await landedIfPaid(record, log).catch(() => undefined)
   if (paid) return paid
   const status = await getNearStatus(record.depositAddress)
   if (!mayBePaid(status)) return record

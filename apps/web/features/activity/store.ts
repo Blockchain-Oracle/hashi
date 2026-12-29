@@ -41,6 +41,17 @@ export async function persistChecked(queryClient: QueryClient, checked: SwapReco
 }
 
 /**
+ * Saves what a wallet step ended with. A payment can be found twice (by this page's wait and by another tab, or the
+ * sweep), and the swap may be further on by then: that one stands.
+ */
+export async function persistStep(queryClient: QueryClient, next: SwapRecord): Promise<void> {
+  const saved =
+    next.status === 'deposit-sent' && next.direction === 'in' ? await loadSwap(next.id) : undefined
+  const early = !saved || ['quoted', 'expired', 'deposit-sent'].includes(saved.status)
+  await (early ? persistSwap(queryClient, next) : showSwap(queryClient, saved))
+}
+
+/**
  * Swaps started on this page load go straight into their next wallet request (the person just pressed "Start
  * swap"); a swap reopened later waits for a click instead.
  */

@@ -6,6 +6,7 @@ vi.mock('@/lib/evm/actions', () => ({
   approveIfNeeded: vi.fn(),
   ensureChain: vi.fn(),
   heldAt: vi.fn(),
+  inFlight: vi.fn(),
   signUsdcTransferAuthorization: vi.fn(),
   thorDeposit: vi.fn(),
   transferCoin: vi.fn(),
@@ -17,11 +18,11 @@ vi.mock('@/lib/providers/near', async (real) => ({
   submitNearDeposit: vi.fn(async () => {}),
 }))
 
-import { ensureChain, heldAt, signUsdcTransferAuthorization, transferCoin } from '@/lib/evm/actions'
+import { ensureChain, heldAt, inFlight, signUsdcTransferAuthorization, transferCoin } from '@/lib/evm/actions'
 import { getNearStatus, submitNearDeposit } from '@/lib/providers/near'
 import { getSplBalance } from '@/lib/solana/rpc'
 import { cancellable } from './expiry'
-import { checkBridge, sendDeposit, settlePending } from './runner'
+import { checkBridge, followDeposit, sendDeposit, settlePending } from './runner'
 import { isAsked, type SwapRecord } from './swap'
 
 /**
@@ -92,6 +93,7 @@ beforeEach(() => {
   vi.mocked(getNearStatus).mockResolvedValue(nearSays('PENDING_DEPOSIT'))
   vi.mocked(submitNearDeposit).mockResolvedValue(undefined as never)
   vi.mocked(heldAt).mockResolvedValue(0n)
+  vi.mocked(inFlight).mockResolvedValue(false)
   vi.mocked(getSplBalance).mockResolvedValue(0n)
 })
 afterEach(() => {
@@ -147,10 +149,51 @@ describe('an EVM wallet paying NEAR', () => {
     vi.mocked(transferCoin).mockRejectedValueOnce(no).mockResolvedValueOnce(HASH)
     expect((await failure(pay())).message).toBe('You declined in your wallet. Nothing was sent.')
     expect(last().sending).toBeUndefined()
-    expect(last().askedAt).toBeUndefined()
     const tapped = Date.now()
     expect((await finish(pay(last()))).depositTx).toBe(HASH)
     expect(Date.now() - tapped).toBeLessThanOrEqual(1_000)
+  })
+
+  it('reads the address before it asks again, also after a no', async () => {
+    const no = fromWallet(new UserRejectedRequestError(new Error('User rejected the request.')))
+    vi.mocked(transferCoin).mockRejectedValue(no)
+    await failure(pay())
+    vi.mocked(heldAt).mockResolvedValue(AMOUNT)
+    expect((await finish(pay(last()))).status).toBe('deposit-sent')
+    expect(transferCoin).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take a closed wallet window for a no: the payment gets time to show first', async () => {
+    const closed = fromWallet(new UserRejectedRequestError(new Error('Request rejected')))
+    vi.mocked(transferCoin).mockRejectedValue(closed)
+    expect((await failure(pay())).message).toContain('closed before it answered')
+    // Approved just before the window closed: it reaches a block ten seconds later.
+    setTimeout(() => vi.mocked(heldAt).mockResolvedValue(AMOUNT), 10_000)
+    expect((await finish(pay(last()))).status).toBe('deposit-sent')
+    expect(transferCoin).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for nothing while the account has a transaction no block holds yet', async () => {
+    vi.mocked(transferCoin).mockImplementation(silent)
+    void pay().catch(() => {})
+    await vi.advanceTimersByTimeAsync(1_000)
+    const reopened = last()
+    vi.setSystemTime(NOW + EVM_SOLANA_ASKED_MS + ASKED_MARGIN_MS + 2_000)
+    vi.mocked(inFlight).mockResolvedValue(true)
+    expect((await failure(pay(reopened))).message).toContain("can't tell yet")
+    expect((await failure(pay({ ...base, askedAt: NOW }))).message).toContain('waiting for the network')
+    expect(transferCoin).toHaveBeenCalledTimes(1)
+    // Past the quote nothing more is asked for this swap, so an unrelated transaction does not hold it.
+    vi.setSystemTime(NOW + 3_700_000)
+    expect((await settlePending(reopened, options, log)).sending).toBeUndefined()
+  })
+
+  it('can be closed while its network cannot be read, on NEAR’s word', async () => {
+    const asked = { ...base, askedAt: NOW }
+    vi.mocked(heldAt).mockRejectedValue(new Error('429'))
+    expect(await followDeposit(asked, log)).toBe(asked)
+    vi.mocked(getNearStatus).mockRejectedValue(new Error('offline'))
+    expect((await failure(followDeposit(asked, log))).message).toBe('offline')
   })
 
   it('says there is too little to pay with, and lets go', async () => {
@@ -257,6 +300,17 @@ describe('a Solana wallet paying NEAR', () => {
     stable: { chain: 'solana', symbol: 'USDC' },
     amountIn: '820000',
   }
+
+  it('does not read “already processed” as not sent', async () => {
+    const send = vi
+      .fn()
+      .mockRejectedValue(
+        new Error('Transaction simulation failed: This transaction has already been processed'),
+      )
+    const step = sendDeposit(onSolana, { solana: { send } }, log, options)
+    expect((await failure(step)).message).toContain("can't tell yet")
+    expect(isAsked(last())).toBe(true)
+  })
 
   it('finds the payment at its address after a lost answer', async () => {
     const send = vi.fn(async () => {

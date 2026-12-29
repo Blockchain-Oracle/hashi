@@ -46,7 +46,7 @@ import { celebrate } from '@/lib/feedback'
 import { saidNo } from '@/lib/said-no'
 import { type Accept, type AskKind, alone, askOf, setAsk, useAsk } from './asks'
 import { countsBlocks, readDepositChain } from './chain-reading'
-import { persistChecked, persistSwap, showSwap, takeAutostart, useSwapRecord } from './store'
+import { persistChecked, persistStep, persistSwap, showSwap, takeAutostart, useSwapRecord } from './store'
 
 export interface RunLog {
   /** When it last happened. */
@@ -225,7 +225,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
           // What is saved, not what this page last read: the swap may have been paid in another tab since.
           const saved = (await loadSwap(id)) ?? record
           if (saved.status !== record.status) await showSwap(queryClient, saved)
-          else await persistSwap(queryClient, await step(saved))
+          else await persistStep(queryClient, await step(saved))
         })
       } catch (e) {
         // Cancelled while the wallet was still asking: a no from the wallet is old news by now.

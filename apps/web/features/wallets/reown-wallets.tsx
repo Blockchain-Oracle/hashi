@@ -212,7 +212,8 @@ function AccountBridge({ children }: { children: ReactNode }) {
   const solanaOwner = sol.isConnected ? sol.address : undefined
   const sendSolana = useCallback(
     async (transfer: SolanaTransfer) => {
-      if (!solanaProvider || !connection || !solanaOwner) throw new Error('Connect a Solana wallet first')
+      if (!solanaProvider || !connection || !solanaOwner)
+        throw new WalletSignError('refused', 'Connect a Solana wallet first')
       const transaction = await solanaTransferTransaction({
         connection,
         owner: solanaOwner,

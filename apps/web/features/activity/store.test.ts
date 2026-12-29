@@ -34,6 +34,12 @@ describe('a payment found by a page that waited for its wallet', () => {
     expect(saveSwap).toHaveBeenCalledWith(swap('deposit-sent'))
   })
 
+  it('does not put back a swap found paid when its wallet then says no', async () => {
+    vi.mocked(loadSwap).mockResolvedValue(swap('deposit-sent'))
+    await persistStep(client, swap('quoted'))
+    expect(saveSwap).not.toHaveBeenCalled()
+  })
+
   it('saves every other step as it is', async () => {
     vi.mocked(loadSwap).mockResolvedValue(swap('bch-arrived'))
     await persistStep(client, swap('completed'))

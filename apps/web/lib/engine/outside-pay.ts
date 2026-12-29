@@ -86,8 +86,12 @@ export type BitcoinSide =
 
 export const RAN_OUT = 'The quote ran out while your wallet was signing. Nothing was sent: start a new swap.'
 const CLOSED = 'You cancelled this swap. Nothing was sent.'
+const WINDOW_SHUT =
+  'Your wallet closed before it answered. If you approved, Hashi finds the payment; it looks before it asks again.'
 const IN_FLIGHT =
   'Your wallet has a transaction still waiting for the network, and it may be this payment. Nothing new was asked. Try again once it is through.'
+/** Whether an error leaves open that the payment went out, so nothing on screen says it did not. */
+export const mayHavePaid = (message: string) => message === WINDOW_SHUT || message === IN_FLIGHT
 /** What the person reads while a payment's outcome is open. The swap's own headline says it too. */
 export const STILL_OPEN =
   "Hashi can't tell yet whether your payment went out. It keeps checking, and nothing new is asked until it knows."
@@ -305,12 +309,7 @@ const TOO_LITTLE = /insufficient (funds|balance|lamports)|exceeds (the )?balance
 export function notSent(error: unknown): WalletSignError | undefined {
   if (error instanceof WalletSignError) return error
   if (says(error, ALREADY_IN)) return undefined
-  if (says(error, WINDOW_CLOSED))
-    return new WalletSignError(
-      'refused',
-      'Your wallet closed before it answered. If you approved, Hashi finds the payment; it looks before it asks again.',
-      wordsOf(error),
-    )
+  if (says(error, WINDOW_CLOSED)) return new WalletSignError('refused', WINDOW_SHUT, wordsOf(error))
   if (saidNo(error))
     return new WalletSignError('declined', 'You declined in your wallet. Nothing was sent.', wordsOf(error))
   for (let at = error, depth = 0; at && typeof at === 'object' && depth < 6; depth++) {

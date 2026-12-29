@@ -22,6 +22,7 @@ import { ensureChain, heldAt, inFlight, signUsdcTransferAuthorization, transferC
 import { getNearStatus, submitNearDeposit } from '@/lib/providers/near'
 import { getSplBalance } from '@/lib/solana/rpc'
 import { cancellable } from './expiry'
+import { mayHavePaid } from './outside-pay'
 import { checkBridge, followDeposit, sendDeposit, settlePending } from './runner'
 import { isAsked, type SwapRecord } from './swap'
 
@@ -147,7 +148,9 @@ describe('an EVM wallet paying NEAR', () => {
   it('asks again at once after a no', async () => {
     const no = fromWallet(new UserRejectedRequestError(new Error('User rejected the request.')))
     vi.mocked(transferCoin).mockRejectedValueOnce(no).mockResolvedValueOnce(HASH)
-    expect((await failure(pay())).message).toBe('You declined in your wallet. Nothing was sent.')
+    const { message } = await failure(pay())
+    expect(message).toBe('You declined in your wallet. Nothing was sent.')
+    expect(mayHavePaid(message)).toBe(false)
     expect(last().sending).toBeUndefined()
     const tapped = Date.now()
     expect((await finish(pay(last()))).depositTx).toBe(HASH)
@@ -166,7 +169,9 @@ describe('an EVM wallet paying NEAR', () => {
   it('does not take a closed wallet window for a no: the payment gets time to show first', async () => {
     const closed = fromWallet(new UserRejectedRequestError(new Error('Request rejected')))
     vi.mocked(transferCoin).mockRejectedValue(closed)
-    expect((await failure(pay())).message).toContain('closed before it answered')
+    const { message } = await failure(pay())
+    expect(message).toContain('closed before it answered')
+    expect(mayHavePaid(message)).toBe(true)
     // Approved just before the window closed: it reaches a block ten seconds later.
     setTimeout(() => vi.mocked(heldAt).mockResolvedValue(AMOUNT), 10_000)
     expect((await finish(pay(last()))).status).toBe('deposit-sent')
@@ -181,7 +186,9 @@ describe('an EVM wallet paying NEAR', () => {
     vi.setSystemTime(NOW + EVM_SOLANA_ASKED_MS + ASKED_MARGIN_MS + 2_000)
     vi.mocked(inFlight).mockResolvedValue(true)
     expect((await failure(pay(reopened))).message).toContain("can't tell yet")
-    expect((await failure(pay({ ...base, askedAt: NOW }))).message).toContain('waiting for the network')
+    const { message } = await failure(pay({ ...base, askedAt: NOW }))
+    expect(message).toContain('waiting for the network')
+    expect(mayHavePaid(message)).toBe(true)
     expect(transferCoin).toHaveBeenCalledTimes(1)
     // Past the quote nothing more is asked for this swap, so an unrelated transaction does not hold it.
     vi.setSystemTime(NOW + 3_700_000)

@@ -247,7 +247,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
   )
 
   // Between a sale's two approvals the record is saved, so closing the tab there resumes after the sale.
-  const checkpoint = useCallback((next: SwapRecord) => persistSwap(queryClient, next), [queryClient])
+  const checkpoint = useCallback((next: SwapRecord) => persistStep(queryClient, next), [queryClient])
   /** Closed while its wallet was still asking (the cancel button). */
   const ended = useCallback(
     () => queryClient.getQueryData<SwapRecord>(['swaps', id])?.status === 'expired',

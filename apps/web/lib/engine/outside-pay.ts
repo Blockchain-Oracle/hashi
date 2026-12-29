@@ -1,3 +1,4 @@
+import type { Address } from 'viem'
 import { WalletSignError } from '@/lib/bch/ask-wallet'
 import { bitcoinKnows, bitcoinPaymentTo, broadcastBitcoin } from '@/lib/bitcoin/api'
 import { OUTSIDE_COINS, type OutsideCoin } from '@/lib/constants/assets'
@@ -9,13 +10,16 @@ import {
   ASKED_MARGIN_MS,
   ASKED_SEEN_MS,
   BITCOIN_ASKED_MS,
+  EVM_SOLANA_ASKED_MS,
   TON_PAYMENT_LIFE_MS,
   TRON_PAYMENT_LIFE_MS,
   TRON_SEEN_MS,
 } from '@/lib/constants/limits'
+import { heldAt, inFlight } from '@/lib/evm/actions'
 import { formatAmount, shortAddress } from '@/lib/format'
 import { getNearStatus, mayBePaid, submitNearDeposit } from '@/lib/providers/near'
-import { wordsOf } from '@/lib/said-no'
+import { saidNo, wordsOf } from '@/lib/said-no'
+import { getLamports, getSplBalance } from '@/lib/solana/rpc'
 import { tonPaymentTo } from '@/lib/ton/api'
 import { broadcastTron, latestBlock, tronFate } from '@/lib/tron/node'
 import {
@@ -30,15 +34,18 @@ import { advance, isAsked, type OutsideSend, type SwapRecord, without, withoutSe
 import { PROVIDERS } from './types'
 
 /**
- * Deposits from Tron, TON and Bitcoin wallets. The swap is saved before anything can go out, so a lost answer is
+ * Deposits from wallets outside Bitcoin Cash. The swap is saved before anything can go out, so a lost answer is
  * settled and never paid twice. Two kinds of wallet:
  *
  *   signs only (Tron, some Bitcoin wallets): Hashi keeps the signed payment and sends it. Lost: the same one is found,
  *   sent again, or proven dead.
- *   signs and sends (TON, most Bitcoin wallets): only the swap's own deposit address can say. Lost: that address is
+ *   signs and sends (EVM, Solana, TON, most Bitcoin wallets): only the swap's own deposit address can say. Lost: that address is
  *   watched until the request has run out, and the wallet is asked again only after that. Neither that nor a "no" is
  *   proof (a Bitcoin wallet's window still pays when it is approved an hour later, and OKX's TON wallet has answered no
  *   to a payment it sent), so once a wallet was asked the address is read before every new ask, and each minute between.
+ *
+ * EVM and Solana come here only through NEAR, whose deposit address is this swap's alone. THORChain's vault is everyone's,
+ * so a payment there can't be told apart without its transaction.
  */
 
 interface Side {
@@ -57,6 +64,11 @@ export interface TronSide extends Side {
 export interface AskedSide extends Side {
   /** Throws when the wallet would pay from another account or network. Checked before it is asked for anything. */
   ready?: () => Promise<void>
+  /**
+   * EVM and Solana wallets: a plain no is quick to check, so the next try need not wait to see whether it paid; and the request stays
+   * open as long as the page does, so the page waits for its answer until the quote runs out.
+   */
+  steady?: true
   send: (payment: {
     token: string | null
     to: string
@@ -74,6 +86,12 @@ export type BitcoinSide =
 
 export const RAN_OUT = 'The quote ran out while your wallet was signing. Nothing was sent: start a new swap.'
 const CLOSED = 'You cancelled this swap. Nothing was sent.'
+const WINDOW_SHUT =
+  'Your wallet closed before it answered. If you approved, Hashi finds the payment; it looks before it asks again.'
+const IN_FLIGHT =
+  'Your wallet has a transaction still waiting for the network, and it may be this payment. Nothing new was asked. Try again once it is through.'
+/** Whether an error leaves open that the payment went out, so nothing on screen says it did not. */
+export const mayHavePaid = (message: string) => message === WINDOW_SHUT || message === IN_FLIGHT
 /** What the person reads while a payment's outcome is open. The swap's own headline says it too. */
 export const STILL_OPEN =
   "Hashi can't tell yet whether your payment went out. It keeps checking, and nothing new is asked until it knows."
@@ -249,6 +267,78 @@ export async function payFromBitcoin(
   return landed(pending, txid)
 }
 
+/**
+ * EVM or Solana, through NEAR: the wallet sends by itself (or signs, for the gasless relayer). `send` resolves to the
+ * transaction. The account is not checked here: the refund goes to the review's address, whichever account paid.
+ */
+export async function payFromEvmOrSolana(
+  record: SwapRecord,
+  wallet: { ready?: () => Promise<void>; send: () => Promise<string> },
+  log: Log,
+  options: StepOptions,
+): Promise<SwapRecord> {
+  const { ready } = wallet
+  const side: AskedSide = {
+    name: `your ${CHAINS[coinOf(record).chain].name} wallet`,
+    address: record.addresses.stableSide ?? '',
+    steady: true,
+    ...(ready ? { ready } : {}),
+    send: () =>
+      wallet.send().catch((error: unknown) => {
+        throw notSent(error) ?? error
+      }),
+  }
+  return payByAsking(record, side, EVM_SOLANA_ASKED_MS, log, options)
+}
+
+/** Answers that come before anything is sent: no such account or network, bad request, a simulation that failed. */
+const NOT_SENT_CODES = new Set([4100, 4200, 4902, -32601, -32602])
+const NOT_SENT_NAMES = /^(Connector\w*|ChainMismatch|AccountNotFound)Error$/
+/** The wallet's own words. "Reverted" alone is no proof: viem says it of any internal error a wallet answers with. */
+const NOT_SENT_WORDS = /simulation failed|execution reverted/i
+/** Coinbase's and Base's wallets answer with a no's code and these words when their window closes, approved or not. */
+const WINDOW_CLOSED = /^request rejected\.?$/i
+/** Solana's word for a payment that is already in. */
+const ALREADY_IN = /already been processed/i
+const TOO_LITTLE = /insufficient (funds|balance|lamports)|exceeds (the )?balance/i
+
+/**
+ * An EVM or Solana wallet's error as an answer: it said no, or it could not send. Undefined when the error proves
+ * neither (its answer was lost, say), so the payment may be out.
+ */
+export function notSent(error: unknown): WalletSignError | undefined {
+  if (error instanceof WalletSignError) return error
+  if (says(error, ALREADY_IN)) return undefined
+  if (says(error, WINDOW_CLOSED)) return new WalletSignError('refused', WINDOW_SHUT, wordsOf(error))
+  if (saidNo(error))
+    return new WalletSignError('declined', 'You declined in your wallet. Nothing was sent.', wordsOf(error))
+  for (let at = error, depth = 0; at && typeof at === 'object' && depth < 6; depth++) {
+    const { code, name, cause } = at as { code?: unknown; name?: unknown; cause?: unknown }
+    const words = wordsOf(at)
+    if (TOO_LITTLE.test(words))
+      return new WalletSignError('refused', 'Not enough balance (or gas) for this deposit.', words)
+    if (NOT_SENT_CODES.has(code as number) || NOT_SENT_NAMES.test(`${name}`) || NOT_SENT_WORDS.test(words)) {
+      const { shortMessage } = error as { shortMessage?: unknown }
+      return new WalletSignError(
+        'refused',
+        typeof shortMessage === 'string' ? shortMessage : wordsOf(error),
+        words,
+      )
+    }
+    at = cause
+  }
+  return undefined
+}
+
+/** Whether an error, or one it wraps, says this. */
+function says(error: unknown, words: RegExp): boolean {
+  for (let at = error, depth = 0; at && depth < 6; depth++) {
+    if (words.test(wordsOf(at))) return true
+    at = (at as { cause?: unknown }).cause
+  }
+  return false
+}
+
 /** Asks a wallet that sends by itself, once its last request is known not to have paid. */
 async function payByAsking(
   record: SwapRecord,
@@ -266,22 +356,27 @@ async function payByAsking(
     if (wait > 0) await sleep(wait)
     const before = await landedIfPaid(record, log)
     if (before) return before
+    if (await onItsWay(record)) throw new Error(IN_FLIGHT)
     await side.ready?.()
   }
-  const until = Math.min(Date.now() + life, quoteDeadline(record) ?? Number.POSITIVE_INFINITY)
+  const closes = quoteDeadline(record) ?? Number.POSITIVE_INFINITY
+  const until = Math.min(Date.now() + life, closes)
   const pending = pendingDeposit(record, '', { kind: 'asked', until: until + ASKED_MARGIN_MS })
   await options.checkpoint?.(pending)
   log('approve', `ask ${side.name} to send ${record.amountIn} ${record.stable?.symbol} to ${to}`)
   let txid: string | undefined
   try {
     const answer = side.send({ token, to, amount: BigInt(record.amountIn), until })
-    const first = await answerOrPayment(answer, record, until + ASKED_MARGIN_MS)
+    const first = await answerOrPayment(answer, record, (side.steady ? closes : until) + ASKED_MARGIN_MS)
     if (first.seen) return landed(pending, first.txid)
     txid = first.txid
   } catch (error) {
     // The wallet answered, and it was not a yes. Anything else (its answer lost, the page reloaded) stays open.
     if (error instanceof WalletSignError && (error.problem === 'declined' || error.problem === 'refused')) {
-      await save({ ...record, updatedAt: Date.now(), askedAt: Date.now() }, options)
+      // After a plain no the address is still read before the next ask, only without the wait for a payment to show.
+      const final = side.steady && error.problem === 'declined'
+      const askedAt = Date.now() - (final ? ASKED_LOOK_MS : 0)
+      await save({ ...record, updatedAt: Date.now(), askedAt }, options)
       throw error
     }
     throw new WalletSignError('unreachable', STILL_OPEN, wordsOf(error))
@@ -330,21 +425,58 @@ async function answerOrPayment(
  * network answered and shows nothing; it throws when it cannot tell.
  */
 async function paidDeposit(record: SwapRecord): Promise<{ txid?: string } | undefined> {
-  const { chain, address } = coinOf(record)
+  const { kind } = CHAINS[coinOf(record).chain]
+  const listsPayments = kind === 'ton' || kind === 'bitcoin'
   const to = depositTo(record)
   // Someone's dust is not the payment.
   const least = BigInt(record.amountIn) / 2n
   const [shown, near] = await Promise.allSettled([
-    CHAINS[chain].kind === 'ton' ? tonPaymentTo(to, address, least) : bitcoinPaymentTo(to, least),
+    listsPayments ? paymentTo(record, to, least) : holds(record, to, least),
     getNearStatus(to),
   ])
-  if (shown.status === 'fulfilled' && shown.value) return { txid: shown.value }
+  if (shown.status === 'fulfilled' && typeof shown.value === 'string') return { txid: shown.value }
   if (near.status === 'fulfilled' && mayBePaid(near.value)) {
     const txid = near.value.swapDetails.originChainTxHashes[0]?.hash
     return txid ? { txid } : {}
   }
   if (shown.status === 'rejected') throw shown.reason
+  if (shown.value) return {}
+  // NEAR empties the address once it has the coins, so there a balance of nothing is a no only with NEAR's own word.
+  if (!listsPayments && near.status === 'rejected') throw near.reason
   return undefined
+}
+
+/** TON and Bitcoin list what an address was paid, so the payment is found with its transaction. */
+function paymentTo(record: SwapRecord, to: string, least: bigint): Promise<string | undefined> {
+  const { chain, address } = coinOf(record)
+  return CHAINS[chain].kind === 'ton' ? tonPaymentTo(to, address, least) : bitcoinPaymentTo(to, least)
+}
+
+/** EVM networks and Solana: whether the coins are at the address right now. */
+async function holds(record: SwapRecord, to: string, least: bigint): Promise<boolean> {
+  const { chain: id, address: token } = coinOf(record)
+  const chain = CHAINS[id]
+  if (chain.kind === 'solana')
+    return (await (token === null ? getLamports(to) : getSplBalance(to, token))) >= least
+  if (chain.kind !== 'evm' || !('evmChainId' in chain)) throw new Error(`${chain.name} cannot be read here`)
+  const held = await heldAt({
+    chainId: chain.evmChainId,
+    token: token as Address | null,
+    address: to as Address,
+  })
+  return held >= least
+}
+
+/**
+ * EVM: the paying account has a transaction waiting for a block (a low fee can hold one for many minutes), which may be
+ * this payment. Past the quote it no longer matters: nothing more is asked for this swap. It is a second look, so a
+ * network that will not say does not hold the swap up.
+ */
+async function onItsWay(record: SwapRecord): Promise<boolean> {
+  const chain = CHAINS[coinOf(record).chain]
+  const payer = record.addresses.stableSide
+  if (chain.kind !== 'evm' || !('evmChainId' in chain) || !payer || tooLate(record)) return false
+  return inFlight({ chainId: chain.evmChainId, address: payer as Address }).catch(() => false)
 }
 
 /**
@@ -386,7 +518,7 @@ export async function settleOutside(record: SwapRecord, options: StepOptions, lo
     const ranOut = Date.now() > outside.until
     const paid = await landedIfPaid(record, log).catch(unread)
     if (paid) return done(paid)
-    if (!ranOut) throw new Error(STILL_OPEN)
+    if (!ranOut || (await onItsWay(record))) throw new Error(STILL_OPEN)
     // A Bitcoin wallet's window can still be open, and still pay: the address stays watched, and is read before a new ask.
     return never(`${name} shows no payment, and the wallet's request has run out`, { askedAt: Date.now() })
   }

@@ -49,7 +49,7 @@ export interface PendingSend {
   outside?: OutsideSend
 }
 
-/** How a payment on Tron, TON or Bitcoin is settled when its answer was lost. */
+/** How a payment on another network than Bitcoin Cash is settled when its answer was lost. */
 export type OutsideSend =
   /** Hashi holds the signed payment, so it finds it or sends the same one again. Tron refuses it after `expires`. */
   | { kind: 'tron'; txid: string; expires: number }

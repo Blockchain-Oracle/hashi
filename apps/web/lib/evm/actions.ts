@@ -1,5 +1,7 @@
 import {
   getAccount,
+  getBalance,
+  getPublicClient,
   readContract,
   sendTransaction,
   signTypedData,
@@ -46,6 +48,31 @@ export async function transferCoin(params: {
     functionName: 'transfer',
     args: [params.to, params.amount],
   })
+}
+
+/** What an address holds right now: a token, or the chain's own coin (`token` null). Needs no wallet. */
+export async function heldAt(params: { chainId: number; token: Address | null; address: Address }) {
+  const { chainId, token, address } = params
+  if (token === null) return (await getBalance(config(), { chainId, address })).value
+  return readContract(config(), {
+    chainId,
+    address: token,
+    abi: erc20Abi,
+    functionName: 'balanceOf',
+    args: [address],
+  })
+}
+
+/** Whether an account has a transaction the network took but no block holds yet. */
+export async function inFlight(params: { chainId: number; address: Address }): Promise<boolean> {
+  const client = getPublicClient(config(), { chainId: params.chainId })
+  if (!client) return false
+  const { address } = params
+  const [mined, all] = await Promise.all([
+    client.getTransactionCount({ address }),
+    client.getTransactionCount({ address, blockTag: 'pending' }),
+  ])
+  return all > mined
 }
 
 export function waitForReceipt(chainId: number, hash: Hash) {

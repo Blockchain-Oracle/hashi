@@ -46,7 +46,7 @@ import { celebrate } from '@/lib/feedback'
 import { saidNo } from '@/lib/said-no'
 import { type Accept, type AskKind, alone, askOf, setAsk, useAsk } from './asks'
 import { countsBlocks, readDepositChain } from './chain-reading'
-import { persistChecked, persistSwap, showSwap, takeAutostart, useSwapRecord } from './store'
+import { persistChecked, persistStep, persistSwap, showSwap, takeAutostart, useSwapRecord } from './store'
 
 export interface RunLog {
   /** When it last happened. */
@@ -225,7 +225,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
           // What is saved, not what this page last read: the swap may have been paid in another tab since.
           const saved = (await loadSwap(id)) ?? record
           if (saved.status !== record.status) await showSwap(queryClient, saved)
-          else await persistSwap(queryClient, await step(saved))
+          else await persistStep(queryClient, await step(saved))
         })
       } catch (e) {
         // Cancelled while the wallet was still asking: a no from the wallet is old news by now.
@@ -247,7 +247,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
   )
 
   // Between a sale's two approvals the record is saved, so closing the tab there resumes after the sale.
-  const checkpoint = useCallback((next: SwapRecord) => persistSwap(queryClient, next), [queryClient])
+  const checkpoint = useCallback((next: SwapRecord) => persistStep(queryClient, next), [queryClient])
   /** Closed while its wallet was still asking (the cancel button). */
   const ended = useCallback(
     () => queryClient.getQueryData<SwapRecord>(['swaps', id])?.status === 'expired',
@@ -380,7 +380,7 @@ export function useSwapRunner(id: string, { quiet = false }: { quiet?: boolean }
     if (record?.status === 'quoted' && !record.selfSend && takeAutostart(record.id)) deposit()
   }, [record, deposit])
 
-  // Paid from Tron, TON or Bitcoin with the answer lost: looked for by itself until it is found, or can no longer
+  // Paid from another network with the answer lost: looked for by itself until it is found, or can no longer
   // happen and the wallet may be asked again.
   useEffect(() => {
     if (!record?.sending?.outside || busy !== null) return

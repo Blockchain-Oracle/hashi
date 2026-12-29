@@ -4,8 +4,8 @@ import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect } from 'react'
 import { ENDED_LOOK_BACK_MS } from '@/lib/constants/limits'
 import { watchedAfterEnd } from '@/lib/engine/expiry'
-import { expireIfStale, followDeposit, quoteDeadline, settlePending } from '@/lib/engine/runner'
-import { isTerminal, loadSwap, loadSwaps, looksFirst, type SwapRecord, saveSwap } from '@/lib/engine/swap'
+import { expireIfStale, followDeposit, nextStep, quoteDeadline, settlePending } from '@/lib/engine/runner'
+import { isTerminal, loadSwap, loadSwaps, type SwapRecord, saveSwap } from '@/lib/engine/swap'
 import { askOf } from './asks'
 
 /** Every saved swap, newest first (IndexedDB, this browser only). */
@@ -40,6 +40,20 @@ export async function persistChecked(queryClient: QueryClient, checked: SwapReco
   else if (saved) await showSwap(queryClient, saved)
 }
 
+/** How far a deposit is: not known to be paid, paid, or past that. */
+const depositStage = ({ status }: SwapRecord) =>
+  status === 'quoted' || status === 'expired' ? 0 : status === 'deposit-sent' ? 1 : 2
+
+/**
+ * Saves a wallet step. While this page waited for its wallet, another tab (or the sweep) may have found the payment and
+ * taken the swap further: then that one stands, whatever the wallet answered here.
+ */
+export async function persistStep(queryClient: QueryClient, next: SwapRecord): Promise<void> {
+  const saved = next.direction === 'in' && depositStage(next) < 2 ? await loadSwap(next.id) : undefined
+  if (saved && depositStage(saved) > depositStage(next)) await showSwap(queryClient, saved)
+  else await persistSwap(queryClient, next)
+}
+
 /**
  * Swaps started on this page load go straight into their next wallet request (the person just pressed "Start
  * swap"); a swap reopened later waits for a click instead.
@@ -63,12 +77,19 @@ const SWEEP_MS = 60_000
 /** Ended swaps from earlier visits, asked about once on this page load. */
 const lookedBack = new Set<string>()
 
+/** Waiting for its deposit at a NEAR address of its own: whatever its wallet answered, or never did, NEAR can say. */
+const unpaidAtNear = (record: SwapRecord) =>
+  nextStep(record) === 'deposit' &&
+  record.direction === 'in' &&
+  record.provider === 'near' &&
+  record.depositAddress !== undefined
+
 /**
- * Whether to look for a deposit now: every minute for a swap whose wallet was asked and may still pay, or that was
- * cancelled or ran out and whose address can still be paid; after that, once per visit.
+ * Whether to look for a deposit now: every minute for a swap not known to be paid, or that was cancelled or ran out
+ * and whose address can still be paid; after that, once per visit.
  */
 function askAgain(record: SwapRecord, now: number): boolean {
-  if (looksFirst(record)) return !askOf(record.id).busy
+  if (unpaidAtNear(record)) return !askOf(record.id).busy
   if (watchedAfterEnd(record, now)) return true
   if (lookedBack.has(record.id) || !watchedAfterEnd(record, now, ENDED_LOOK_BACK_MS)) return false
   lookedBack.add(record.id)
@@ -87,7 +108,7 @@ export function useExpirySweep() {
     const sweep = async () => {
       const now = Date.now()
       for (const record of records.data ?? []) {
-        // Paid from Tron, TON or Bitcoin with the answer lost: found, or let go, with its page closed too.
+        // Paid from another network with the answer lost: found, or let go, with its page closed too.
         if (record.sending?.outside) {
           if (askOf(record.id).busy) continue
           await settlePending(

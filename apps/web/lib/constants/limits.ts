@@ -62,7 +62,12 @@ export const TON_PAYMENT_LIFE_MS = 5 * MINUTE
 export const ASKED_MARGIN_MS = MINUTE
 /** A Bitcoin wallet that sends by itself sets no time limit, so Hashi waits this long before asking it again. */
 export const BITCOIN_ASKED_MS = 10 * MINUTE
-/** A payment shows on TON or Bitcoin's servers within this long: how soon after an ask its address can be trusted. */
+/**
+ * An EVM or Solana wallet asked by a page that is gone: how long its swap only watches for the payment. A request can
+ * outlive that (WalletConnect keeps one for 15 minutes), so the address is read again before the wallet is.
+ */
+export const EVM_SOLANA_ASKED_MS = 5 * MINUTE
+/** A payment shows on its network's servers within this long: how soon after an ask its address can be trusted. */
 export const ASKED_LOOK_MS = 20 * SECOND
 /** How long Hashi looks for a payment its wallet says it sent, before it says it cannot tell. */
 export const ASKED_SEEN_MS = MINUTE

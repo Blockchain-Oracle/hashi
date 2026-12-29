@@ -21,7 +21,7 @@ import { WalletMark } from '@/features/wallets/wallet-mark'
 import { txUrl } from '@/lib/constants/explorers'
 import { ONE_APPROVAL_SALE } from '@/lib/constants/features'
 import { tradesOnArrival } from '@/lib/engine/arrival-terms'
-import { STILL_OPEN } from '@/lib/engine/outside-pay'
+import { mayHavePaid, STILL_OPEN } from '@/lib/engine/outside-pay'
 import { startSwap } from '@/lib/engine/runner'
 import { isAsked, isTerminal, looksFirst, type SwapRecord } from '@/lib/engine/swap'
 import { unlockSound } from '@/lib/feedback'
@@ -179,7 +179,7 @@ function LiveSwap({
 }) {
   const signerOf = useSigner()
   const travelling = ['deposit-sent', 'bridging'].includes(record.status)
-  // A TON or Bitcoin wallet that sends by itself is still being asked while its payment is already noted down.
+  // A wallet that sends by itself (EVM, Solana, TON, Bitcoin) is still being asked while its payment is already noted down.
   const asking = runner.busy !== null && runner.busy !== 'check' && (!record.sending || isAsked(record))
   const now = useNow(travelling || asking)
 
@@ -349,7 +349,9 @@ function wordsFor({
     }
   }
   if (runner.error && record.status === 'quoted' && !record.sending)
-    return { title: 'Not sent', line: 'Your coins have not moved.' }
+    return mayHavePaid(runner.error)
+      ? { title: 'Not sure yet', line: 'Your payment may be on its way.' }
+      : { title: 'Not sent', line: 'Your coins have not moved.' }
   if (travelling) return { title: 'On its way', line: own.close }
   if (record.status === 'completed') return { title: 'Done', line: own.close }
   // Why it came back; that it did is the last step below.

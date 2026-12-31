@@ -51,6 +51,11 @@ export interface FundingUtxo {
   vout: number
   value: bigint
   scriptHex: string
+  /**
+   * Bytes of the coin's unlock, for a coin a wallet's plain signature does not spend (a contract's). The Router refuses
+   * such a coin without it (first seen 31 December 2026): it prices the miner fee from it.
+   */
+  unlockBytes?: number
   token?: { category: string; amount: bigint }
 }
 
@@ -127,6 +132,7 @@ function buildToWire(params: BuildParams) {
       vout: u.vout,
       value: u.value.toString(),
       script_hex: u.scriptHex,
+      ...(u.unlockBytes === undefined ? {} : { unlocking_script_size: u.unlockBytes }),
       ...(u.token ? { token: { category: u.token.category, amount: u.token.amount.toString() } } : {}),
     })),
     receive_addr: params.receiveAddress,

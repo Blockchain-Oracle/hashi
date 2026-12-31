@@ -1,6 +1,7 @@
 import { binToHex, decodeTransaction, encodeDataPush, hexToBin } from '@bitauth/libauth'
 import { type ArrivalContract, arrivalContract, arrivalFloor } from '@/lib/bch/arrival/contract'
 import {
+  arrivalFunding,
   BelowFloorError,
   buildArrivalReturn,
   completeArrivalTrade,
@@ -183,14 +184,7 @@ export async function finishArrival(record: SwapRecord, log: Log): Promise<SwapR
         buy: category,
         amount: spend,
         side: 'sell',
-        funding: [
-          {
-            txid: coin.txid,
-            vout: coin.vout,
-            value: coin.value,
-            scriptHex: binToHex(contract.lockingBytecode),
-          },
-        ],
+        funding: [arrivalFunding(contract, coin)],
         receiveAddress: record.addresses.bchToken,
         changeAddress: record.addresses.bchPlain,
         minOutput: floor,

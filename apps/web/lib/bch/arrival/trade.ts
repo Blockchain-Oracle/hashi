@@ -7,7 +7,7 @@ import {
   type Output,
   type TransactionCommon,
 } from '@bitauth/libauth'
-import type { RouterBuild } from '@/lib/providers/cauldron'
+import type { FundingUtxo, RouterBuild } from '@/lib/providers/cauldron'
 import {
   type ArrivalContract,
   type ArrivalTerms,
@@ -112,13 +112,26 @@ function finish(transaction: TransactionCommon, sourceOutputs: Output[]): Finish
   }
 }
 
+/** The contract's coin as the Router's funding, with the size of the unlock that will spend it. */
+export function arrivalFunding(
+  contract: ArrivalContract,
+  coin: { txid: string; vout: number; value: bigint },
+): FundingUtxo {
+  return {
+    txid: coin.txid,
+    vout: coin.vout,
+    value: coin.value,
+    scriptHex: binToHex(contract.lockingBytecode),
+    unlockBytes: placeholderUnlock(contract, 'swap').length,
+  }
+}
+
 /**
  * The Router's trade, finished: the contract's unlock (the trade key's signature; the contract checks the output at
  * the coin's own index, where the Router puts the bought tokens), and the miner fee topped up from the person's BCH
- * change. The Router prices its fee for a wallet
- * signature (~107 bytes); the contract's unlock is longer, so without the top-up the trade would pay under
- * 1 sat/byte and the network would refuse it. Nothing in the trade signs over the change except the trade key,
- * which signs last.
+ * change if it falls short. The Router prices its fee for the unlock's size it is given (`arrivalFunding`); under
+ * 1 sat/byte the network would refuse the trade, so the fee is measured here all the same. Nothing in the trade signs
+ * over the change except the trade key, which signs last.
  */
 export function completeArrivalTrade(params: {
   build: RouterBuild

@@ -120,9 +120,9 @@ export function Tracker({ id }: { id: string }) {
   const pay = paySide(record)
   const receive = receiveSide(record)
   const pill = statusPill(record)
-  const title = headline(record)
   // While a bridge carries the swap: what it waits for now, read live from the chain and the bridge.
   const progress = liveProgress(record, runner.bridgeReading, runner.chainReading)
+  const title = headline(record, progress?.trouble)
   const steps = trackerSteps(record, now, progress ? shortProgress(progress, now) : undefined)
   const received = record.receivedAmount ?? record.quoted?.amountOut
   const left = secondsLeft(record, now)

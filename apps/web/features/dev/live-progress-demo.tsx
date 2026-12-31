@@ -9,13 +9,15 @@ import { cn } from '@/lib/utils'
 
 /**
  * The tracker's live panel at each moment of a real sale (0.48 PUSD → USDC on Base through NEAR, 2026-11-18):
- * the model in features/activity/progress.ts fed the readings Hashi took that day, with the clock running.
+ * the model in features/activity/progress.ts fed the readings Hashi took that day, with the clock running. The last two
+ * did not happen to it: what a price that dropped would have looked like.
  */
 
 const SENT = Date.UTC(2026, 10, 18, 18, 6, 12)
 const BLOCK_1 = Date.UTC(2026, 10, 18, 18, 6, 34)
 const BLOCK_2 = Date.UTC(2026, 10, 18, 18, 23, 59)
 const PROCESSING = Date.UTC(2026, 10, 18, 18, 33, 39)
+const REFUND = Date.UTC(2026, 10, 18, 22, 4, 27)
 
 const SALE: SwapRecord = {
   id: 'specimen-sale',
@@ -87,6 +89,25 @@ const MOMENTS: Moment[] = [
     bridge: SWAPPING,
     chain: { tip: 977_919, tipAt: BLOCK_2, depositHeight: 977_918 },
     at: PROCESSING + 140_000,
+  },
+  {
+    id: 'price',
+    label: 'Price dropped',
+    record: advance(SALE, 'bridging', 'NEAR Intents is swapping'),
+    bridge: {
+      at: PROCESSING + 1_200_000,
+      near: { status: 'PROCESSING', updatedAt: PROCESSING, priceShort: true },
+    },
+    chain: { tip: 977_919, tipAt: BLOCK_2, depositHeight: 977_918 },
+    at: PROCESSING + 1_200_000,
+  },
+  {
+    id: 'returning',
+    label: 'Coming back',
+    record: advance(SALE, 'bridging', 'NEAR Intents is swapping'),
+    bridge: { at: REFUND, near: { status: 'PROCESSING', updatedAt: REFUND, returning: true } },
+    chain: { tip: 977_919, tipAt: BLOCK_2, depositHeight: 977_918 },
+    at: REFUND + 90_000,
   },
 ]
 

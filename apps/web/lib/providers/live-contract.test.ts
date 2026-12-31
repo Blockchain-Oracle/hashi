@@ -1,13 +1,13 @@
-import { binToHex, CashAddressType, encodeCashAddress } from '@bitauth/libauth'
+import { CashAddressType, encodeCashAddress } from '@bitauth/libauth'
 import { describe, expect, it } from 'vitest'
 import { normalizeBchAddress } from '@/lib/bch/address'
 import { arrivalContract } from '@/lib/bch/arrival/contract'
-import { completeArrivalTrade } from '@/lib/bch/arrival/trade'
+import { arrivalFunding, completeArrivalTrade } from '@/lib/bch/arrival/trade'
 import { verifyInVm } from '@/lib/bch/arrival/vm'
 import { prepareTokenSell, satsPaidTo } from '@/lib/bch/cauldron-trade'
 import type { WalletUtxo } from '@/lib/bch/wallet'
 import { BCH_ASSETS, OUTSIDE_COINS } from '@/lib/constants/assets'
-import { NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
+import { NEAR_BCH_DEADLINE_MS } from '@/lib/constants/limits'
 import { prepareArrival } from '@/lib/engine/arrival-terms'
 import { proceedsFromSell } from '@/lib/engine/cauldron-fees'
 import { PLACEHOLDER_ADDRESS } from '@/lib/engine/placeholders'
@@ -96,9 +96,7 @@ describe.runIf(live)('live provider contracts', { timeout: 60_000 }, () => {
       buy: '2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544',
       amount: 296_000n,
       side: 'sell',
-      funding: [
-        { txid: 'cc'.repeat(32), vout: 0, value: 300_000n, scriptHex: binToHex(contract.lockingBytecode) },
-      ],
+      funding: [arrivalFunding(contract, { txid: 'cc'.repeat(32), vout: 0, value: 300_000n })],
       receiveAddress: owner,
       changeAddress: 'bitcoincash:qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqfnhks603',
     })
@@ -152,7 +150,7 @@ describe.runIf(live)('live provider contracts', { timeout: 60_000 }, () => {
       recipient: PLACEHOLDER_ADDRESS.evm,
       refundTo: PLACEHOLDER_ADDRESS.bch,
       slippageBps: 100,
-      deadline: new Date(Date.now() + NEAR_UTXO_DEADLINE_MS),
+      deadline: new Date(Date.now() + NEAR_BCH_DEADLINE_MS),
     })
     const deposit = normalizeBchAddress(near.quote.depositAddress ?? '')
 

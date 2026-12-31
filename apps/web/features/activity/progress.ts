@@ -1,3 +1,4 @@
+import { isDollarCoin } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
 import { NEAR_BCH_CONFIRMATIONS } from '@/lib/constants/limits'
 import type { BridgeReading } from '@/lib/engine/runner'
@@ -30,12 +31,28 @@ export interface LiveProgress {
   note: string
   /** Waiting for Bitcoin Cash blocks: how many the bridge has, of how many it needs, and when the last was mined. */
   blocks?: { have: number; need: number; lastAt: number }
-  /** The bridge's own estimate: when it ends (and, when known, when it began). Past its end it counts up. */
-  countdown?: { to: number; from?: number; of: string }
+  /**
+   * The bridge's own estimate: when it ends (and, when known, when it began). Past its end it counts up, unless it is
+   * a time the bridge keeps to (`exact`), which stops at zero.
+   */
+  countdown?: { to: number; from?: number; of: string; exact?: true }
   /** Waiting with no estimate: the time waited, from here. */
   since?: number
   /** When the bridge sends back a swap it has not finished (ms). */
   refundAt?: number
+  /** Off its usual course: waiting for a price that has gone, or already on its way back to the person. */
+  trouble?: 'price' | 'returning'
+}
+
+/** The line about the refund time; `at` as the reader's clock shows it. */
+export function refundLine(
+  progress: Pick<LiveProgress, 'trouble'>,
+  swap: { provider: string; back: string },
+  at: string,
+): string {
+  return progress.trouble === 'price'
+    ? `If the price doesn't recover by ${at}, ${swap.back} starts coming back to you.`
+    : `Not done by ${at}? ${swap.provider} sends ${swap.back} back to your wallet.`
 }
 
 function minutes(seconds: number) {
@@ -69,18 +86,59 @@ export function liveProgress(
     const status = bridge?.near?.status
 
     if (status === 'PROCESSING' && bridge?.near) {
-      const from = bridge.near.updatedAt
+      const { updatedAt: from, returning, priceShort } = bridge.near
+      if (returning) {
+        return {
+          who: 'near',
+          title: `NEAR Intents is sending your ${out ? 'BCH' : coin.symbol} back`,
+          note: `It could not be filled at the least you accepted before its time ran out. ${
+            !out
+              ? 'It lands at your refund address.'
+              : `${record.bchAsset === 'BCH' ? 'It' : `Your ${record.bchAsset} was sold for BCH at the start, so BCH is what comes back. It`} lands within a block or two.`
+          }`,
+          since: from,
+          trouble: 'returning',
+        }
+      }
+      // Past the time, NEAR sends it back within seconds of seeing that it can't be filled, unless it already has been
+      // (a payout on its way to a block still reads as processing), or the deposit itself came late.
+      if (bridge.at >= deadline) {
+        return {
+          who: 'near',
+          title: 'NEAR Intents is finishing this swap',
+          note: `Its time at this price ran out: NEAR either pays it within minutes or sends your ${out ? 'BCH' : coin.symbol} back.`,
+          since: Math.max(from, deadline),
+        }
+      }
+      // Coming out, the blocks it waited for stay on screen, done, ahead of the swap.
+      const blocks =
+        out && chain
+          ? { blocks: { have: NEAR_BCH_CONFIRMATIONS, need: NEAR_BCH_CONFIRMATIONS, lastAt: chain.tipAt } }
+          : {}
+      if (priceShort) {
+        return {
+          who: 'near',
+          title: isDollarCoin(coin.symbol)
+            ? out
+              ? 'BCH’s price dropped'
+              : 'BCH’s price went up'
+            : 'The price moved',
+          note: 'NEAR Intents can’t pay the least you accepted right now. It keeps trying, and finishes if the price recovers.',
+          ...blocks,
+          ...(Number.isFinite(deadline)
+            ? { countdown: { to: deadline, of: 'to recover', exact: true } }
+            : { since: from }),
+          ...refund,
+          trouble: 'price',
+        }
+      }
+      const due = swapSeconds ? from + swapSeconds * 1000 : undefined
       return {
         who: 'near',
         title: `NEAR Intents is swapping into ${out ? coin.symbol : 'BCH'}`,
-        note: lands,
-        // Coming out, the blocks it waited for stay on screen, done, ahead of the swap.
-        ...(out && chain
-          ? { blocks: { have: NEAR_BCH_CONFIRMATIONS, need: NEAR_BCH_CONFIRMATIONS, lastAt: chain.tipAt } }
-          : {}),
-        ...(swapSeconds
-          ? { countdown: { from, to: from + swapSeconds * 1000, of: 'NEAR’s estimate' } }
-          : { since: from }),
+        note: due !== undefined && bridge.at > due ? `Taking longer than usual. ${lands}` : lands,
+        ...blocks,
+        ...(due === undefined ? { since: from } : { countdown: { from, to: due, of: 'NEAR’s estimate' } }),
         ...refund,
       }
     }
@@ -210,6 +268,7 @@ export function clock(ms: number): string {
 
 /** The few words the timeline's bridge row shows beside it. */
 export function shortProgress(progress: LiveProgress, now: number): string {
+  if (progress.trouble) return progress.trouble === 'price' ? 'waiting for the price' : 'coming back'
   if (progress.countdown) {
     const left = progress.countdown.to - now
     return left >= 0 ? `${clock(left)} left` : `${clock(-left)} over`

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { advance, type SwapRecord } from '@/lib/engine/swap'
-import { clock, liveProgress, shortProgress } from './progress'
+import { clock, type LiveProgress, liveProgress, refundLine, shortProgress } from './progress'
 
 /** The timings of the 0.48 PUSD → USDC (Base) sale through NEAR on 2026-11-18. */
 const SENT = Date.UTC(2026, 10, 18, 18, 6, 12)
@@ -89,6 +89,73 @@ describe('live progress coming out through NEAR', () => {
     if (!progress) throw new Error('no progress')
     expect(shortProgress(progress, PROCESSING + 30_000)).toBe('1:19 left')
     expect(shortProgress(progress, PROCESSING + 120_000)).toBe('0:11 over')
+  })
+})
+
+describe('a swap NEAR cannot fill', () => {
+  const bridging = advance(sent, 'bridging', 'NEAR Intents is swapping')
+  const REFUND = Date.parse(DEADLINE)
+  const chain = { tip: 977_919, tipAt: BLOCK_2, depositHeight: 977_918 }
+  const read = (record: SwapRecord, at: number, near: object = {}): LiveProgress => {
+    const progress = liveProgress(
+      record,
+      { at, near: { status: 'PROCESSING', updatedAt: PROCESSING, ...near } },
+      chain,
+    )
+    if (!progress) throw new Error('no progress')
+    return progress
+  }
+
+  it('says that the price dropped, and counts down to the refund instead of up from the estimate', () => {
+    const at = PROCESSING + 20 * 60_000
+    const progress = read(bridging, at, { priceShort: true })
+    expect(progress).toMatchObject({
+      title: 'BCH’s price dropped',
+      trouble: 'price',
+      countdown: { to: REFUND, exact: true },
+      refundAt: REFUND,
+    })
+    expect(progress.note).toContain('can’t pay the least you accepted right now')
+    expect(shortProgress(progress, at)).toBe('waiting for the price')
+    expect(refundLine(progress, { provider: 'NEAR Intents', back: 'your BCH' }, '20:10')).toBe(
+      "If the price doesn't recover by 20:10, your BCH starts coming back to you.",
+    )
+  })
+
+  it('names the direction that hurts: up when paying dollars for BCH, neither for a coin that moves itself', () => {
+    const at = PROCESSING + 20 * 60_000
+    const into: SwapRecord = { ...bridging, direction: 'in', bchAsset: 'BCH' }
+    expect(read(into, at, { priceShort: true }).title).toBe('BCH’s price went up')
+    const btc: SwapRecord = { ...bridging, stable: { chain: 'bitcoin', symbol: 'BTC' } }
+    expect(read(btc, at, { priceShort: true }).title).toBe('The price moved')
+  })
+
+  it('past the estimate with the price fine, says it is slow and keeps the clock', () => {
+    const progress = read(bridging, PROCESSING + 200_000, { priceShort: false })
+    expect(progress.trouble).toBeUndefined()
+    expect(progress.note).toMatch(/^Taking longer than usual\./)
+    expect(read(bridging, PROCESSING + 30_000).note).not.toContain('longer than usual')
+  })
+
+  it('once NEAR sends it back, says so, and that sold PUSD comes back as BCH', () => {
+    const progress = read(bridging, REFUND + 60_000, { returning: true })
+    expect(progress).toMatchObject({
+      title: 'NEAR Intents is sending your BCH back',
+      trouble: 'returning',
+    })
+    expect(progress.note).toContain('Your PUSD was sold for BCH at the start, so BCH is what comes back.')
+    expect(progress.countdown).toBeUndefined()
+    expect(progress.refundAt).toBeUndefined()
+    expect(shortProgress(progress, REFUND + 60_000)).toBe('coming back')
+    const plain = read({ ...bridging, bchAsset: 'BCH' }, REFUND + 1, { returning: true })
+    expect(plain.note).not.toContain('sold for BCH')
+  })
+
+  it('past the time, never says that it comes back before NEAR does: a payout may be on its way', () => {
+    const progress = read(bridging, REFUND + 1, { priceShort: true })
+    expect(progress.trouble).toBeUndefined()
+    expect(progress).toMatchObject({ title: 'NEAR Intents is finishing this swap', since: REFUND })
+    expect(progress.refundAt).toBeUndefined()
   })
 })
 

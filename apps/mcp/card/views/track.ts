@@ -53,6 +53,10 @@ function headline(s: SwapView) {
       : s.direction === 'out'
         ? 'Approve in your Bitcoin Cash wallet'
         : 'Approve in your wallet'
+  if (s.progress?.trouble)
+    return s.progress.trouble === 'price'
+      ? 'Waiting for the price'
+      : `Your ${s.direction === 'out' ? 'BCH' : s.pay.symbol} is coming back`
   return 'Swap in progress'
 }
 

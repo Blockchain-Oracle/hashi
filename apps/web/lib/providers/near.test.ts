@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { depositSeen, parseNearStatus } from './near'
+import { comingBack, depositSeen, parseNearStatus, unfilled } from './near'
 import { NEAR_STATUS_PENDING } from './near-status.fixture'
 
 /** NEAR's real answer, with some fields changed: what a later stage of the same swap looks like. */
@@ -29,6 +29,38 @@ describe('depositSeen', () => {
     expect(says('PENDING_DEPOSIT')).toBe(false)
     expect(says('FAILED')).toBe(false)
     expect(says('SOMETHING_NEW', { depositedAmount: '0' })).toBe(false)
+  })
+})
+
+describe('comingBack', () => {
+  const says = (details: Record<string, unknown>) =>
+    comingBack(parseNearStatus(body({ status: 'PROCESSING', swapDetails: details })))
+
+  it('reads a refund 13 minutes before the status says REFUNDED', () => {
+    // NEAR's amounts for a 5.2 PUSD sale on 2026-12-31, still PROCESSING at 19:17 UTC, REFUNDED at 19:23.
+    expect(says({ depositedAmount: '2781051', refundedAmount: '2780551' })).toBe(true)
+  })
+
+  it('is not fooled by a swap under way, or by change from a deposit over the quote', () => {
+    expect(says({ depositedAmount: '2781051', refundedAmount: '0' })).toBe(false)
+    expect(says({ depositedAmount: '2781051', refundedAmount: null })).toBe(false)
+    expect(says({ depositedAmount: '2781051', refundedAmount: '5172' })).toBe(false)
+    expect(says({ depositedAmount: null, refundedAmount: null })).toBe(false)
+  })
+})
+
+describe('unfilled', () => {
+  const says = (details: Record<string, unknown>) =>
+    unfilled(parseNearStatus(body({ status: 'PROCESSING', swapDetails: details })))
+
+  it('is a swap NEAR names no intent for, as the one that waited on its price did', () => {
+    expect(says({ depositedAmount: '2781051', nearTxHashes: ['C8Yc', '8Q6L'], intentHashes: [] })).toBe(true)
+  })
+
+  it('is not one NEAR has filled and is paying out, though it still says processing', () => {
+    expect(says({ intentHashes: ['Cv81'] })).toBe(false)
+    expect(says({ amountOut: '5154656845338000000' })).toBe(false)
+    expect(says({ destinationChainTxHashes: [{ hash: 'ab12', explorerUrl: '' }] })).toBe(false)
   })
 })
 

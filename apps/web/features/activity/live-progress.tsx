@@ -4,7 +4,7 @@ import { BrandLogo, ChainLogo } from '@/components/kit/logos'
 import type { SwapRecord } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { cn } from '@/lib/utils'
-import { clock, type LiveProgress } from './progress'
+import { clock, type LiveProgress, refundLine } from './progress'
 
 /**
  * The tracker's "now" while a bridge carries the swap: who has it, what they wait for, and the one number that
@@ -25,7 +25,7 @@ export function LiveProgressPanel({
   let caption = ''
   let over = false
   if (countdown) {
-    const left = countdown.to - now
+    const left = countdown.exact ? Math.max(0, countdown.to - now) : countdown.to - now
     over = left < 0
     big = `${over ? '+' : ''}${clock(Math.abs(left))}`
     caption = over ? `over ${countdown.of}` : `left · ${countdown.of}`
@@ -37,7 +37,6 @@ export function LiveProgressPanel({
     caption = 'waiting'
   }
   const provider = PROVIDERS[record.provider].name
-  const back = record.direction === 'out' ? 'the BCH' : `your ${record.stable?.symbol ?? 'deposit'}`
 
   return (
     <div className="flex flex-col gap-4 rounded-[1.6rem] border border-border p-4 sm:p-5">
@@ -87,13 +86,22 @@ export function LiveProgressPanel({
       ) : null}
 
       {progress.refundAt ? (
-        <p className="text-muted-foreground text-xs">
-          Not done by{' '}
-          {new Date(progress.refundAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}?{' '}
-          {provider} sends {back} back to your wallet.
-        </p>
+        <p className="text-muted-foreground text-xs">{refundText(progress, record)}</p>
       ) : null}
     </div>
+  )
+}
+
+/** By when a swap that is not done comes back, on the reader's own clock; empty when the bridge gives no time. */
+export function refundText(progress: LiveProgress, record: SwapRecord): string {
+  if (progress.refundAt === undefined) return ''
+  return refundLine(
+    progress,
+    {
+      provider: PROVIDERS[record.provider].name,
+      back: record.direction === 'out' ? 'your BCH' : `your ${record.stable?.symbol ?? 'deposit'}`,
+    },
+    new Date(progress.refundAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
   )
 }
 

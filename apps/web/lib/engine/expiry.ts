@@ -2,14 +2,16 @@ import type { ChainId } from '@/lib/constants/chains'
 import {
   CAULDRON_QUOTE_TTL_MS,
   ENDED_WATCH_MS,
+  NEAR_BCH_DEADLINE_MS,
+  NEAR_BCH_TRAVEL_MS,
+  NEAR_BITCOIN_DEADLINE_MS,
   NEAR_DEADLINE_MS,
-  NEAR_UTXO_DEADLINE_MS,
 } from '@/lib/constants/limits'
 import { CANCELLED_NOTE, isAsked, type SwapRecord } from './swap'
 
 /** How long NEAR waits for a deposit into Bitcoin Cash: a Bitcoin block can take most of an hour. */
 export function nearDepositMs(chain: ChainId): number {
-  return chain === 'bitcoin' ? NEAR_UTXO_DEADLINE_MS : NEAR_DEADLINE_MS
+  return chain === 'bitcoin' ? NEAR_BITCOIN_DEADLINE_MS : NEAR_DEADLINE_MS
 }
 
 /**
@@ -28,14 +30,40 @@ export function quoteDeadline(record: SwapRecord): number | undefined {
  * an exchange can take hours, and its screen says when the time at this price is up.
  */
 function payBy(record: SwapRecord): number | undefined {
-  if (record.provider !== 'near' || record.selfSend) return undefined
+  if (record.selfSend) return undefined
+  const at = refundsAt(record)
+  if (at === undefined) return undefined
+  // A deposit on a slow chain is given hours to get into a block, not hours to be approved.
+  const given =
+    record.direction === 'out'
+      ? NEAR_BCH_DEADLINE_MS
+      : record.stable
+        ? nearDepositMs(record.stable.chain)
+        : NEAR_DEADLINE_MS
+  return at - (given - NEAR_DEADLINE_MS)
+}
+
+/** When NEAR starts sending back a swap it has not finished: the time Hashi asked for with the quote. */
+function refundsAt(record: SwapRecord): number | undefined {
+  if (record.provider !== 'near') return undefined
   const quote = record.bridgeQuote as { quoteRequest?: { deadline?: string } } | undefined
   const at = Date.parse(quote?.quoteRequest?.deadline ?? '')
-  if (!Number.isFinite(at)) return undefined
-  // A Bitcoin deposit is given hours to get into a block, not hours to be approved.
-  return record.direction === 'in' && record.stable
-    ? at - (nearDepositMs(record.stable.chain) - NEAR_DEADLINE_MS)
-    : at
+  return Number.isFinite(at) ? at : undefined
+}
+
+/**
+ * Whether a payment the wallet has just signed comes too late to send: past its bridge quote or, out of Bitcoin Cash
+ * through NEAR, with too little time left for its blocks before NEAR would send it back.
+ */
+export function signedTooLate(record: SwapRecord): boolean {
+  const refund = record.direction === 'out' ? refundsAt(record) : undefined
+  return refund === undefined ? quoteRanOut(record) : Date.now() >= refund - NEAR_BCH_TRAVEL_MS
+}
+
+/** Whether the bridge would only send back a payment that reached it now (NEAR's refund time), or its quote is over. */
+export function refundBegan(record: SwapRecord): boolean {
+  const refund = refundsAt(record)
+  return refund === undefined ? quoteRanOut(record) : Date.now() >= refund
 }
 
 /**

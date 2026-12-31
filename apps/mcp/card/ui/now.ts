@@ -2,14 +2,14 @@
 // number that moves. The server sends hashi.cash's own liveProgress (absolute times); the card draws it once and
 // ticks the number, the caption and the bars every second without redrawing anything else.
 
-import { clock, type LiveProgress } from '../../../web/features/activity/progress'
+import { clock, type LiveProgress, refundLine } from '../../../web/features/activity/progress'
 import { session } from '../state'
 import { chainLogo, esc, providerLogo } from './html'
 
 /** The big number and its caption: the bridge's own countdown (counting up in amber past it), else blocks or waiting. */
 function figures(p: LiveProgress, now: number) {
   if (p.countdown) {
-    const left = p.countdown.to - now
+    const left = p.countdown.exact ? Math.max(0, p.countdown.to - now) : p.countdown.to - now
     const over = left < 0
     return {
       big: `${over ? '+' : ''}${clock(Math.abs(left))}`,
@@ -61,9 +61,9 @@ export function nowPanel(
   const fig = figures(p, now)
   const who = p.who === 'bch' ? chainLogo('bch', 16) : `<img src="${providerLogo(p.who)}" alt="">`
   const provider = s.provider === 'near' ? 'NEAR Intents' : 'THORChain'
-  const back = s.direction === 'out' ? 'the BCH' : `your ${s.pay.symbol}`
+  const back = s.direction === 'out' ? 'your BCH' : `your ${s.pay.symbol}`
   const refund = p.refundAt
-    ? `<p class="refund">Not done by ${new Date(p.refundAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}? ${esc(provider)} sends ${esc(back)} back to your wallet.</p>`
+    ? `<p class="refund">${esc(refundLine(p, { provider, back }, new Date(p.refundAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })))}</p>`
     : ''
   return `<section class="now" aria-label="Now">
   <div class="nowhead"><span class="label-mono">${who}/ Now</span><span class="pulse" aria-hidden="true"><i></i></span></div>

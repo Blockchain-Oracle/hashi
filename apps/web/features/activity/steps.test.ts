@@ -155,6 +155,30 @@ describe('tracker steps', () => {
     })
   })
 
+  it('says that a refunded sale of PUSD came back as BCH, and nothing of the kind for plain BCH', () => {
+    const sale: SwapRecord = { ...base, direction: 'out', bchAsset: 'PUSD', amountIn: '520' }
+    const sent = advance({ ...sale, bchTxid: 'beef' }, 'deposit-sent', 'sent')
+    expect(headline(advance(sent, 'refunded', 'Deadline passed'))).toEqual({
+      title: 'Refunded',
+      close: 'Your PUSD had been sold for BCH, so it came back to your wallet as BCH.',
+    })
+    const plain = advance({ ...sent, bchAsset: 'BCH' }, 'refunded', 'Deadline passed')
+    expect(headline(plain).close).toBe('Your deposit went back to the refund address.')
+  })
+
+  it('never says that the bridge delivers while it waits for a price, or sends the BCH back', () => {
+    const sale: SwapRecord = { ...base, direction: 'out', bchAsset: 'PUSD', amountIn: '520' }
+    const bridging = advance({ ...sale, bchTxid: 'beef' }, 'bridging', 'NEAR Intents is swapping')
+    expect(headline(bridging).close).toContain('the bridge delivers on its own')
+    expect(headline(bridging, 'returning').title).toBe('Your BCH is coming back')
+    expect(headline(bridging, 'price')).toMatchObject({
+      title: 'Waiting for the price',
+      close: expect.stringContaining('or your BCH comes back'),
+    })
+    // Over by itself: what it was waiting for no longer matters.
+    expect(headline(advance(bridging, 'completed', 'done'), 'price').title).not.toContain('Waiting')
+  })
+
   it('walks a reverse swap of plain BCH without a Cauldron step', () => {
     const reverse: SwapRecord = { ...base, direction: 'out', bchAsset: 'BCH', amountIn: '100000' }
     const sent = advance({ ...reverse, bchTxid: 'beef' }, 'deposit-sent', 'BCH deposit sent')

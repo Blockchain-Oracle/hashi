@@ -6,7 +6,7 @@ import {
   BCH_BLOCK_SECONDS,
   CAULDRON_LEG_SECONDS,
   NEAR_BCH_CONFIRMATIONS,
-  NEAR_UTXO_DEADLINE_MS,
+  NEAR_BCH_DEADLINE_MS,
   THORCHAIN_PAYOUT_SECONDS,
 } from '@/lib/constants/limits'
 import { ProviderError } from '@/lib/http'
@@ -22,6 +22,7 @@ import { minerFeeSats, proceedsFromSell, routerFeeSats, spendableForBuy } from '
 import { depositApprovals } from './costs'
 import { nearDepositMs } from './expiry'
 import { PLACEHOLDER_ADDRESS } from './placeholders'
+import { less, momentSlippage } from './slippage'
 import {
   type BridgePair,
   type CauldronLeg,
@@ -274,7 +275,7 @@ async function quoteOut(
           recipient: req.addresses?.stableSide ?? PLACEHOLDER_ADDRESS[kind],
           refundTo: req.addresses?.bchPlain ?? PLACEHOLDER_ADDRESS.bch,
           slippageBps: req.slippageBps,
-          deadline: new Date(now + NEAR_UTXO_DEADLINE_MS),
+          deadline: new Date(now + NEAR_BCH_DEADLINE_MS),
         },
         signal,
       )
@@ -307,7 +308,7 @@ async function quoteOut(
         }
       }
       amountOut = fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals)
-      minAmountOut = (amountOut * (BPS - BigInt(req.slippageBps))) / BPS
+      minAmountOut = less(amountOut, req.slippageBps)
       etaSeconds = (quote.total_swap_seconds ?? BCH_BLOCK_SECONDS) + THORCHAIN_PAYOUT_SECONDS
       expiresAt = quote.expiry * 1000
       rawBridge = quote
@@ -326,8 +327,8 @@ async function quoteOut(
     throw error
   }
 
-  // Selling PUSD or MUSD first: the sale may also slip, and the bridge is quoted for what it produced.
-  if (leg) minAmountOut = (minAmountOut * (BPS - BigInt(req.slippageBps))) / BPS
+  // The sale of PUSD or MUSD, and the bridge's own quote, are made moments after this price: they may move a little too.
+  minAmountOut = less(minAmountOut, momentSlippage(req.slippageBps))
 
   return {
     ok: true,

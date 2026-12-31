@@ -171,6 +171,16 @@ export function publicView(record: CardRecord) {
 
 export type SwapView = ReturnType<typeof publicView>
 
+/** What an agent tells a person whose swap waits for its price, or is on its way back; empty on its usual course. */
+function offCourse(progress: SwapView['progress']): string {
+  if (!progress?.trouble) return ''
+  const refund =
+    progress.refundAt === undefined
+      ? ''
+      : ` Until ${new Date(progress.refundAt).toISOString()}; then the deposit starts coming back.`
+  return `${progress.title}. ${progress.note}${refund}`
+}
+
 /** The swap in words, for agents that read text (and for the model to talk about it). */
 export function viewText(view: SwapView): string {
   const mark = { done: '✓', active: '…', failed: '✗', pending: '·' } as const
@@ -183,7 +193,7 @@ export function viewText(view: SwapView): string {
         ? `Cauldron stayed under the floor, so the BCH went back to the wallet; it can be swapped into ${view.to} on hashi.cash.`
         : view.stopped
           ? `Stopped: ${view.note ?? view.status}.`
-          : `In progress (${view.status}). ${view.note ?? ''}`.trim()
+          : `In progress (${view.status}). ${view.note ?? offCourse(view.progress)}`.trim()
   return [
     `Hashi swap ${view.id}: ${view.pay?.amount ?? ''} → ${view.receive.symbol}. ${head}`,
     ...lines,

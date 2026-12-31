@@ -16,6 +16,7 @@ import { WalletMark } from '@/features/wallets/wallet-mark'
 import { CHAINS, type ChainId, connects } from '@/lib/constants/chains'
 import { depositApprovals, type FeeLineId } from '@/lib/engine/costs'
 import type { SideAsset } from '@/lib/engine/pair'
+import { comesBackNote } from '@/lib/engine/slippage'
 import { PROVIDERS, type Route } from '@/lib/engine/types'
 import {
   displayDecimals,
@@ -73,8 +74,9 @@ function approvals(route: Route, selfSend: boolean, signer: (chain: ChainId) => 
 }
 
 /** What happens if the price moves, in the words the provider's own rules support. */
-function safetyNote(route: Route): string {
+function safetyNote(route: Route, slippageBps: number): string {
   if (route.provider === 'cauldron') return 'One transaction: it trades at this price or not at all.'
+  if (route.pair.direction === 'out') return comesBackNote(route.provider, slippageBps)
   return route.provider === 'near'
     ? 'If the price moves too far or the deposit is late, it is refunded.'
     : 'If the price moves too far, it is refunded, minus the network fee.'
@@ -234,9 +236,7 @@ export function Review({
                   </p>
                   <p className="flex items-center justify-between gap-3">
                     Slippage
-                    <span className="font-mono text-foreground">
-                      {(swap.state.slippageBps / 100).toFixed(2)}%
-                    </span>
+                    <span className="font-mono text-foreground">{(swap.slippageBps / 100).toFixed(2)}%</span>
                   </p>
                 </div>
               </Fold>
@@ -299,7 +299,7 @@ export function Review({
             />
           ) : null}
         </dl>
-        <p className="mx-6 mt-1 mb-3 text-muted-foreground text-xs">{safetyNote(route)}</p>
+        <p className="mx-6 mt-1 mb-3 text-muted-foreground text-xs">{safetyNote(route, swap.slippageBps)}</p>
       </ModalBody>
 
       <ModalFooter className="grid grid-cols-[auto_1fr] gap-2">

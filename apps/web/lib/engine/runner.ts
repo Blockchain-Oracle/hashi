@@ -29,7 +29,12 @@ import {
 } from '@/lib/constants/assets'
 import { CHAINS, type ChainKind } from '@/lib/constants/chains'
 import { ARRIVAL_MIN_COIN_SATS, BCH_SEND_FEE_SATS } from '@/lib/constants/fees'
-import { ASKED_LOOK_MS, DEFAULT_SLIPPAGE_BPS, NEAR_UTXO_DEADLINE_MS } from '@/lib/constants/limits'
+import {
+  ASKED_LOOK_MS,
+  DEFAULT_SLIPPAGE_BPS,
+  FRESH_PRICE_MS,
+  NEAR_BCH_DEADLINE_MS,
+} from '@/lib/constants/limits'
 import {
   approveIfNeeded,
   ensureChain,
@@ -38,23 +43,27 @@ import {
   transferCoin,
 } from '@/lib/evm/actions'
 import { displayDecimals, formatAmount } from '@/lib/format'
+import { ProviderError } from '@/lib/http'
 import { getRouter, offeredBelowFloor, routerAsset } from '@/lib/providers/cauldron'
 import {
+  comingBack,
   depositSeen,
   getNearQuote,
   getNearStatus,
   mayBePaid,
   type NearQuoteResponse,
   type NearStatusResponse,
+  type NearSwapType,
   refundWords,
   submitNearDeposit,
+  unfilled,
 } from '@/lib/providers/near'
 import { getThorQuote, getThorStatus, THORCHAIN_DECIMALS, type ThorQuote } from '@/lib/providers/thorchain'
 import { wordsOf } from '@/lib/said-no'
 import { askSolana } from '@/lib/solana/ask-wallet'
 import { prepareArrival, registerArrival, tradesOnArrival } from './arrival-terms'
 import { proceedsFromSell } from './cauldron-fees'
-import { nearDepositMs, quoteDeadline, quoteRanOut } from './expiry'
+import { nearDepositMs, quoteDeadline, quoteRanOut, refundBegan, signedTooLate } from './expiry'
 import {
   type AskedSide,
   type BitcoinSide,
@@ -69,6 +78,8 @@ import {
   type TronSide,
 } from './outside-pay'
 import { coinKey, findPayout, payoutArrived, payoutCoins, watchesPayout } from './payout'
+import { waitsOnPrice } from './price-look'
+import { less, momentSlippage } from './slippage'
 import { advance, type PendingSend, type SwapRecord, without, withoutSending } from './swap'
 import { isLocal, type Pair, PROVIDERS, type RouteVia, type SwapAddresses } from './types'
 
@@ -144,7 +155,6 @@ export { quoteDeadline }
 
 /** How long to wait for a just-broadcast sale to show up before paying the bridge from it. */
 const SEEN_TIMEOUT_MS = 30_000
-const BPS = 10_000n
 
 function coinOf(record: Pick<SwapRecord, 'stable'>) {
   const coin = OUTSIDE_COINS.find(
@@ -196,9 +206,16 @@ function fromThorUnits(amount: bigint, decimals: number) {
     : amount / 10n ** BigInt(THORCHAIN_DECIMALS - decimals)
 }
 
-/** `amount` less the person's slippage. */
+const slippageOf = (record: Pick<SwapRecord, 'slippageBps'>) => record.slippageBps ?? DEFAULT_SLIPPAGE_BPS
+
+/** `amount` less the swap's slippage. */
 function lessSlippage(amount: bigint, record: Pick<SwapRecord, 'slippageBps'>) {
-  return (amount * (BPS - BigInt(record.slippageBps ?? DEFAULT_SLIPPAGE_BPS))) / BPS
+  return less(amount, slippageOf(record))
+}
+
+/** `amount` less what a price may move in moments (a sale about to be signed, a quote about to be taken again). */
+function lessAMoment(amount: bigint, record: Pick<SwapRecord, 'slippageBps'>) {
+  return less(amount, momentSlippage(slippageOf(record)))
 }
 
 function bchText(amount: bigint, asset: BchAssetId) {
@@ -294,55 +311,25 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
     throw new Error('Sending it yourself works into Bitcoin Cash through NEAR Intents only')
 
   if (pair.direction === 'out') {
-    if (pair.bchAsset === 'BCH') {
-      const priced = await priceBridgeOut(base, amount, log)
-      return advance(base, 'quoted', `${PROVIDERS[provider].name} quote with deposit address`, priced.patch)
-    }
-    // PUSD or MUSD: the Cauldron sale comes first, and the bridge receives what it leaves after its fees.
-    const sale = await getRouter().quote({
-      sell: routerAsset(pair.bchAsset),
-      buy: 'bch',
-      amount,
-      side: 'sell',
-    })
-    const net = proceedsFromSell(BigInt(sale.output_amount ?? '0'), sale.pools)
-    log('cauldron', `sale ≈ ${sale.output_amount} sats over ${sale.pools} pools; ${net} sats after its fees`)
-    if (!(params.oneApproval && provider === 'near')) {
+    const sale = pair.bchAsset === 'BCH' ? undefined : await saleSats(pair.bchAsset, amount, log)
+    // Two approvals: the bridge is quoted once the sale is done, for what it paid.
+    if (sale !== undefined && !(params.oneApproval && provider === 'near')) {
       return advance(base, 'quoted', `Sale of ${pair.bchAsset} on Cauldron ready to build`, {
-        bchSats: (net - BCH_SEND_FEE_SATS).toString(),
+        bchSats: (sale - BCH_SEND_FEE_SATS).toString(),
       })
     }
     // One approval: NEAR takes a band of deposit amounts (FLEX_INPUT), and the sale pays its address directly.
-    const response = await getNearQuote({
-      dry: false,
-      swapType: 'FLEX_INPUT',
-      originAsset: NEAR_BCH_ASSET_ID,
-      destinationAsset: pair.coin.nearAssetId,
-      amount: net,
-      recipient: stableSide,
-      refundTo: addresses.bchPlain,
-      slippageBps,
-      deadline: new Date(now + NEAR_UTXO_DEADLINE_MS),
-    })
-    const raw = response.quote.depositAddress
-    if (!raw) throw new Error('NEAR Intents returned no deposit address')
-    // NEAR pays at least minAmountOut for any deposit from minAmountIn up; it must still keep the review's promise.
+    const priced =
+      sale === undefined
+        ? await priceBridgeOut(base, amount, log)
+        : await priceBridgeOut(base, sale, log, 'FLEX_INPUT')
     const promised = params.quoted ? BigInt(params.quoted.minAmountOut) : undefined
-    const minOut = BigInt(response.quote.minAmountOut)
-    if (promised !== undefined && minOut < promised) {
+    if (promised !== undefined && priced.minOut < promised) {
       throw new Error(
-        `Prices moved: NEAR Intents would now pay at least ${coinText(minOut, base)}, under the ${coinText(promised, base)} shown. Nothing was sent; review the new quote.`,
+        `Prices moved: ${PROVIDERS[provider].name} would now pay at least ${coinText(priced.minOut, base)}, under the ${coinText(promised, base)} shown. Nothing was sent; review the new quote.`,
       )
     }
-    log(
-      'quote',
-      `NEAR deposit ${raw}; takes ${response.quote.minAmountIn}–${response.quote.amountIn}+ sats; pays at least ${minOut}`,
-    )
-    return advance(base, 'quoted', 'NEAR Intents quote with deposit address', {
-      depositAddress: normalizeBchAddress(raw),
-      bridgeQuote: response,
-      bchSats: response.quote.amountIn,
-    })
+    return advance(base, 'quoted', `${PROVIDERS[provider].name} quote with deposit address`, priced.patch)
   }
 
   // Into PUSD or MUSD: the bridge pays this swap's own contract, which trades the BCH without the wallet. Its public
@@ -427,49 +414,83 @@ export async function startSwap(params: StartParams, log: Log): Promise<SwapReco
   })
 }
 
+/** What Cauldron pays for a whole PUSD or MUSD sale right now, after its fees, in sats. */
+async function saleSats(asset: 'PUSD' | 'MUSD', amount: bigint, log: Log): Promise<bigint> {
+  const sale = await getRouter().quote({ sell: routerAsset(asset), buy: 'bch', amount, side: 'sell' })
+  const net = proceedsFromSell(BigInt(sale.output_amount ?? '0'), sale.pools)
+  log('cauldron', `sale ≈ ${sale.output_amount} sats over ${sale.pools} pools; ${net} sats after its fees`)
+  return net
+}
+
+/** NEAR's quote for `sats` of BCH going out: a price alone (`dry`), or one with a deposit address. */
+function nearOut(
+  record: SwapRecord,
+  sats: bigint,
+  { dry, swapType, signal }: { dry: boolean; swapType: NearSwapType; signal?: AbortSignal },
+) {
+  return getNearQuote(
+    {
+      dry,
+      swapType,
+      originAsset: NEAR_BCH_ASSET_ID,
+      destinationAsset: coinOf(record).nearAssetId,
+      amount: sats,
+      recipient: stableSideOf(record),
+      refundTo: record.addresses.bchPlain,
+      slippageBps: slippageOf(record),
+      deadline: new Date(Date.now() + NEAR_BCH_DEADLINE_MS),
+    },
+    signal,
+  )
+}
+
+/**
+ * THORChain's quote for `sats` of BCH going out. No refund address: it does not fit a Bitcoin Cash memo, so THORChain
+ * refunds to the deposit's first input, which sendToBridge makes the person's own receive address.
+ */
+function thorOut(record: SwapRecord, sats: bigint, signal?: AbortSignal) {
+  const toAsset = coinOf(record).thorchainAsset
+  if (!toAsset) throw new Error('THORChain has no pool for this coin')
+  return getThorQuote(
+    {
+      fromAsset: THORCHAIN_BCH_ASSET,
+      toAsset,
+      amount: sats,
+      destination: stableSideOf(record),
+      toleranceBps: slippageOf(record),
+    },
+    signal,
+  )
+}
+
 /**
  * A bridge quote for sending `sats` of BCH out to the other chain: NEAR's deposit address, or THORChain's vault and
- * memo. `minOut`: the least it pays, in the receiving coin's base units.
+ * memo. `out` is what it expects to pay and `minOut` the least, in the receiving coin's base units.
  */
-async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
+async function priceBridgeOut(
+  record: SwapRecord,
+  sats: bigint,
+  log: Log,
+  swapType: NearSwapType = 'EXACT_INPUT',
+) {
   const coin = coinOf(record)
-  const stableSide = stableSideOf(record)
-  const slippageBps = record.slippageBps ?? DEFAULT_SLIPPAGE_BPS
+  const bridgeQuotedAt = Date.now()
   if (record.provider === 'near') {
-    const response = await getNearQuote({
-      dry: false,
-      swapType: 'EXACT_INPUT',
-      originAsset: NEAR_BCH_ASSET_ID,
-      destinationAsset: coin.nearAssetId,
-      amount: sats,
-      recipient: stableSide,
-      refundTo: record.addresses.bchPlain,
-      slippageBps,
-      deadline: new Date(Date.now() + NEAR_UTXO_DEADLINE_MS),
-    })
+    const response = await nearOut(record, sats, { dry: false, swapType })
     const raw = response.quote.depositAddress
     if (!raw) throw new Error('NEAR Intents returned no deposit address')
     const depositAddress = normalizeBchAddress(raw)
     log(
       'quote',
-      `NEAR deposit ${depositAddress}; in ${response.quote.amountIn}; out ${response.quote.amountOut} (min ${response.quote.minAmountOut}); deadline ${response.quote.deadline}`,
+      `NEAR deposit ${depositAddress}; in ${response.quote.amountIn} (from ${response.quote.minAmountIn}); out ${response.quote.amountOut} (min ${response.quote.minAmountOut}); deadline ${response.quote.deadline}`,
     )
     return {
+      out: BigInt(response.quote.amountOut),
       minOut: BigInt(response.quote.minAmountOut),
-      patch: { depositAddress, bridgeQuote: response, bchSats: response.quote.amountIn },
+      patch: { depositAddress, bridgeQuote: response, bridgeQuotedAt, bchSats: response.quote.amountIn },
     }
   }
-  const thorAsset = coin.thorchainAsset
-  if (!thorAsset) throw new Error('THORChain has no pool for this coin')
-  // No refund address: it does not fit a Bitcoin Cash memo, so THORChain refunds to the deposit's first input,
-  // which sendToBridge makes the person's own receive address.
-  const quote = await getThorQuote({
-    fromAsset: THORCHAIN_BCH_ASSET,
-    toAsset: thorAsset,
-    amount: sats,
-    destination: stableSide,
-    toleranceBps: slippageBps,
-  })
+  const quote = await thorOut(record, sats)
   if (!quote.inbound_address || !quote.memo) throw new Error('THORChain returned no vault or memo')
   const minimum = quote.recommended_min_amount_in ? BigInt(quote.recommended_min_amount_in) : 0n
   if (sats < minimum) throw new Error(`THORChain needs at least ${bchText(minimum, 'BCH')} for this route`)
@@ -477,17 +498,146 @@ async function priceBridgeOut(record: SwapRecord, sats: bigint, log: Log) {
     'quote',
     `THORChain vault ${quote.inbound_address}; memo ${quote.memo}; expected ${quote.expected_amount_out}`,
   )
+  const out = fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals)
   return {
-    minOut: lessSlippage(fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals), record),
+    out,
+    minOut: lessSlippage(out, record),
     patch: {
       depositAddress: normalizeBchAddress(quote.inbound_address),
       memo: quote.memo,
       ...(quote.router ? { router: quote.router } : {}),
       bridgeQuote: quote,
+      bridgeQuotedAt,
       bchSats: sats.toString(),
     },
   }
 }
+
+const quoteAge = (record: SwapRecord) => Date.now() - (record.bridgeQuotedAt ?? record.createdAt)
+
+/**
+ * A cash-out whose bridge price is no longer fresh: the wallet may be asked minutes after the review, and a payment sent
+ * at an old price can wait at the bridge until its refund. A new price the person just accepted is always taken anew.
+ */
+function needsNewPrice(record: SwapRecord, options: StepOptions): boolean {
+  return options.accept?.stage === 'bridge' || quoteAge(record) >= FRESH_PRICE_MS
+}
+
+/**
+ * The swap with the bridge's price now, held to what the person accepted; `kept` says where their money is if it no
+ * longer does. NEAR gives a new deposit address with it. The old one was never paid: Hashi alone sends a Bitcoin Cash
+ * payment, and one whose answer was lost is settled before this. Saved before the wallet is asked.
+ */
+async function atPriceNow(
+  record: SwapRecord,
+  sats: bigint,
+  kept: string,
+  log: Log,
+  options: StepOptions,
+  swapType?: NearSwapType,
+): Promise<SwapRecord> {
+  const priced = await priceBridgeOut(record, sats, log, swapType)
+  const { quoted } = record
+  const promised = quoted ? BigInt(quoted.minAmountOut) : undefined
+  const floor = options.accept?.stage === 'bridge' ? options.accept.floor : promised
+  if (floor !== undefined && priced.minOut < floor) {
+    const next = lessAMoment(priced.minOut, record)
+    throw new PriceMovedError(
+      `Prices moved: ${PROVIDERS[record.provider].name} would now pay about ${coinText(priced.out, record)}, and at least ${coinText(next, record)}, under the ${coinText(floor, record)} you accepted. ${kept}`,
+      'bridge',
+      next,
+    )
+  }
+  // The least the person has agreed to, not this quote's own: the next one may be a little lower again.
+  const least = promised !== undefined && floor !== undefined && floor < promised ? floor : promised
+  const next: SwapRecord = {
+    ...record,
+    ...priced.patch,
+    updatedAt: Date.now(),
+    ...(quoted && least !== undefined
+      ? { quoted: { ...quoted, amountOut: priced.out.toString(), minAmountOut: least.toString() } }
+      : {}),
+  }
+  await options.checkpoint?.(next)
+  return next
+}
+
+/** How long the last look at a price may take before the payment goes out without it. */
+const LAST_LOOK_MS = 8_000
+
+/**
+ * What the bridge would pay for `sats` right now, with no quote taken: zero when it answers that it can't take them
+ * (halted, nobody to fill it), undefined when it cannot be read.
+ */
+async function bridgePays(record: SwapRecord, sats: bigint, log: Log): Promise<bigint | undefined> {
+  const signal = AbortSignal.timeout(LAST_LOOK_MS)
+  try {
+    if (record.provider === 'near') {
+      const { quote } = await nearOut(record, sats, { dry: true, swapType: 'EXACT_INPUT', signal })
+      return BigInt(quote.amountOut)
+    }
+    const quote = await thorOut(record, sats, signal)
+    return fromThorUnits(BigInt(quote.expected_amount_out), coinOf(record).decimals)
+  } catch (error) {
+    log('price', `not read again: ${wordsOf(error)}`)
+    return refusesTrade(error) ? 0n : undefined
+  }
+}
+
+/** A bridge's own "no" to a trade, not a limit on asking, a timeout or a fault on its side. */
+function refusesTrade(error: unknown): boolean {
+  const status = error instanceof ProviderError ? error.status : undefined
+  return status !== undefined && status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status)
+}
+
+/** What the swap's own quote expects the bridge to pay, and the least it may. */
+function quotedOut(record: SwapRecord): { out: bigint; minOut: bigint } {
+  if (record.provider === 'near') {
+    const { quote } = record.bridgeQuote as NearQuoteResponse
+    return { out: BigInt(quote.amountOut), minOut: BigInt(quote.minAmountOut) }
+  }
+  const { expected_amount_out } = record.bridgeQuote as ThorQuote
+  const out = fromThorUnits(BigInt(expected_amount_out), coinOf(record).decimals)
+  return { out, minOut: lessSlippage(out, record) }
+}
+
+/**
+ * The bridge's price now, when it has fallen too far for a signed payment of `sats` to go out; undefined when it may. A
+ * wallet can sit on its request (15 minutes, on 2026-12-31, while BCH fell: the swap could no longer be filled when it
+ * reached NEAR, and waited hours for its refund). So one signed late goes out only while at least half the room between
+ * the expected price and the least one is still there. A price that cannot be read never holds one back.
+ */
+async function pricedOut(record: SwapRecord, sats: bigint, log: Log): Promise<bigint | undefined> {
+  if (quoteAge(record) < FRESH_PRICE_MS) return undefined
+  const { out, minOut } = quotedOut(record)
+  const now = await bridgePays(record, sats, log)
+  if (now === undefined) return undefined
+  log('price', `${now} now, ${out} quoted, ${minOut} least`)
+  return (now - minOut) * 2n >= out - minOut ? undefined : now
+}
+
+/** Before a payment the wallet has just signed goes to a bridge: in time, and at a price that still leaves room. */
+async function stillWorthSending(record: SwapRecord, sats: bigint, kept: string, log: Log): Promise<void> {
+  stillOpen(record)
+  const now = await pricedOut(record, sats, log)
+  if (now === undefined) return
+  const bridge = PROVIDERS[record.provider].name
+  if (now === 0n) throw new Error(`${bridge} can't take this swap right now. ${kept} Try again in a while.`)
+  const floor = lessAMoment(lessSlippage(now, record), record)
+  throw new PriceMovedError(
+    `Prices moved while your wallet was open: ${bridge} would now pay about ${coinText(now, record)}, and at least ${coinText(floor, record)}, not the ${coinText(quotedOut(record).out, record)} you were asked at. ${kept}`,
+    'bridge',
+    floor,
+  )
+}
+
+/** Whether a signed payment to the bridge whose answer was lost may be sent again: the same rules as the first time. */
+export async function mayResend(record: SwapRecord, log: Log): Promise<boolean> {
+  if (signedTooLate(record)) return false
+  return !record.bchSats || (await pricedOut(record, BigInt(record.bchSats), log)) === undefined
+}
+
+const NOTHING_SENT = 'Nothing was sent.'
 
 /**
  * A swap still waiting for its first approval when its quote runs out ends as expired: nothing was sent. NEAR is
@@ -519,8 +669,13 @@ export async function expireIfStale(
  * past it, nothing is broadcast and the person starts a new swap (a late deposit would come back as a refund).
  */
 function stillOpen(record: SwapRecord) {
-  if (quoteRanOut(record)) throw new Error(RAN_OUT)
+  if (!signedTooLate(record)) return
+  // Out of Bitcoin Cash the next approval takes a new price by itself.
+  throw new Error(record.direction === 'out' && !quoteRanOut(record) ? SIGNED_LATE : RAN_OUT)
 }
+
+const SIGNED_LATE =
+  'That approval took too long, so its price is too old to send. Nothing was sent: approve again at the price now.'
 
 /**
  * Asks NEAR about a swap's own deposit address: the same record while it still waits for a deposit, or the swap on its
@@ -641,51 +796,85 @@ export async function sendDeposit(
   // Reverse: everything is signed by the Bitcoin Cash wallet.
   if (!bch) throw new Error('Connect a Bitcoin Cash wallet first')
   const asset = record.bchAsset
-  const near = record.provider === 'near' ? (record.bridgeQuote as NearQuoteResponse | undefined) : undefined
+  if (asset !== 'BCH') {
+    const near =
+      record.provider === 'near' ? (record.bridgeQuote as NearQuoteResponse | undefined) : undefined
+    return near?.quoteRequest.swapType === 'FLEX_INPUT'
+      ? sellIntoBridge(record, asset, bch, log, options)
+      : sellThenBridge(record, bch, log, options)
+  }
+  const priced = needsNewPrice(record, options)
+    ? await atPriceNow(record, amount, NOTHING_SENT, log, options)
+    : record
+  return sendToBridge(priced, bch, await bch.coins(), log, options)
+}
 
-  if (asset !== 'BCH' && near?.quoteRequest.swapType === 'FLEX_INPUT') {
-    // One approval: the Cauldron sale pays its proceeds straight to NEAR's deposit address.
-    const depositAddress = record.depositAddress as string
+/** One approval: the Cauldron sale of PUSD or MUSD pays its proceeds straight to NEAR's deposit address. */
+async function sellIntoBridge(
+  record: SwapRecord,
+  asset: 'PUSD' | 'MUSD',
+  bch: BchSide,
+  log: Log,
+  options: StepOptions,
+): Promise<SwapRecord> {
+  const amount = BigInt(record.amountIn)
+  const priceNow = async (from: SwapRecord) =>
+    atPriceNow(from, await saleSats(asset, amount, log), NOTHING_SENT, log, options, 'FLEX_INPUT')
+  const build = async (swap: SwapRecord) => {
+    const to = swap.depositAddress as string
+    const { quote } = swap.bridgeQuote as NearQuoteResponse
     const trade = await prepareTokenSell({
       asset,
       amount,
       coins: await bch.coins(),
       receive: bch.receive,
-      proceedsTo: depositAddress,
+      proceedsTo: to,
     })
-    const paid = satsPaidTo(trade.build, depositAddress)
-    const minimum = BigInt(near.quote.minAmountIn)
+    const paid = satsPaidTo(trade.build, to)
+    // NEAR takes a deposit as small as the swap's whole slippage allows and still owes the same least, so a sale that
+    // paid less would use up the room meant for the wait. Only a moment's move is let through.
+    const least = lessAMoment(BigInt(quote.amountIn), swap)
     log(
       'build',
-      `sale pays ${paid} sats to NEAR (needs ≥ ${minimum}); ${trade.build.route.pools} pools${trade.hashiPays === undefined ? '' : `; Hashi pays the ${trade.hashiPays}-sat fee`}`,
+      `sale pays ${paid} sats to NEAR (needs ≥ ${least}); ${trade.build.route.pools} pools${trade.hashiPays === undefined ? '' : `; Hashi pays the ${trade.hashiPays}-sat fee`}`,
     )
-    if (paid < minimum)
-      throw new Error('Prices moved: the sale would pay NEAR less than its minimum. Ask for a new quote.')
-    log('approve', `sell ${amount} ${asset} and pay NEAR in one transaction`)
-    const signed = await signRouterBuild(
-      bch.manager,
-      trade.build,
-      trade.owners,
-      `Sell ${asset} and send to NEAR Intents`,
-    )
-    const sent = await sendSigned(
-      record,
-      signed,
-      {
-        stage: 'deposit',
-        status: 'deposit-sent',
-        note: 'Sale and deposit in one transaction',
-        patch: { bchSats: paid.toString(), approvals: record.approvals + 1 },
-      },
-      options,
-    )
-    log('sent', sent.bchTxid as string)
-    void submitNearDeposit(sent.bchTxid as string, depositAddress).catch(() => {})
-    return sent
+    return { trade, paid, short: paid < least || paid < BigInt(quote.minAmountIn) }
   }
 
-  if (asset !== 'BCH') return sellThenBridge(record, bch, log, options)
-  return sendToBridge(record, bch, await bch.coins(), log, options)
+  let swap = needsNewPrice(record, options) ? await priceNow(record) : record
+  let sale = await build(swap)
+  // The pools moved since the quote: one for what they pay now.
+  if (sale.short) {
+    swap = await priceNow(swap)
+    sale = await build(swap)
+  }
+  if (sale.short)
+    throw new Error(
+      `Cauldron's price is moving too fast for this sale. ${NOTHING_SENT} Try again in a moment.`,
+    )
+  log('approve', `sell ${amount} ${asset} and pay NEAR in one transaction`)
+  const { trade, paid } = sale
+  const signed = await signRouterBuild(
+    bch.manager,
+    trade.build,
+    trade.owners,
+    `Sell ${asset} and send to NEAR Intents`,
+  )
+  await stillWorthSending(swap, paid, NOTHING_SENT, log)
+  const sent = await sendSigned(
+    swap,
+    signed,
+    {
+      stage: 'deposit',
+      status: 'deposit-sent',
+      note: 'Sale and deposit in one transaction',
+      patch: { bchSats: paid.toString(), approvals: swap.approvals + 1 },
+    },
+    options,
+  )
+  log('sent', sent.bchTxid as string)
+  void submitNearDeposit(sent.bchTxid as string, swap.depositAddress as string).catch(() => {})
+  return sent
 }
 
 /**
@@ -700,13 +889,12 @@ async function sellThenBridge(
   options: StepOptions,
 ): Promise<SwapRecord> {
   const asset = record.bchAsset as 'PUSD' | 'MUSD'
-  const provider = PROVIDERS[record.provider].name
   let current = record
 
   if (!current.cauldronTxid) {
     const amount = BigInt(current.amountIn)
     const expected = BigInt(current.bchSats ?? '0') + BCH_SEND_FEE_SATS
-    const floor = options.accept?.stage === 'sale' ? options.accept.floor : lessSlippage(expected, current)
+    const floor = options.accept?.stage === 'sale' ? options.accept.floor : lessAMoment(expected, current)
     const trade = await withFloor(
       async () =>
         prepareTokenSell({
@@ -721,7 +909,7 @@ async function sellThenBridge(
         new PriceMovedError(
           `Prices moved: Cauldron now gives about ${bchText(offered, 'BCH')} for your ${asset}, under the ${bchText(floor, 'BCH')} this swap allows. Nothing was sold.`,
           'sale',
-          lessSlippage(offered, current),
+          lessAMoment(offered, current),
         ),
     )
     const proceeds = satsPaidTo(trade.build, bch.receive.plain)
@@ -771,18 +959,11 @@ async function sellThenBridge(
       `Your ${asset} sale did not go through: a coin it needed was spent by another transaction now in a block (usually another trade on the same Cauldron pool). Nothing was sold; approve again to sell at the current price.`,
     )
   }
-  const priced = await priceBridgeOut(current, BigInt(current.bchSats ?? '0'), log)
-  const promised = current.quoted ? BigInt(current.quoted.minAmountOut) : undefined
-  const floor = options.accept?.stage === 'bridge' ? options.accept.floor : promised
-  if (floor !== undefined && priced.minOut < floor) {
-    throw new PriceMovedError(
-      `Prices moved: ${provider} would now pay at least ${coinText(priced.minOut, current)}, under the ${coinText(floor, current)} you accepted. Your ${asset} was sold; the BCH is in your wallet.`,
-      'bridge',
-      lessSlippage(priced.minOut, current),
-    )
-  }
-  return sendToBridge({ ...current, ...priced.patch }, bch, coins, log, options)
+  const priced = await atPriceNow(current, BigInt(current.bchSats ?? '0'), soldFor(asset), log, options)
+  return sendToBridge(priced, bch, coins, log, options)
 }
+
+const soldFor = (asset: BchAssetId) => `Your ${asset} was sold; the BCH is in your wallet.`
 
 /** One BCH payment to the bridge (with THORChain's memo), from the person's receive address first. */
 async function sendToBridge(
@@ -810,6 +991,7 @@ async function sendToBridge(
     `send ${value} sats to ${depositAddress}${memo ? ` with memo ${memo}` : ''} (${plan.sponsor ? `fee ${plan.sponsor.cost} paid by Hashi` : `fee ${plan.feeSats}`})`,
   )
   const signed = await signPlanned(bch.manager, plan, `Send BCH to ${PROVIDERS[record.provider].name}`)
+  await stillWorthSending(record, value, record.cauldronTxid ? soldFor(record.bchAsset) : NOTHING_SENT, log)
   const sent = await sendSigned(
     record,
     signed,
@@ -905,7 +1087,8 @@ async function depositDropped(record: SwapRecord, log: Log): Promise<boolean> {
   // Bounded: a long-running server (the MCP's) checks many swaps over its life.
   if (dropCheckedAt.size > 500) dropCheckedAt.clear()
   dropCheckedAt.set(txid, now)
-  return goneForGood(txid, record.sentRaw, log, !quoteRanOut(record))
+  // It was out once, and the person was told so: again until the bridge would only send it back.
+  return goneForGood(txid, record.sentRaw, log, !refundBegan(record))
 }
 
 /**
@@ -966,10 +1149,14 @@ async function sendSigned(
 const UNCONFIRMED =
   "Hashi can't confirm yet whether your last payment went out: the network hasn't seen it, and nothing proves it never will. Your approval stays saved and nothing new is signed; check again in a few minutes."
 
+/** Never seen, and no longer worth sending. A new swap spends the same coins, which also proves this one dead. */
+const TOO_OLD =
+  "The network hasn't seen your last payment, and its price is too old to send it now. Check your wallet: if the coins are still there, start a new swap. If the payment does show up, this swap carries on by itself."
+
 /**
  * Settles a send whose answer was lost. On the network: the swap moves on as if the answer had come. Proven dead
  * (a coin it spends was spent by another confirmed transaction): it never went out, and the swap carries on to a
- * new approval. Otherwise the same transaction is sent again, unless it pays a bridge whose quote has run out; if it
+ * new approval. Otherwise the same transaction is sent again, unless it pays a bridge at a price now too old; if it
  * is refused without proof, the outcome stays open. Nothing new is ever signed while it is open.
  */
 export async function settlePending(record: SwapRecord, options: StepOptions, log: Log): Promise<SwapRecord> {
@@ -990,7 +1177,7 @@ export async function settlePending(record: SwapRecord, options: StepOptions, lo
       await options.checkpoint?.(cleared)
       return cleared
     }
-    if (sending.stage === 'deposit' && quoteRanOut(record)) throw new Error(UNCONFIRMED)
+    if (sending.stage === 'deposit' && !(await mayResend(record, log))) throw new Error(TOO_OLD)
     try {
       await broadcast(sending.raw)
       log('sent again', `${txid}: the answer was lost; the same transaction is out now`)
@@ -1038,7 +1225,14 @@ async function waitForCoin(bch: BchSide, txid: string): Promise<WalletUtxo[]> {
 /** What the bridge said at a status check, for the tracker's live progress (features/activity/progress.ts). */
 export interface BridgeReading {
   at: number
-  near?: { status: string; updatedAt: number }
+  near?: {
+    status: string
+    updatedAt: number
+    /** NEAR has begun sending the deposit back, though its status still says it is processing. */
+    returning?: boolean
+    /** Past NEAR's estimate: the price now is under the least the swap may pay, so nobody can fill it. */
+    priceShort?: boolean
+  }
   thor?: {
     observed: boolean
     confirmed: boolean
@@ -1094,11 +1288,23 @@ export async function checkBridge(
     }
     const details = status.swapDetails
     const depositTx = details.originChainTxHashes[0]?.hash
-    const updatedAt = Date.parse(status.updatedAt)
-    onReading?.({
-      at: Date.now(),
-      near: { status: status.statusText, updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now() },
-    })
+    const changedAt = Date.parse(status.updatedAt)
+    const updatedAt = Number.isFinite(changedAt) ? changedAt : Date.now()
+    if (onReading) {
+      const processing = status.status === 'PROCESSING'
+      const returning = processing && comingBack(status)
+      const priceShort =
+        processing && unfilled(status) ? waitsOnPrice(current, updatedAt, details.depositedAmount) : undefined
+      onReading({
+        at: Date.now(),
+        near: {
+          status: status.statusText,
+          updatedAt,
+          ...(returning ? { returning } : {}),
+          ...(priceShort === undefined ? {} : { priceShort }),
+        },
+      })
+    }
     // Sent from outside Hashi: the first sign of the deposit is NEAR no longer waiting for one.
     if (current.status === 'quoted') {
       if (status.status === 'PENDING_DEPOSIT') return current

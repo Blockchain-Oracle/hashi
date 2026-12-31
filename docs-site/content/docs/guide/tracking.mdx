@@ -18,6 +18,8 @@ Press **Swap** and the review turns into the swap itself, in the same window. It
 | The page lost your wallet's answer (it was reloaded, say) | **Waiting for your BNB Chain wallet** (the network you pay from) · Hashi watches the deposit address itself, and carries on by itself once the payment shows |
 | Across the bridge | **On its way**, with the time left counting down and the steps below |
 | The price moved past your least | why, and **Continue at the new price** |
+| It moved after you paid | **BCH's price dropped**, with the time left for it to recover and when your BCH starts coming back |
+| It is coming back | **NEAR Intents is sending your BCH back** |
 | It landed | **Done**, with how long it took, what you received, the transaction and the fees |
 | It came back | **Refunded**, with the reason · **Try again** |
 
@@ -57,10 +59,12 @@ The same live reading runs in the window and on the swap's page: who has the swa
 | Coming out, waiting for blocks | **Waiting for block 2 of 2**, with Block 1 · Block 2 · NEAR swap filling in | time since the last block (blocks come at random, about every 10 minutes) |
 | Both blocks in | **NEAR Intents is taking the deposit** | time since the second block |
 | NEAR swapping | **NEAR Intents is swapping into USDC** | NEAR's own estimate counting down ("1:19 left"), then "+0:11 over" |
+| The price fell under your least | **BCH's price dropped**: NEAR can't pay the least you accepted right now, keeps trying, and finishes if the price recovers | the time left until the refund |
+| The refund began | **NEAR Intents is sending your BCH back** | time since it began |
 | Going in | **NEAR Intents is seeing your deposit on Base** | time waited |
 | THORChain | its stages: looking for the deposit, waiting for blocks, swapping, sending | THORChain's own confirmation and payout timers |
 
-Through NEAR Intents the page also names the refund time: "Not done by 23:04? NEAR Intents sends the BCH back to your wallet." NEAR takes a Bitcoin Cash deposit after two blocks: on a real 0.48 PUSD sale (18 Nov 2026) it started 10 minutes after the second block and paid 0.476685 USDC on Base 6 minutes later.
+Through NEAR Intents the page also names the refund time: "Not done by 23:04? NEAR Intents sends your BCH back to your wallet." NEAR's status says only that it is processing, so once a swap passes its estimate Hashi asks for the price now, once a minute, and tells you if that is what it waits for. NEAR takes a Bitcoin Cash deposit after two blocks: on a real 0.48 PUSD sale (18 Nov 2026) it started 10 minutes after the second block and paid 0.476685 USDC on Base 6 minutes later.
 
 If Hashi cannot read the bridge's status, it says so plainly and links the bridge's own explorer. The swap carries on without it.
 

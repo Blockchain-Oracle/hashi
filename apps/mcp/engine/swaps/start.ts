@@ -9,13 +9,14 @@ import { CHAINS } from '../../../web/lib/constants/chains'
 import { routeCosts } from '../../../web/lib/engine/costs'
 import { quoteRoute } from '../../../web/lib/engine/quote'
 import { startSwap } from '../../../web/lib/engine/runner'
+import { less, slippageFor } from '../../../web/lib/engine/slippage'
 import type { SwapRecord } from '../../../web/lib/engine/swap'
 import type { ProviderId } from '../../../web/lib/engine/types'
 import { checkRecipient } from '../../../web/lib/recipient'
 import { pairedWallet } from '../bch-pair'
 import { contractsReady, usdPrices } from '../site'
 import { walletSide } from './bch-wallet'
-import { type CardRecord, findCoin, logFor, newCardKey, SLIPPAGE_BPS, toBase } from './record'
+import { type CardRecord, findCoin, logFor, newCardKey, toBase } from './record'
 import { saveSwap } from './store'
 
 export type PayBy = 'wallet' | 'send' | 'gasless'
@@ -68,7 +69,7 @@ function promisedSats(record: SwapRecord): bigint | undefined {
     | undefined
   if (record.provider === 'near' && quote?.quote?.minAmountOut) return BigInt(quote.quote.minAmountOut)
   if (record.provider === 'thorchain' && quote?.expected_amount_out)
-    return (BigInt(quote.expected_amount_out) * BigInt(10_000 - SLIPPAGE_BPS)) / 10_000n
+    return less(BigInt(quote.expected_amount_out), slippageFor('in'))
   return undefined
 }
 
@@ -113,7 +114,12 @@ async function startOut(input: StartInput): Promise<{ record: CardRecord; key: s
   const reviewed = BigInt(input.minOut)
 
   const pair = { direction: 'out' as const, coin, bchAsset }
-  const outcome = await quoteRoute(input.provider, { pair, amount, slippageBps: SLIPPAGE_BPS, addresses })
+  const outcome = await quoteRoute(input.provider, {
+    pair,
+    amount,
+    slippageBps: slippageFor('out'),
+    addresses,
+  })
   if (!outcome.ok) throw new Error(outcome.message)
   const route = outcome.route
   if (route.minAmountOut < reviewed)
@@ -124,7 +130,7 @@ async function startOut(input: StartInput): Promise<{ record: CardRecord; key: s
       provider: input.provider,
       pair,
       amount,
-      slippageBps: SLIPPAGE_BPS,
+      slippageBps: slippageFor('out'),
       addresses,
       oneApproval: true,
       quoted: {
@@ -145,8 +151,7 @@ async function startOut(input: StartInput): Promise<{ record: CardRecord; key: s
     record.provider === 'near' && quote?.quote?.minAmountOut
       ? BigInt(quote.quote.minAmountOut)
       : record.provider === 'thorchain' && quote?.expected_amount_out
-        ? (fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals) * BigInt(10_000 - SLIPPAGE_BPS)) /
-          10_000n
+        ? less(fromThorUnits(BigInt(quote.expected_amount_out), coin.decimals), slippageFor('out'))
         : undefined
   if (live !== undefined && live < reviewed)
     throw new PriceMoved('Prices moved since your review. Nothing was sent: check the new price.')
@@ -182,7 +187,7 @@ async function startIn(input: StartInput): Promise<{ record: CardRecord; key: st
   const outcome = await quoteRoute(input.provider, {
     pair,
     amount,
-    slippageBps: SLIPPAGE_BPS,
+    slippageBps: slippageFor('in'),
     addresses,
     swapContract: contracts,
   })
@@ -201,7 +206,7 @@ async function startIn(input: StartInput): Promise<{ record: CardRecord; key: st
       provider: input.provider,
       pair,
       amount,
-      slippageBps: SLIPPAGE_BPS,
+      slippageBps: slippageFor('in'),
       addresses,
       oneApproval: true,
       ...(input.payBy === 'gasless' ? { gasless: true } : {}),

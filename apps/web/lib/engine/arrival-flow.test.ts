@@ -1,6 +1,6 @@
 import { binToHex, decodeTransaction, hexToBin, secp256k1 } from '@bitauth/libauth'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { type ArrivalTerms, arrivalContract } from '@/lib/bch/arrival/contract'
+import { type ArrivalTerms, arrivalContract, placeholderUnlock } from '@/lib/bch/arrival/contract'
 import { ROUTER_BUILD_FOR_CONTRACT_COIN } from '@/lib/bch/arrival/router-build.fixture'
 import { buildArrivalReturn, completeArrivalTrade, FeeShortfallError } from '@/lib/bch/arrival/trade'
 import { addressHistory, broadcast, listUnspent, rawTransaction, type Utxo } from '@/lib/bch/electrum'
@@ -111,6 +111,8 @@ describe('finishing a swap contract', () => {
     const [build] = router.build.mock.calls[0] ?? []
     expect(build.minOutput).toBe(48n)
     expect(build.funding[0].scriptHex).toBe(binToHex(arrivalContract(t).lockingBytecode))
+    // The Router refuses a contract's coin without it (31 Dec 2026).
+    expect(build.funding[0].unlockBytes).toBe(placeholderUnlock(arrivalContract(t), 'swap').length)
     const sent = decoded(vi.mocked(broadcast).mock.calls[0]?.[0] ?? '')
     // Pools' own outputs carry tokens too; the person's payout sits at the contract coin's index.
     const payout = sent.outputs[ROUTER_BUILD_FOR_CONTRACT_COIN.inputs_to_sign[0] as number]

@@ -74,15 +74,36 @@ export const ASKED_SEEN_MS = MINUTE
 /** How often a swap whose payment is not known to be out is checked again. */
 export const ASKED_CHECK_MS = 10 * SECOND
 
-/** Slippage Hashi asks for unless the person sets their own (100 = 1%). */
+/** Hashi's own slippage ("Auto") for coins coming in and for trades on Cauldron (100 = 1%). */
 export const DEFAULT_SLIPPAGE_BPS = 100
+/**
+ * Auto when BCH leaves over a bridge. The bridge swaps only after Bitcoin Cash blocks (23 minutes in the middle of 29
+ * cash-outs, 80 at worst), and the price moves meanwhile. Over 90 days of BCH prices (to 2026-12-31), a 45-minute wait
+ * ended past 1% once in 19 times, and past 3% once in 280.
+ */
+export const BCH_OUT_SLIPPAGE_BPS = 300
 
 /**
  * How long a NEAR deposit address waits before refunding. 1Click: the deadline "must exceed the time required for
- * the deposit transaction to be mined": 1 hour, and 4 hours when the deposit is on a UTXO chain (a Bitcoin Cash block
- * can take 20 minutes or more).
+ * the deposit transaction to be mined".
  */
 export const NEAR_DEADLINE_MS = HOUR
+/** The same for a Bitcoin deposit, whose block can take most of an hour. */
+export const NEAR_BITCOIN_DEADLINE_MS = 4 * HOUR
+/**
+ * The same for BCH leaving. The slowest of the 29 cash-outs timed took 80 minutes. A swap whose price has gone waits
+ * until this time and only then comes back, so a longer one keeps people waiting for nothing.
+ */
+export const NEAR_BCH_DEADLINE_MS = 2 * HOUR
+/** Of that, what a signed BCH payment must still have ahead of it when it goes out. */
+export const NEAR_BCH_TRAVEL_MS = 90 * MINUTE
+/**
+ * Out of Bitcoin Cash, a bridge's price older than this is asked for again before the wallet is, and looked at once
+ * more before a signed payment goes out.
+ */
+export const FRESH_PRICE_MS = MINUTE
+/** NEAR past its own estimate: how often Hashi asks whether the price still covers the least the swap may pay. */
+export const PRICE_LOOK_MS = MINUTE
 
 /**
  * Swap-on-arrival contract: when the BCH may go back to the person if the trade cannot happen (an hour after the
@@ -103,7 +124,6 @@ export const SWEEP_BUDGET_MS = 45 * SECOND
 export const ARRIVAL_STORE_MAX = 5_000
 /** Pool conflicts (another trade took a pool first) are rebuilt this many times before giving up for a while. */
 export const ARRIVAL_CONFLICT_RETRIES = 3
-export const NEAR_UTXO_DEADLINE_MS = 4 * HOUR
 
 /**
  * A swap whose first step is a Cauldron trade (on Bitcoin Cash, or selling PUSD or MUSD) has no bridge deadline: it

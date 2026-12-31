@@ -95,6 +95,8 @@ export interface SwapRecord {
   router?: string
   /** NEAR's signed quote, kept whole: NEAR asks integrators to keep it to settle disputes. */
   bridgeQuote?: unknown
+  /** Out of Bitcoin Cash: when that quote was taken, by this device's clock. An old one is asked for again. */
+  bridgeQuotedAt?: number
   depositTx?: string
   /** BCH arriving (forward) or leaving (reverse), and its amount. */
   bchTxid?: string

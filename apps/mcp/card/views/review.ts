@@ -2,6 +2,7 @@
 // route, where it lands and what pays (each leads back to the swap, where they're chosen), the least that arrives,
 // the time, the fees, and Pay no gas when it's offered. Then one button.
 
+import { comesBackNote, slippageFor } from '../../../web/lib/engine/slippage'
 import { chainName, coinOf } from '../assets'
 import { balanceText, notEnough, payBalance } from '../balances'
 import { logo } from '../config'
@@ -116,6 +117,7 @@ export function renderReview() {
     ${direction() === 'out' && state.quote.bchGasPaid ? '<div><dt>Bitcoin Cash network fee</dt><dd class="paid">Paid by Hashi</dd></div>' : ''}
     ${gasRow}
   </dl>
+  ${direction() === 'out' ? `<p class="safety">${ICONS.info}<span>${esc(comesBackNote(route.provider, slippageFor('out')))}</span></p>` : ''}
   ${problem ? `<p class="err center" role="alert">${esc(problem)}</p>` : ''}
   <div class="actions"><button class="btn xl primary" id="start" ${reviewReady() && !notEnough() ? '' : 'disabled'}>${flow.busy === 'starting' ? `${spinner}Starting…` : notEnough() ? `Not enough ${esc(assetOf(state.from).symbol)}` : 'Start swap'}</button></div>`,
     { live: false },

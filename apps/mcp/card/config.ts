@@ -27,5 +27,3 @@ export const PAIRING_POLL_MS = 2_000
 export const RESTORE_TIMEOUT_MS = 4_000
 /** A finished swap is still offered on the main view for an hour. */
 export const RESUME_DONE_MS = 60 * 60_000
-/** engine/swaps.ts SLIPPAGE_BPS, as review-dialog.tsx shows it. */
-export const SLIPPAGE_TEXT = '1.00% slippage'

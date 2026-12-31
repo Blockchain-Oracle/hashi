@@ -42,6 +42,7 @@ export interface QuoteRequest<P extends Pair = Pair> {
   amount: bigint
   /** `receive`: `amount` is what should arrive, and the pay amount is worked back from it (lib/engine/receive.ts). */
   exact?: 'pay' | 'receive'
+  /** 100 = 1%. The person's own, or Hashi's for the direction (lib/engine/slippage.ts). */
   slippageBps: number
   /** Real addresses once wallets are connected; without them the quote is a price only (dry). */
   addresses?: SwapAddresses

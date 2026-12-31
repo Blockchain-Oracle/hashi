@@ -28,8 +28,9 @@ Then **Swap**, or **Show the address** when you send the coins yourself.
 
 | Route | The review says |
 |---|---|
-| NEAR Intents | "If the price moves too far or the deposit is late, it is refunded." |
-| THORChain | "If the price moves too far, it is refunded, minus the network fee." |
+| NEAR Intents, into Bitcoin Cash | "If the price moves too far or the deposit is late, it is refunded." |
+| THORChain, into Bitcoin Cash | "If the price moves too far, it is refunded, minus the network fee." |
+| Either, out of Bitcoin Cash | "If the price moves more than 3% on the way, the swap stops and you get it back as BCH." (your [slippage](/docs/guide/settings); through THORChain, minus the network fee) |
 | Cauldron alone | "One transaction: it trades at this price or not at all." |
 
 ## How the least is held
@@ -38,10 +39,10 @@ Every Cauldron trade is built with a floor, and nothing trades below it:
 
 - **On Bitcoin Cash**, the floor is the number in the review.
 - **Into PUSD or MUSD**, the [swap contract](/docs/bitcoin-cash/swap-contract) will not pay you less than that number. It keeps trying, then sends the BCH back.
-- **Selling PUSD or MUSD through NEAR Intents**, NEAR's price must reach it before your wallet is asked. Otherwise Hashi asks for a new one.
-- **Through THORChain**, the sale is held to your slippage, and the bridge, asked right after it, must still pay at least that.
+- **Out of Bitcoin Cash through NEAR Intents**, NEAR's price must reach it before your wallet is asked. A quote over a minute old is taken again first, so you never approve an old price, and if the request stayed open in your wallet for over a minute, Hashi looks at the price once more: when less than half your slippage is left, it doesn't send what you signed.
+- **Through THORChain**, the sale is held to your slippage, 1% at most (it happens at once), and the bridge, asked right after it, must still pay at least that.
 
-If a price slips past a floor partway, Hashi offers **Continue at the new price**.
+If a price slips past a floor partway, Hashi offers **Continue at the new price**, and names the least that would accept.
 
 ## Where a THORChain refund goes
 

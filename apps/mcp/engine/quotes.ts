@@ -14,6 +14,7 @@ import { CHAINS } from '../../web/lib/constants/chains'
 import { costInReceiveUnits, depositGas, routeCosts } from '../../web/lib/engine/costs'
 import { quoteRoute } from '../../web/lib/engine/quote'
 import { type OutsideCosts, rankRoutes } from '../../web/lib/engine/rank'
+import { slippageFor } from '../../web/lib/engine/slippage'
 import { PROVIDERS, type ProviderId, type RouteOutcome } from '../../web/lib/engine/types'
 import {
   displayDecimals,
@@ -55,7 +56,7 @@ export interface CardRoute {
   usdOut: string | null
   best: boolean
   fastest: boolean
-  /** review-dialog.tsx: the least that can arrive (1% slippage), the rate, and each fee in dollars. */
+  /** review-dialog.tsx: the least that can arrive (Hashi's own slippage), the rate, and each fee in dollars. */
   atLeast: string
   /** The same least, in base units: the card sends it back with Start, and a worse live price is refused. */
   atLeastBase: string
@@ -222,7 +223,7 @@ export async function quoteCard(
   const req = {
     pair: { direction, coin, bchAsset },
     amount: toBase(amount, pay.decimals),
-    slippageBps: 100,
+    slippageBps: slippageFor(direction),
     swapContract: contracts,
   }
   // Paying from an EVM chain costs its gas; paying from Bitcoin Cash, its (tiny) network fee, which the engine adds.

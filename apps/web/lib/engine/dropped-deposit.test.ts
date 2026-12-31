@@ -193,4 +193,12 @@ describe('a send whose answer was lost', () => {
     chain.unreachable = true
     await expect(settle(lost())).rejects.toThrow('nothing new will be signed')
   })
+
+  it('is not sent again with too little of the refund time left, and says what to do', async () => {
+    chain.conflict = false
+    chain.resend = 'accepted'
+    const soon = new Date(Date.now() + 80 * 60_000).toISOString()
+    await expect(settle(lost(soon))).rejects.toThrow('start a new swap')
+    expect(chain.resent).toBe(0)
+  })
 })

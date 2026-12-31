@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { CAULDRON_QUOTE_TTL_MS, ENDED_LOOK_BACK_MS, ENDED_WATCH_MS } from '@/lib/constants/limits'
-import { cancellable, payableUntil, quoteDeadline, watchedAfterEnd } from './expiry'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  CAULDRON_QUOTE_TTL_MS,
+  ENDED_LOOK_BACK_MS,
+  ENDED_WATCH_MS,
+  NEAR_BCH_DEADLINE_MS,
+} from '@/lib/constants/limits'
+import { cancellable, payableUntil, quoteDeadline, signedTooLate, watchedAfterEnd } from './expiry'
 import { advance, CANCELLED_NOTE, type SwapRecord } from './swap'
 
 const base: SwapRecord = {
@@ -57,6 +62,41 @@ describe('quoteDeadline', () => {
     expect(quoteDeadline({ ...base, status: 'deposit-sent' })).toBeUndefined()
     // PUSD sold, its BCH not yet sent on: the person holds BCH, so the swap waits for them.
     expect(quoteDeadline({ ...base, direction: 'out', cauldronTxid: 'ab'.repeat(32) })).toBeUndefined()
+  })
+})
+
+describe('a cash-out through NEAR, refunded two hours after its quote', () => {
+  const HOUR = 60 * 60_000
+  const QUOTED = Date.parse('2026-12-31T15:10:32.000Z')
+  const out: SwapRecord = {
+    ...base,
+    direction: 'out',
+    depositAddress: 'bitcoincash:qdeposit',
+    bridgeQuote: {
+      quoteRequest: { deadline: new Date(QUOTED + NEAR_BCH_DEADLINE_MS).toISOString() },
+      quote: { deadline: new Date(QUOTED + 74 * HOUR).toISOString() },
+    },
+  }
+  afterEach(() => void vi.useRealTimers())
+  const at = (ms: number) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(ms)
+  }
+
+  it('can be approved for its first hour', () => {
+    expect(quoteDeadline(out)).toBe(QUOTED + HOUR)
+  })
+
+  it('is not sent with under 90 minutes left: its blocks may not make it', () => {
+    at(QUOTED + 29 * 60_000)
+    expect(signedTooLate(out)).toBe(false)
+    at(QUOTED + 30 * 60_000)
+    expect(signedTooLate(out)).toBe(true)
+  })
+
+  it('leaves a deposit coming in to its own deadline', () => {
+    at(QUOTED + HOUR)
+    expect(signedTooLate({ ...out, direction: 'in' })).toBe(false)
   })
 })
 

@@ -253,6 +253,24 @@ export function mayBePaid(answer: NearStatusResponse): boolean {
   return !['PENDING_DEPOSIT', 'FAILED'].includes(answer.status) || depositSeen(answer)
 }
 
+/**
+ * Whether NEAR is sending the deposit back. It names the amount some minutes before its status says REFUNDED (13 on
+ * 2026-12-31). A small one is only change from a deposit over the quote.
+ */
+export function comingBack({ swapDetails }: NearStatusResponse): boolean {
+  return Number(swapDetails.refundedAmount ?? 0) * 2 > Number(swapDetails.depositedAmount ?? 0)
+}
+
+/**
+ * Whether nobody has filled the swap yet. NEAR says "processing" of a filled one too, until its payout is in a block,
+ * but by then it names the intent that moved the coins: on 2026-12-31 a swap waiting on its price had none for three
+ * hours, and one within seconds of NEAR sending it back.
+ */
+export function unfilled({ swapDetails }: NearStatusResponse): boolean {
+  const { intentHashes, destinationChainTxHashes, amountOut } = swapDetails
+  return !intentHashes.length && !destinationChainTxHashes.length && !amountOut
+}
+
 export function getNearStatus(depositAddress: string, signal?: AbortSignal) {
   const url = `${NEAR_ONE_CLICK_URL}/v0/status?depositAddress=${encodeURIComponent(depositAddress)}`
   return fetchJson(PROVIDER, url, statusSchema, signal ? { signal } : {})
@@ -263,7 +281,8 @@ export function getNearStatus(depositAddress: string, signal?: AbortSignal) {
  * Explorer on 2026-12-16 (the first three are 99% of them). One it adds later reads as the last line.
  */
 const REFUND_WORDS: Record<string, string> = {
-  QUOTE_EXPIRED: 'It could not be filled before the quote ran out.',
+  // What NEAR says of a swap whose price moved past its least and did not come back in time, too.
+  QUOTE_EXPIRED: 'It could not be filled at the least you accepted before its time ran out.',
   NO_LIQUIDITY: 'Nobody could fill it at this price.',
   AMOUNT_LESS_THAN_MIN_AMOUNT_OUT: 'The price moved past your limit.',
   PARTIAL_DEPOSIT: 'Less arrived than the quote needed.',

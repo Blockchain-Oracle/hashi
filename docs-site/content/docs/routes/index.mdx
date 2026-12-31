@@ -20,7 +20,7 @@ Neither NEAR Intents nor THORChain lists PUSD or MUSD: they move plain BCH, and 
 
 <OutFigure />
 
-Selling PUSD or MUSD through NEAR Intents takes **one approval**: the Cauldron sale pays NEAR's deposit address in the same transaction. NEAR's quote takes any deposit from its minimum up, and Hashi checks the built sale pays at least that minimum, and that NEAR still pays what the review promised, before asking you to sign. Through THORChain it takes two (its deposit needs its own memo): the sale (held to your slippage, and saved), then the BCH, with THORChain quoted at that moment for exactly what the sale produced.
+Selling PUSD or MUSD through NEAR Intents takes **one approval**: the Cauldron sale pays NEAR's deposit address in the same transaction. NEAR's quote takes any deposit from its minimum up, and Hashi checks that the built sale pays within 1% of what NEAR was asked to take (it asks NEAR again if not), and that NEAR still pays what the review promised, before asking you to sign. Through THORChain it takes two (its deposit needs its own memo): the sale (held to your slippage, 1% at most, and saved), then the BCH, with THORChain quoted at that moment for exactly what the sale produced.
 
 <Cards>
   <Card icon={<Icon name="Table" />} title="Networks and coins" href="/docs/routes/chains-and-assets" description="Every coin on every network, and who carries it." />

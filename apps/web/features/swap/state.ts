@@ -7,7 +7,6 @@ import {
   type OutsideCoin,
 } from '@/lib/constants/assets'
 import { CHAINS } from '@/lib/constants/chains'
-import { DEFAULT_SLIPPAGE_BPS } from '@/lib/constants/limits'
 import type { Direction, RouteVia } from '@/lib/engine/types'
 import { cleanAmount } from '@/lib/format'
 
@@ -30,7 +29,8 @@ export interface SwapState {
   amount: string
   /** Which side they typed it on: what to pay, or what should arrive (the other side is worked out). */
   exact: Side
-  slippageBps: number
+  /** The person's own slippage (100 = 1%); null leaves it to Hashi ("Auto", lib/engine/slippage.ts). */
+  slippageBps: number | null
   /** A custom destination; empty means the connected wallet. */
   recipient: string
   /** The route the person picked; null follows the best return. */
@@ -54,7 +54,7 @@ export type SwapAction =
   | { type: 'amount'; value: string; side?: Side }
   | { type: 'pick'; side: Side; asset: PickedAsset }
   | { type: 'flip'; amount: string }
-  | { type: 'slippage'; bps: number }
+  | { type: 'slippage'; bps: number | null }
   | { type: 'recipient'; value: string }
   | { type: 'route'; provider: RouteVia | null }
   | { type: 'payBy'; value: 'wallet' | 'send' }
@@ -72,7 +72,7 @@ export const INITIAL_STATE: SwapState = {
   bchFrom: 'BCH',
   amount: '',
   exact: 'pay',
-  slippageBps: DEFAULT_SLIPPAGE_BPS,
+  slippageBps: null,
   recipient: '',
   provider: null,
   payBy: 'wallet',

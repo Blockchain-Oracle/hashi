@@ -14,7 +14,13 @@ import { broadcast, rawTransaction } from '../../../web/lib/bch/electrum'
 import { scanWallet } from '../../../web/lib/bch/wallet'
 import { BCH_SEND_FEE_SATS } from '../../../web/lib/constants/fees'
 import { bridgeDeadline, quoteDeadline } from '../../../web/lib/engine/expiry'
-import { type BchSide, type FloorStage, PriceMovedError, sendDeposit } from '../../../web/lib/engine/runner'
+import {
+  type BchSide,
+  type FloorStage,
+  mayResend,
+  PriceMovedError,
+  sendDeposit,
+} from '../../../web/lib/engine/runner'
 import { advance, isTerminal } from '../../../web/lib/engine/swap'
 import { submitNearDeposit } from '../../../web/lib/providers/near'
 import { pairedWallet } from '../bch-pair'
@@ -72,7 +78,7 @@ function sendableUntil(record: CardRecord, stage: 'sale' | 'deposit') {
 
 /**
  * A signed payment whose broadcast ended without an answer: finds it on the network, or sends that same transaction
- * again while its quote is still good, and records it sent, exactly as the engine would have. Past the quote, a
+ * again while its price is still good, and records it sent, exactly as the engine would have. Past the quote, a
  * payment the network has never seen is dropped (it never went out and never will). Returns undefined while that
  * can't be known; then nothing more is signed for this swap, and it is never marked expired.
  */
@@ -87,6 +93,8 @@ export async function settleBroadcast(record: CardRecord, log: Log): Promise<Car
       log('not sent', `${txid} never reached the network and its quote has run out`)
       return withoutBroadcast(record)
     }
+    // Too old for the bridge, it isn't sent again, and stays open: only the quote's end proves it never went out.
+    if (pending.stage === 'deposit' && !(await mayResend(record, log))) return undefined
     seen = await broadcast(pending.raw).then(
       () => true,
       () => onNetwork(txid),

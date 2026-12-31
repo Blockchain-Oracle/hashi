@@ -9,6 +9,7 @@ import { wasCancelled } from '@/lib/engine/expiry'
 import { isAsked, type SwapRecord, type SwapStatus } from '@/lib/engine/swap'
 import { PROVIDERS } from '@/lib/engine/types'
 import { displayDecimals, formatAmount, formatDuration } from '@/lib/format'
+import type { LiveProgress } from './progress'
 
 /**
  * How a saved swap reads on screen: its steps across both chains (the spine of its page and window), a headline, and whether
@@ -250,10 +251,15 @@ export function trackerSteps(record: SwapRecord, now: number, live?: string): Ti
     steps.push({
       id: 'bridge',
       title: `${provider} turns it into ${coin.symbol}`,
-      detail:
-        record.provider === 'near'
-          ? `Starts after ${NEAR_BCH_CONFIRMATIONS} Bitcoin Cash blocks (about 20 minutes, sometimes more)`
-          : `Starts once ${provider} counts the deposit as confirmed (one to three Bitcoin Cash blocks)`,
+      // What it waits for before it starts; once it has started, the live panel says where it is.
+      ...(record.status === 'bridging'
+        ? {}
+        : {
+            detail:
+              record.provider === 'near'
+                ? `Starts after ${NEAR_BCH_CONFIRMATIONS} Bitcoin Cash blocks (about 20 minutes, sometimes more)`
+                : `Starts once ${provider} counts the deposit as confirmed (one to three Bitcoin Cash blocks)`,
+          }),
       state: state(record.status === 'completed', ['deposit-sent', 'bridging'].includes(record.status)),
       ...(bridgeAt ? { at: bridgeAt } : {}),
       ...(bridgeHref ? { href: bridgeHref } : {}),
@@ -312,8 +318,17 @@ export interface Headline {
   close: string
 }
 
-export function headline(record: SwapRecord): Headline {
+export function headline(record: SwapRecord, trouble?: LiveProgress['trouble']): Headline {
   const coin = record.stable
+  if (trouble && (record.status === 'deposit-sent' || record.status === 'bridging')) {
+    const back = record.direction === 'out' ? 'BCH' : (coin?.symbol ?? 'deposit')
+    return trouble === 'returning'
+      ? { title: `Your ${back} is coming back`, close: 'Safe to close this tab: it lands on its own.' }
+      : {
+          title: 'Waiting for the price',
+          close: `Safe to close this tab: the swap finishes, or your ${back} comes back, on its own.`,
+        }
+  }
   const into =
     record.direction === 'in' || !coin
       ? 'into Bitcoin Cash'
@@ -376,7 +391,13 @@ export function headline(record: SwapRecord): Headline {
         close: `Your ${receiveSide(record).symbol} has arrived.`,
       }
     case 'refunded':
-      return { title: 'Refunded', close: 'Your deposit went back to the refund address.' }
+      return {
+        title: 'Refunded',
+        close:
+          record.direction === 'out' && record.bchAsset !== 'BCH'
+            ? `Your ${record.bchAsset} had been sold for BCH, so it came back to your wallet as BCH.`
+            : 'Your deposit went back to the refund address.',
+      }
     case 'failed':
       return { title: 'The swap failed', close: 'See the details below.' }
     case 'expired':

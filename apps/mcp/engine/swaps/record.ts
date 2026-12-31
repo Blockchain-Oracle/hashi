@@ -21,8 +21,6 @@ export type CardRecord = SwapRecord & {
   broadcasting?: { stage: 'sale' | 'deposit'; raw: string; at: number }
 }
 
-export const SLIPPAGE_BPS = 100
-
 export type Log = (step: string, detail: string) => void
 export const logFor =
   (id: string): Log =>

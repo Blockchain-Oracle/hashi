@@ -11,7 +11,8 @@ import { StepTimeline } from '@/components/kit/step-timeline'
 import { Button } from '@/components/ui/button'
 import { DialogDescription } from '@/components/ui/dialog'
 import { toastManager } from '@/components/ui/toast'
-import { clock, liveProgress } from '@/features/activity/progress'
+import { refundText } from '@/features/activity/live-progress'
+import { clock, type LiveProgress, liveProgress } from '@/features/activity/progress'
 import { SendPanel } from '@/features/activity/send-panel'
 import { headline, paySide, receiveSide, secondsLeft, trackerSteps } from '@/features/activity/steps'
 import { markAutostart, persistSwap } from '@/features/activity/store'
@@ -75,7 +76,7 @@ export function SwapWindow({
           provider: route.provider,
           pair: swap.pair,
           amount: route.amountIn,
-          slippageBps: swap.state.slippageBps,
+          slippageBps: swap.slippageBps,
           addresses: swap.addresses,
           // Selling PUSD or MUSD through NEAR: the sale pays NEAR's deposit address in the same transaction.
           oneApproval: ONE_APPROVAL_SALE,
@@ -205,7 +206,7 @@ function LiveSwap({
         : crossed !== undefined
           ? 'moving'
           : 'ready'
-  const words = wordsFor({ record, asking, signer, runner, travelling })
+  const words = wordsFor({ record, asking, signer, runner, travelling, progress })
   const out = record.receivedAmount ?? record.quoted?.amountOut
 
   // Paid from an exchange or another wallet: the address to pay is the whole screen until the coins are seen.
@@ -248,7 +249,7 @@ function LiveSwap({
             {asking ? (
               <WalletMark identity={signer.identity} chain={signer.chain} size={36} />
             ) : travelling ? (
-              <Clock left={left} />
+              <Clock left={left} progress={progress} now={now} />
             ) : done ? (
               <span className="text-muted-foreground text-sm">in {DONE_IN(record)} min</span>
             ) : null}
@@ -305,8 +306,30 @@ function windowSteps(record: SwapRecord, now: number, live: string | undefined) 
   })
 }
 
-/** The time left on the route's own estimate; past it, it counts up and says so. */
-function Clock({ left }: { left: number | undefined }) {
+/**
+ * The time left on the route's own estimate; past it, it counts up and says so. A swap waiting for its price counts down
+ * to the refund instead, and one on its way back has no time to give.
+ */
+function Clock({
+  left,
+  progress,
+  now,
+}: {
+  left: number | undefined
+  progress: LiveProgress | undefined
+  now: number
+}) {
+  if (progress?.trouble === 'returning')
+    return <span className="text-muted-foreground text-sm">coming back</span>
+  if (progress?.trouble === 'price' && progress.refundAt !== undefined)
+    return (
+      <span role="timer" className="text-center">
+        <span className="block text-(--warning) text-amount text-2xl leading-none">
+          {clock(Math.max(0, progress.refundAt - now))}
+        </span>
+        <span className="text-muted-foreground text-xs">for the price to recover</span>
+      </span>
+    )
   if (left === undefined) return null
   const over = left < 0
   return (
@@ -326,12 +349,14 @@ function wordsFor({
   signer,
   runner,
   travelling,
+  progress,
 }: {
   record: SwapRecord
   asking: boolean
   signer: Signer
   runner: SwapRunner
   travelling: boolean
+  progress: LiveProgress | undefined
 }): { title: string; line: string } {
   const own = headline(record)
   if (asking && looksFirst(record))
@@ -352,12 +377,17 @@ function wordsFor({
     return mayHavePaid(runner.error)
       ? { title: 'Not sure yet', line: 'Your payment may be on its way.' }
       : { title: 'Not sent', line: 'Your coins have not moved.' }
+  if (travelling && progress?.trouble)
+    return { title: progress.title, line: [progress.note, refundText(progress, record)].join(' ').trim() }
   if (travelling) return { title: 'On its way', line: own.close }
   if (record.status === 'completed') return { title: 'Done', line: own.close }
   // Why it came back; that it did is the last step below.
-  if (record.status === 'refunded') return { title: own.title, line: record.events.at(-1)?.note ?? own.close }
+  if (record.status === 'refunded')
+    return { title: own.title, line: [sentence(record.events.at(-1)?.note), own.close].join(' ').trim() }
   return { title: own.title, line: own.close }
 }
+
+const sentence = (text = '') => (text && !/[.!?]$/.test(text) ? `${text}.` : text)
 
 function Notice({ children }: { children: ReactNode }) {
   return (

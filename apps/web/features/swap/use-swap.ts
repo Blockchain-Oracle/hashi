@@ -25,25 +25,17 @@ import {
 } from '@/lib/engine/costs'
 import { pairSides } from '@/lib/engine/pair'
 import { type OutsideCosts, rankRoutes } from '@/lib/engine/rank'
+import { slippageFor } from '@/lib/engine/slippage'
 import type { Pair, QuoteRequest, Route, RouteOutcome, RouteVia, SwapAddresses } from '@/lib/engine/types'
 import { minimumToShow } from '@/lib/format'
 import { checkRecipient } from '@/lib/recipient'
 import { onFill } from './fill'
-import { INITIAL_STATE, paramsFromState, stateFromParams, swapReducer } from './state'
+import { storedSlippage, storeSlippage } from './slippage-store'
+import { paramsFromState, stateFromParams, swapReducer } from './state'
 import { useRelay } from './use-relay'
 import { useSponsor } from './use-sponsor'
 
-const SLIPPAGE_KEY = 'hashi_slippage_bps'
 const USD_MINIMUM_ROOM = 1.005
-
-function storedSlippage(): number | undefined {
-  try {
-    const value = Number(localStorage.getItem(SLIPPAGE_KEY))
-    return Number.isInteger(value) && value > 0 && value <= 5000 ? value : undefined
-  } catch {
-    return undefined
-  }
-}
 
 function toBase(text: string, decimals: number): bigint {
   try {
@@ -92,12 +84,16 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
 
   // The person's saved slippage, once the page is in the browser.
   useEffect(() => {
-    const bps = storedSlippage()
-    if (bps && bps !== INITIAL_STATE.slippageBps) dispatch({ type: 'slippage', bps })
+    try {
+      const bps = storedSlippage(localStorage)
+      if (bps !== null) dispatch({ type: 'slippage', bps })
+    } catch {
+      // Private mode: Auto.
+    }
   }, [])
   useEffect(() => {
     try {
-      localStorage.setItem(SLIPPAGE_KEY, String(state.slippageBps))
+      storeSlippage(localStorage, state.slippageBps)
     } catch {
       // Private mode: the choice still applies to this visit.
     }
@@ -120,6 +116,7 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     [direction, coin, bchAsset, bchFrom],
   )
   const local = direction === 'local'
+  const slippageBps = slippageFor(direction, state.slippageBps)
   const stableChain = CHAINS[coin.chain]
   /** The other chain's wallet family: it pays going in, and is paid coming out. */
   const outsideKind = stableChain.kind
@@ -184,12 +181,12 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
             pair,
             amount,
             exact: state.exact,
-            slippageBps: state.slippageBps,
+            slippageBps,
             ...(addresses ? { addresses } : {}),
             ...(swapContract ? {} : { swapContract: false }),
           }
         : null,
-    [pair, amount, state.exact, state.slippageBps, addresses, swapContract],
+    [pair, amount, state.exact, slippageBps, addresses, swapContract],
   )
   // Each provider answers only for pairs it carries; the others stay idle.
   const near = useRouteQuote('near', req, prices)
@@ -407,6 +404,8 @@ export function useSwap(initialParams: URLSearchParams, { syncUrl = true }: { sy
     pair,
     pay,
     receive,
+    /** What this swap runs with: the person's own slippage, or Auto's for the direction. */
+    slippageBps,
     outsideKind,
     /** The wallet family that pays or is paid on the other chain. */
     wallet,
